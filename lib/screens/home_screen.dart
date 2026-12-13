@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -79,7 +80,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Timer? _periodWatchTimer;
   Timer? _alertHighlightTimer;
   Timer? _circleProgressTimer;
-  int _alertHighlightChars = 0;
+  List<RegExpMatch> _alertWordMatches = const [];
+  int _alertActiveWordIndex = -1;
   double _circleAudioProgress = 0.0;
   String? _lastTriggeredMorningDayKey;
   String? _lastTriggeredEveningDayKey;
@@ -307,12 +309,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _startAlertProgressiveHighlight(String body) {
     _alertHighlightTimer?.cancel();
-    _alertHighlightChars = 0;
-    if (!_notifConfig.progressiveHighlightEnabled || body.isEmpty) {
+    _alertWordMatches = RegExp(r'\S+').allMatches(body).toList();
+    _alertActiveWordIndex = -1;
+    if (!_notifConfig.progressiveHighlightEnabled || _alertWordMatches.isEmpty) {
       return;
     }
-    final wordMatches = RegExp(r'\S+').allMatches(body).toList();
-    if (wordMatches.isEmpty) return;
     final ms = _notifConfig.highlightSpeedMs.clamp(100, 450);
     int step = 0;
     _alertHighlightTimer = Timer.periodic(Duration(milliseconds: ms), (timer) {
@@ -322,14 +323,16 @@ class _HomeScreenState extends State<HomeScreen> {
         timer.cancel();
         return;
       }
-      step++;
-      if (step <= wordMatches.length) {
-        setState(() => _alertHighlightChars = wordMatches[step - 1].end);
-      } else if (step <= wordMatches.length + 3) {
-        // تثبيت لحظي بعد الاكتمال قبل العودة للون الأصلي
+      if (step < _alertWordMatches.length) {
+        setState(() => _alertActiveWordIndex = step);
+        step++;
       } else {
         timer.cancel();
-        setState(() => _alertHighlightChars = 0);
+        Future.delayed(const Duration(milliseconds: 280), () {
+          if (mounted) {
+            setState(() => _alertActiveWordIndex = -1);
+          }
+        });
       }
     });
   }
@@ -342,7 +345,8 @@ class _HomeScreenState extends State<HomeScreen> {
         _alertHighlightTimer?.cancel();
         setState(() {
           _primaryAlert = null;
-          _alertHighlightChars = 0;
+          _alertWordMatches = const [];
+          _alertActiveWordIndex = -1;
         });
       }
     });
@@ -575,8 +579,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {}
 
     if (!mounted) return;
-    // إذا رسمت النافذة العائمة فوق التطبيقات الإشعار بالفعل فلا نكرر بطاقة ثانية فوقه
-    if (shownNative && !isSimulation) {
+    if (shownNative) {
       return;
     }
     setState(() {
@@ -596,7 +599,6 @@ class _HomeScreenState extends State<HomeScreen> {
       _startAlertProgressiveHighlight(resolvedBody);
     }
   }
-
   Future<void> _requestOverlayAccess() async {
     try {
       await _overlayChannel.invokeMethod('requestOverlayPermission');
@@ -1077,7 +1079,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final dec = _notifConfig.notifDecoration;
     final borderStyle = _notifConfig.borderLineStyle.clamp(0, 2);
     final highlightColor = _notifConfig.highlightColorValue == 0
-        ? accent
+        ? const Color(0xFFE11D48)
         : Color(_notifConfig.highlightColorValue);
 
     IconData alertIconData;
@@ -1109,12 +1111,13 @@ class _HomeScreenState extends State<HomeScreen> {
     };
 
     final double hPad = (13.0 * s).clamp(9.0, 18.0);
-    final double vPad = (8.0 * s).clamp(6.0, 14.0);
+    final double vPad = (7.0 * s).clamp(5.0, 12.0);
     final double screenW = MediaQuery.sizeOf(context).width;
-    final double maxCardWidth = ((idx == 0 ? 270.0 : 320.0) * s)
-        .clamp(195.0, (screenW - 28.0).clamp(210.0, 380.0));
+    final double screenH = MediaQuery.sizeOf(context).height;
+    final double maxCardWidth = ((idx == 0 ? 310.0 : 325.0) * s)
+        .clamp(200.0, (screenW - 24.0).clamp(210.0, 385.0));
     final double bodyFontSize = computeBalancedAlertFontSize(
-      baseSize: idx == 4 ? 13.0 : 12.5,
+      baseSize: idx == 4 ? 13.0 : 13.0,
       alertScale: _notifConfig.notifSizeScale,
       appFontScale: _appSettings.appFontScale,
     );
@@ -1125,8 +1128,12 @@ class _HomeScreenState extends State<HomeScreen> {
       required double fontSize,
     }) {
       if (_notifConfig.progressiveHighlightEnabled &&
-          _alertHighlightChars > 0) {
-        final cut = _alertHighlightChars.clamp(0, alert.body.length);
+          _alertActiveWordIndex >= 0 &&
+          _alertActiveWordIndex < _alertWordMatches.length) {
+        final m = _alertWordMatches[_alertActiveWordIndex];
+        final before = alert.body.substring(0, m.start);
+        final currentWord = alert.body.substring(m.start, m.end);
+        final after = alert.body.substring(m.end);
         return RichText(
           textAlign: align,
           maxLines: maxLines,
@@ -1134,11 +1141,13 @@ class _HomeScreenState extends State<HomeScreen> {
           text: TextSpan(
             style: _resolveAlertBodyStyle(fontSize, customInk),
             children: [
+              if (before.isNotEmpty) TextSpan(text: before),
               TextSpan(
-                text: alert.body.substring(0, cut),
-                style: TextStyle(color: highlightColor),
+                text: currentWord,
+                style: _resolveAlertBodyStyle(fontSize, highlightColor)
+                    .copyWith(fontWeight: FontWeight.bold),
               ),
-              TextSpan(text: alert.body.substring(cut)),
+              if (after.isNotEmpty) TextSpan(text: after),
             ],
           ),
         );
@@ -1156,65 +1165,72 @@ class _HomeScreenState extends State<HomeScreen> {
         borderStyle == 2 ? 2.6 : (borderStyle == 1 ? 2.0 : (dec ? 1.8 : 1.1));
 
     if (idx == 3) {
-      final double circleSize = (134.0 * s).clamp(114.0, 162.0);
+      final double circleSize = (138.0 * s).clamp(116.0, 175.0);
       final double circleFont = (bodyFontSize *
               (alert.body.length > 70
                   ? 0.78
                   : (alert.body.length > 42 ? 0.86 : 0.94)))
-          .clamp(9.8, 14.0);
+          .clamp(10.0, 14.5);
       return GestureDetector(
         onTap: () {
           _alertAutoHideTimer?.cancel();
           setState(() => _primaryAlert = null);
         },
-        child: Material(
-          elevation: 8,
-          shape: const CircleBorder(),
-          color: Colors.transparent,
-          child: Container(
-            width: circleSize,
-            height: circleSize,
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: customSurf,
-              shape: BoxShape.circle,
-              border: Border.all(color: accent, width: borderWidth),
-              boxShadow: [
-                BoxShadow(
-                  color: accent.withOpacity(dec ? 0.30 : 0.16),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0.72, end: 1.0),
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOutBack,
+          builder: (context, val, child) =>
+              Transform.scale(scale: val, child: child),
+          child: Material(
+            elevation: 8,
+            shape: const CircleBorder(),
+            color: Colors.transparent,
             child: Container(
-              decoration: borderStyle == 1
-                  ? BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: accent.withOpacity(0.38),
-                        width: 1.0,
-                      ),
-                    )
-                  : null,
-              padding: const EdgeInsets.all(6),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  CircleAvatar(
-                    radius: 12,
-                    backgroundColor: customIcon,
-                    child: Icon(alertIconData, color: Colors.white, size: 13),
-                  ),
-                  const SizedBox(height: 5),
-                  Flexible(
-                    child: buildRichBody(
-                      align: TextAlign.center,
-                      maxLines: 4,
-                      fontSize: circleFont,
-                    ),
+              width: circleSize,
+              height: circleSize,
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: customSurf,
+                shape: BoxShape.circle,
+                border: Border.all(color: accent, width: borderWidth),
+                boxShadow: [
+                  BoxShadow(
+                    color: accent.withOpacity(dec ? 0.30 : 0.16),
+                    blurRadius: 14,
+                    offset: const Offset(0, 4),
                   ),
                 ],
+              ),
+              child: Container(
+                decoration: borderStyle == 1
+                    ? BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: accent.withOpacity(0.38),
+                          width: 1.0,
+                        ),
+                      )
+                    : null,
+                padding: const EdgeInsets.all(6),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    CircleAvatar(
+                      radius: 12,
+                      backgroundColor: customIcon,
+                      child: Icon(alertIconData, color: Colors.white, size: 13),
+                    ),
+                    const SizedBox(height: 5),
+                    Flexible(
+                      child: buildRichBody(
+                        align: TextAlign.center,
+                        maxLines: 4,
+                        fontSize: circleFont,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1222,18 +1238,81 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    final double cordHeight =
-        _notifConfig.placement == 'أعلى الشاشة' ? 24.0 : 16.0;
+    final double cordHeight = switch (_notifConfig.placement) {
+      'وسط الشاشة' => (screenH * 0.20).clamp(60.0, 180.0),
+      'أسفل الشاشة' => (screenH * 0.42).clamp(120.0, 340.0),
+      _ => 24.0,
+    };
 
-    return GestureDetector(
-      onTap: () {
-        _alertAutoHideTimer?.cancel();
-        setState(() => _primaryAlert = null);
-      },
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (idx == 4) ...[
+    Widget cardBody = Material(
+      elevation: 8,
+      color: Colors.transparent,
+      borderRadius: radius,
+      child: Container(
+        constraints: BoxConstraints(maxWidth: maxCardWidth),
+        padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
+        decoration: BoxDecoration(
+          color: customSurf,
+          borderRadius: radius,
+          border: Border.all(color: accent, width: borderWidth),
+          boxShadow: [
+            BoxShadow(
+              color: accent.withOpacity(
+                  borderStyle == 2 ? 0.36 : (dec ? 0.24 : 0.12)),
+              blurRadius: borderStyle == 2 ? 14 : (dec ? 11 : 6),
+              spreadRadius: 0,
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: customIcon,
+                shape: idx == 2 ? BoxShape.rectangle : BoxShape.circle,
+                borderRadius: idx == 2 ? BorderRadius.circular(7) : null,
+              ),
+              child: Icon(alertIconData, color: Colors.white, size: 13.5),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: buildRichBody(
+                align: TextAlign.right,
+                maxLines: 3,
+                fontSize: bodyFontSize,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (idx == 4) {
+      cardBody = TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.0, end: 1.0),
+        duration: const Duration(milliseconds: 1500),
+        builder: (context, t, child) {
+          final angle = math.sin(t * math.pi * 4) * (1.0 - t) * 0.07;
+          return Transform.rotate(
+            angle: angle,
+            alignment: Alignment.topCenter,
+            child: child,
+          );
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 4,
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: BorderRadius.circular(99),
+              ),
+            ),
             Container(
               width: 2.5,
               height: cordHeight,
@@ -1254,56 +1333,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 border: Border.all(color: Colors.white, width: 1.2),
               ),
             ),
+            cardBody,
           ],
-          Material(
-            elevation: 8,
-            color: Colors.transparent,
-            borderRadius: radius,
-            child: Container(
-              constraints: BoxConstraints(maxWidth: maxCardWidth),
-              padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
-              decoration: BoxDecoration(
-                color: customSurf,
-                borderRadius: radius,
-                border: Border.all(color: accent, width: borderWidth),
-                boxShadow: [
-                  BoxShadow(
-                    color: accent.withOpacity(borderStyle == 2
-                        ? 0.36
-                        : (dec ? 0.24 : 0.12)),
-                    blurRadius: borderStyle == 2 ? 14 : (dec ? 11 : 6),
-                    spreadRadius: 0,
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      color: customIcon,
-                      shape: idx == 2 ? BoxShape.rectangle : BoxShape.circle,
-                      borderRadius:
-                          idx == 2 ? BorderRadius.circular(7) : null,
-                    ),
-                    child: Icon(alertIconData, color: Colors.white, size: 13.5),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: buildRichBody(
-                      align: TextAlign.right,
-                      maxLines: 3,
-                      fontSize: bodyFontSize,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      );
+    }
+
+    return GestureDetector(
+      onTap: () {
+        _alertAutoHideTimer?.cancel();
+        setState(() => _primaryAlert = null);
+      },
+      child: cardBody,
     );
   }
 
@@ -1313,7 +1354,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final useDark = _appSettings.themeMode == 'dark' ||
         (_appSettings.themeMode == 'system' && platformDark);
 
-    final scale = _appSettings.appFontScale.clamp(0.8, 1.45);
+    final scale = _appSettings.appFontScale.clamp(0.85, 1.45);
     final base = useDark
         ? AppTheme.darkTheme(scale, fontFamily: _appSettings.fontFamily)
         : AppTheme.lightTheme(scale, fontFamily: _appSettings.fontFamily);
@@ -1455,8 +1496,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final int safeTabIndex = _tabIndex.clamp(0, tabs.length - 1);
 
+    final bool isHangingBanner = _primaryAlert != null &&
+        !_primaryAlert!.isMorningEveningCircle &&
+        _notifConfig.shapeIndex == 4;
+
     double alignY = 0.0;
-    if (_notifConfig.placement == 'أعلى الشاشة') {
+    if (isHangingBanner) {
+      alignY = -1.0;
+    } else if (_notifConfig.placement == 'أعلى الشاشة') {
       alignY = -0.82;
     } else if (_notifConfig.placement == 'أسفل الشاشة') {
       alignY = 0.82;
@@ -1474,269 +1521,279 @@ class _HomeScreenState extends State<HomeScreen> {
                 : Alignment.centerRight)
             : Alignment(alignX, alignY);
 
-    return Theme(
-      data: theme,
-      child: DefaultTextStyle.merge(
-        style: TextStyle(
-          fontFamily: _appSettings.fontFamily,
-          fontSize: 14 * _appSettings.appFontScale,
-        ),
-        child: Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            backgroundColor: bgColor,
-            appBar: AppBar(
-              elevation: 0,
-              backgroundColor: isDark ? const Color(0xFF0E1626) : primary,
-              foregroundColor: Colors.white,
-              title: Text(
-                'أذكاري',
-                style: TextStyle(
-                  fontFamily: _appSettings.fontFamily,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 19 *
-                      _appSettings.appFontScale *
-                      _appSettings.largeTextScale,
-                ),
-              ),
-              actions: [
-                IconButton(
-                  tooltip: 'القبلة',
-                  icon: const Icon(Icons.explore_outlined),
-                  onPressed: () => setState(() => _tabIndex = 3),
-                ),
-                IconButton(
-                  tooltip: 'الإشعار',
-                  icon: const Icon(Icons.notifications_none_rounded),
-                  onPressed: () => setState(() => _tabIndex = _notifTabIndex),
-                ),
-              ],
-            ),
-            body: Stack(
-              children: [
-                IndexedStack(
-                  index: safeTabIndex,
-                  children: tabs,
-                ),
-                if (_activeAdhanPayload != null &&
-                    _appSettings.adhanNotificationEnabled)
-                  Positioned(
-                    top: 12,
-                    left: 12,
-                    right: 12,
-                    child: AdhanBannerCard(
-                      alert: _activeAdhanPayload!,
-                      onDismissOnly: () =>
-                          AdhanNotificationController.dismissActiveAlert(
-                        stopAudio: true,
-                      ),
-                      onDisablePrayer: () => AdhanNotificationController
-                          .disableThisPrayerFromAlert(
-                        _activeAdhanPayload!.prayerName,
-                      ),
-                      onOpenTasbihOrDhikr: () async {
-                        await AdhanNotificationController.dismissActiveAlert(
-                          stopAudio: true,
-                        );
-                        if (mounted) {
-                          setState(() {
-                            _adhkarSectionIndex = 6;
-                            _tabIndex = 1;
-                          });
-                        }
-                      },
-                    ),
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(_appSettings.appFontScale.clamp(0.85, 1.45)),
+      ),
+      child: Theme(
+        data: theme,
+        child: DefaultTextStyle.merge(
+          style: TextStyle(
+            fontFamily: _appSettings.fontFamily,
+            fontSize: 14 * _appSettings.appFontScale,
+          ),
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              backgroundColor: bgColor,
+              appBar: AppBar(
+                elevation: 0,
+                backgroundColor: isDark ? const Color(0xFF0E1626) : primary,
+                foregroundColor: Colors.white,
+                title: Text(
+                  'أذكاري',
+                  style: TextStyle(
+                    fontFamily: _appSettings.fontFamily,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 19 *
+                        _appSettings.appFontScale *
+                        _appSettings.largeTextScale,
                   ),
-                if (_cloudPrompt != null)
-                  Positioned(
-                    top: 10,
-                    left: 14,
-                    right: 14,
-                    child: Material(
-                      color: Colors.transparent,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 12),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topRight,
-                            end: Alignment.bottomLeft,
-                            colors: [
-                              Color(0xFFFFFFFF),
-                              Color(0xFFECFDF5),
+                ),
+                actions: [
+                  IconButton(
+                    tooltip: 'القبلة',
+                    icon: const Icon(Icons.explore_outlined),
+                    onPressed: () => setState(() => _tabIndex = 3),
+                  ),
+                  IconButton(
+                    tooltip: 'الإشعار',
+                    icon: const Icon(Icons.notifications_none_rounded),
+                    onPressed: () => setState(() => _tabIndex = _notifTabIndex),
+                  ),
+                ],
+              ),
+              body: Stack(
+                children: [
+                  IndexedStack(
+                    index: safeTabIndex,
+                    children: tabs,
+                  ),
+                  if (_activeAdhanPayload != null &&
+                      _appSettings.adhanNotificationEnabled)
+                    Positioned(
+                      top: 12,
+                      left: 12,
+                      right: 12,
+                      child: AdhanBannerCard(
+                        alert: _activeAdhanPayload!,
+                        onDismissOnly: () =>
+                            AdhanNotificationController.dismissActiveAlert(
+                          stopAudio: true,
+                        ),
+                        onDisablePrayer: () => AdhanNotificationController
+                            .disableThisPrayerFromAlert(
+                          _activeAdhanPayload!.prayerName,
+                        ),
+                        onOpenTasbihOrDhikr: () async {
+                          await AdhanNotificationController.dismissActiveAlert(
+                            stopAudio: true,
+                          );
+                          if (mounted) {
+                            setState(() {
+                              _adhkarSectionIndex = 6;
+                              _tabIndex = 1;
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                  if (_cloudPrompt != null)
+                    Positioned(
+                      top: 10,
+                      left: 14,
+                      right: 14,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topRight,
+                              end: Alignment.bottomLeft,
+                              colors: [
+                                Color(0xFFFFFFFF),
+                                Color(0xFFECFDF5),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(30),
+                            border: Border.all(
+                              color: const Color(0xFF5EEAD4),
+                              width: 1.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF0F766E).withOpacity(0.18),
+                                blurRadius: 18,
+                                offset: const Offset(0, 6),
+                              ),
                             ],
                           ),
-                          borderRadius: BorderRadius.circular(30),
-                          border: Border.all(
-                            color: const Color(0xFF5EEAD4),
-                            width: 1.5,
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFCCFBF1),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: const Color(0xFF2DD4BF),
+                                  ),
+                                ),
+                                child: Icon(
+                                  _cloudPrompt!.icon,
+                                  color: const Color(0xFF0F766E),
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _cloudPrompt!.title,
+                                      style: AppTheme.resolveFontStyle(
+                                        _appSettings.fontFamily,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: const Color(0xFF0F766E),
+                                      ),
+                                    ),
+                                    Text(
+                                      _cloudPrompt!.message,
+                                      style: AppTheme.resolveFontStyle(
+                                        _appSettings.fontFamily,
+                                        fontSize: 12,
+                                        height: 1.35,
+                                        color: const Color(0xFF1F3B36),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF0F766E),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  elevation: 0,
+                                ),
+                                onPressed: () =>
+                                    unawaited(_cloudPrompt!.onAction()),
+                                child: Text(
+                                  _cloudPrompt!.actionLabel,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 28,
+                                  minHeight: 28,
+                                ),
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  size: 18,
+                                  color: Color(0xFF4B6B65),
+                                ),
+                                onPressed: () =>
+                                    setState(() => _cloudPrompt = null),
+                              ),
+                            ],
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF0F766E).withOpacity(0.18),
-                              blurRadius: 18,
-                              offset: const Offset(0, 6),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFCCFBF1),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: const Color(0xFF2DD4BF),
-                                ),
-                              ),
-                              child: Icon(
-                                _cloudPrompt!.icon,
-                                color: const Color(0xFF0F766E),
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    _cloudPrompt!.title,
-                                    style: AppTheme.resolveFontStyle(
-                                      _appSettings.fontFamily,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: const Color(0xFF0F766E),
-                                    ),
-                                  ),
-                                  Text(
-                                    _cloudPrompt!.message,
-                                    style: AppTheme.resolveFontStyle(
-                                      _appSettings.fontFamily,
-                                      fontSize: 12,
-                                      height: 1.35,
-                                      color: const Color(0xFF1F3B36),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF0F766E),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                                elevation: 0,
-                              ),
-                              onPressed: () =>
-                                  unawaited(_cloudPrompt!.onAction()),
-                              child: Text(
-                                _cloudPrompt!.actionLabel,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 28,
-                                minHeight: 28,
-                              ),
-                              icon: const Icon(
-                                Icons.close_rounded,
-                                size: 18,
-                                color: Color(0xFF4B6B65),
-                              ),
-                              onPressed: () =>
-                                  setState(() => _cloudPrompt = null),
-                            ),
-                          ],
                         ),
                       ),
                     ),
-                  ),
-                if (_primaryAlert != null)
-                  Align(
-                    alignment: alertAlignment,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: _buildPrimarySelectedAlertWidget(_primaryAlert!),
+                  if (_primaryAlert != null)
+                    Align(
+                      alignment: alertAlignment,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          12,
+                          isHangingBanner ? 0 : 12,
+                          12,
+                          12,
+                        ),
+                        child: _buildPrimarySelectedAlertWidget(_primaryAlert!),
+                      ),
                     ),
-                  ),
-              ],
-            ),
-            bottomNavigationBar: BottomNavigationBar(
-              currentIndex: safeTabIndex,
-              type: BottomNavigationBarType.fixed,
-              backgroundColor: isDark ? const Color(0xFF0E1626) : cardColor,
-              selectedItemColor: primary,
-              unselectedItemColor:
-                  isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
-              selectedLabelStyle: TextStyle(
-                fontFamily: _appSettings.fontFamily,
-                fontWeight: FontWeight.bold,
-                fontSize: (_showFastingTab ? 9.8 : 11.0) *
-                    _appSettings.appFontScale *
-                    _appSettings.smallTextScale,
+                ],
               ),
-              unselectedLabelStyle: TextStyle(
-                fontFamily: _appSettings.fontFamily,
-                fontSize: (_showFastingTab ? 9.3 : 10.5) *
-                    _appSettings.appFontScale *
-                    _appSettings.smallTextScale,
-              ),
-              onTap: (i) => setState(() => _tabIndex = i),
-              items: [
-                const BottomNavigationBarItem(
-                  icon: Icon(Icons.home_outlined),
-                  activeIcon: Icon(Icons.home_rounded),
-                  label: 'اليوم',
+              bottomNavigationBar: BottomNavigationBar(
+                currentIndex: safeTabIndex,
+                type: BottomNavigationBarType.fixed,
+                backgroundColor: isDark ? const Color(0xFF0E1626) : cardColor,
+                selectedItemColor: primary,
+                unselectedItemColor:
+                    isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
+                selectedLabelStyle: TextStyle(
+                  fontFamily: _appSettings.fontFamily,
+                  fontWeight: FontWeight.bold,
+                  fontSize: (_showFastingTab ? 9.8 : 11.0) *
+                      _appSettings.appFontScale *
+                      _appSettings.smallTextScale,
                 ),
-                const BottomNavigationBarItem(
-                  icon: Icon(Icons.menu_book_outlined),
-                  activeIcon: Icon(Icons.menu_book_rounded),
-                  label: 'الأذكار',
+                unselectedLabelStyle: TextStyle(
+                  fontFamily: _appSettings.fontFamily,
+                  fontSize: (_showFastingTab ? 9.3 : 10.5) *
+                      _appSettings.appFontScale *
+                      _appSettings.smallTextScale,
                 ),
-                const BottomNavigationBarItem(
-                  icon: Icon(Icons.fingerprint),
-                  activeIcon: Icon(Icons.fingerprint),
-                  label: 'المسبحة',
-                ),
-                const BottomNavigationBarItem(
-                  icon: Icon(Icons.explore_outlined),
-                  activeIcon: Icon(Icons.explore_rounded),
-                  label: 'القبلة',
-                ),
-                if (_showFastingTab)
+                onTap: (i) => setState(() => _tabIndex = i),
+                items: [
                   const BottomNavigationBarItem(
-                    icon: Icon(Icons.nights_stay_outlined),
-                    activeIcon: Icon(Icons.nights_stay_rounded),
-                    label: 'الصيام',
+                    icon: Icon(Icons.home_outlined),
+                    activeIcon: Icon(Icons.home_rounded),
+                    label: 'اليوم',
                   ),
-                const BottomNavigationBarItem(
-                  icon: Icon(Icons.notifications_none_rounded),
-                  activeIcon: Icon(Icons.notifications_rounded),
-                  label: 'الإشعار',
-                ),
-                const BottomNavigationBarItem(
-                  icon: Icon(Icons.settings_outlined),
-                  activeIcon: Icon(Icons.settings_rounded),
-                  label: 'الإعدادات',
-                ),
-              ],
+                  const BottomNavigationBarItem(
+                    icon: Icon(Icons.menu_book_outlined),
+                    activeIcon: Icon(Icons.menu_book_rounded),
+                    label: 'الأذكار',
+                  ),
+                  const BottomNavigationBarItem(
+                    icon: Icon(Icons.fingerprint),
+                    activeIcon: Icon(Icons.fingerprint),
+                    label: 'المسبحة',
+                  ),
+                  const BottomNavigationBarItem(
+                    icon: Icon(Icons.explore_outlined),
+                    activeIcon: Icon(Icons.explore_rounded),
+                    label: 'القبلة',
+                  ),
+                  if (_showFastingTab)
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.nights_stay_outlined),
+                      activeIcon: Icon(Icons.nights_stay_rounded),
+                      label: 'الصيام',
+                    ),
+                  const BottomNavigationBarItem(
+                    icon: Icon(Icons.notifications_none_rounded),
+                    activeIcon: Icon(Icons.notifications_rounded),
+                    label: 'الإشعار',
+                  ),
+                  const BottomNavigationBarItem(
+                    icon: Icon(Icons.settings_outlined),
+                    activeIcon: Icon(Icons.settings_rounded),
+                    label: 'الإعدادات',
+                  ),
+                ],
+              ),
             ),
           ),
         ),
