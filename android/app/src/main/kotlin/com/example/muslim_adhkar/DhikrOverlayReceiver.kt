@@ -128,6 +128,13 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         return lum < 0.38
     }
 
+    private fun wrapLp(): LinearLayout.LayoutParams {
+        return LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+    }
+
     private class CircularRingView(
         context: Context,
         private val fillColor: Int,
@@ -645,7 +652,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 setStroke((1.2f * density).toInt().coerceAtLeast(1), neonAccent)
             }
         }
-        rootContainer.addView(labelChip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (5 * density).toInt() })
+        rootContainer.addView(labelChip, wrapLp().apply { topMargin = (5 * density).toInt() })
 
         val closeBtnSize = (28 * density).toInt()
         val closeBtn = TextView(appContext).apply {
@@ -913,7 +920,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
 
             bodyView.maxWidth = (circleDiameterPx - (30 * density).toInt()).coerceAtLeast((80 * density).toInt())
             bodyView.textSize = (dynamicTextSize * 0.88f).coerceIn(10.5f, 17f)
-            card.addView(bodyView)
+            card.addView(bodyView, wrapLp())
 
             if (isWird) {
                 val countChip = TextView(appContext).apply {
@@ -924,7 +931,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                     gravity = Gravity.CENTER
                 }
                 countdownLabel = countChip
-                card.addView(countChip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (3 * density).toInt() })
+                card.addView(countChip, wrapLp().apply { topMargin = (3 * density).toInt() })
             }
         } else {
             card = LinearLayout(appContext).apply {
@@ -963,7 +970,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
 
             val wirdReserve = if (isWird) (52 * density).toInt() else 0
             bodyView.maxWidth = (maxCardWidth - badgeSize - wirdReserve - (padH * 2) - (12 * density).toInt()).coerceAtLeast((130 * density).toInt())
-            contentRow.addView(bodyView)
+            contentRow.addView(bodyView, wrapLp())
 
             if (isWird) {
                 val countBoxSize = (40f * sizeScale.coerceIn(0.85f, 1.15f) * density).toInt()
@@ -991,7 +998,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 contentRow.addView(frame, LinearLayout.LayoutParams(countBoxSize, countBoxSize).apply { marginStart = (8 * density).toInt() })
             }
 
-            card.addView(contentRow)
+            card.addView(contentRow, wrapLp())
         }
 
         val cardHolder: View = if (isCircleMedallion) {
@@ -1011,7 +1018,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            inlineRow.addView(cardHolder)
+            inlineRow.addView(cardHolder, wrapLp())
 
             val laterCol = LinearLayout(appContext).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1048,9 +1055,9 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 }
                 setOnClickListener { hideOverlay() }
             }
-            laterCol.addView(laterBtn)
+            laterCol.addView(laterBtn, wrapLp())
             laterCol.addView(closeBtn, LinearLayout.LayoutParams((26 * density).toInt(), (26 * density).toInt()).apply { topMargin = (5 * density).toInt() })
-            inlineRow.addView(laterCol)
+            inlineRow.addView(laterCol, wrapLp())
             inlineRow
         } else {
             cardHolder
@@ -1107,7 +1114,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             hangerWrapper.addView(anchorCap, LinearLayout.LayoutParams((8 * density).toInt(), (4 * density).toInt()))
             hangerWrapper.addView(cord, LinearLayout.LayoutParams((2.5f * density).toInt().coerceAtLeast(2), cordLengthPx))
             hangerWrapper.addView(knot, LinearLayout.LayoutParams((10 * density).toInt(), (10 * density).toInt()).apply { bottomMargin = (-4 * density).toInt() })
-            hangerWrapper.addView(wrapperView)
+            hangerWrapper.addView(wrapperView, wrapLp())
             hangerWrapper
         } else {
             wrapperView
