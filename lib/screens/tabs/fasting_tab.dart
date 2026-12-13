@@ -35,6 +35,7 @@ class _RamadanPhaseTheme {
   final Color textSecondary;
   final String phaseTitle;
   final String phaseSubtitle;
+  final String timeBadgeText;
   final IconData icon;
   final bool isDarkSurface;
 
@@ -50,6 +51,7 @@ class _RamadanPhaseTheme {
     required this.textSecondary,
     required this.phaseTitle,
     required this.phaseSubtitle,
+    required this.timeBadgeText,
     required this.icon,
     required this.isDarkSurface,
   });
@@ -179,171 +181,181 @@ class _FastingTabState extends State<FastingTab>
   }
 
   _RamadanPhaseTheme _themeForPhase(_RamadanTimePhase phase, bool isDark) {
+    final nowFormatted = _format12(TimeOfDay.fromDateTime(_now));
+
     if (isDark) {
-      // متناغم مع الوضع الداكن لشاشة «اليوم» مع تبدل ناعم حسب الوقت الرمضاني
       switch (phase) {
         case _RamadanTimePhase.suhoor:
-          return const _RamadanPhaseTheme(
-            bgStart: Color(0xFF0B0B0A),
-            bgEnd: Color(0xFF14120E),
-            surface: Color(0xFF171613),
-            elevatedSurface: Color(0xFF211F1A),
-            border: Color(0x38D4A857),
-            accent: Color(0xFFE0B45C),
-            glow: Color(0xFFF59E0B),
-            textPrimary: Color(0xFFF5F3EE),
-            textSecondary: Color(0xFFABA496),
-            phaseTitle: 'سحور وقيام الأسحار',
+          return _RamadanPhaseTheme(
+            bgStart: const Color(0xFF0A0A09),
+            bgEnd: const Color(0xFF15120C),
+            surface: const Color(0xFF171511),
+            elevatedSurface: const Color(0xFF221E17),
+            border: const Color(0x42E0B45C),
+            accent: const Color(0xFFE0B45C),
+            glow: const Color(0xFFF59E0B),
+            textPrimary: const Color(0xFFF5F3EE),
+            textSecondary: const Color(0xFFAEA697),
+            phaseTitle: 'وقت السحور والأسحار',
             phaseSubtitle: '«وَبِالْأَسْحَارِ هُمْ يَسْتَغْفِرُونَ»',
+            timeBadgeText: 'السحور • $nowFormatted',
             icon: Icons.nights_stay_rounded,
             isDarkSurface: true,
           );
         case _RamadanTimePhase.morning:
-          return const _RamadanPhaseTheme(
-            bgStart: Color(0xFF0A0C0B),
-            bgEnd: Color(0xFF111614),
-            surface: Color(0xFF151A18),
-            elevatedSurface: Color(0xFF1D2421),
-            border: Color(0x382CC4A3),
-            accent: Color(0xFF2CC4A3),
-            glow: Color(0xFF10B981),
-            textPrimary: Color(0xFFF3F6F5),
-            textSecondary: Color(0xFFA0AEA9),
+          return _RamadanPhaseTheme(
+            bgStart: const Color(0xFF090C0B),
+            bgEnd: const Color(0xFF111815),
+            surface: const Color(0xFF151B18),
+            elevatedSurface: const Color(0xFF1E2622),
+            border: const Color(0x422CC4A3),
+            accent: const Color(0xFF2CC4A3),
+            glow: const Color(0xFF10B981),
+            textPrimary: const Color(0xFFF3F7F5),
+            textSecondary: const Color(0xFF9FB0AA),
             phaseTitle: 'إشراقة الصباح والورد',
             phaseSubtitle: 'استفتح يومك بذكر الله وتلاوة الورد',
+            timeBadgeText: 'الصباح • $nowFormatted',
             icon: Icons.wb_twilight_rounded,
             isDarkSurface: true,
           );
         case _RamadanTimePhase.day:
-          return const _RamadanPhaseTheme(
-            bgStart: Color(0xFF0B0B0A),
-            bgEnd: Color(0xFF131210),
-            surface: Color(0xFF161513),
-            elevatedSurface: Color(0xFF201E1B),
-            border: Color(0x36C59B48),
-            accent: Color(0xFFC59B48),
-            glow: Color(0xFFD97706),
-            textPrimary: Color(0xFFF4F1EA),
-            textSecondary: Color(0xFFA69E8E),
+          return _RamadanPhaseTheme(
+            bgStart: const Color(0xFF0B0B0A),
+            bgEnd: const Color(0xFF14120F),
+            surface: const Color(0xFF161513),
+            elevatedSurface: const Color(0xFF201E1B),
+            border: const Color(0x3EC59B48),
+            accent: const Color(0xFFC59B48),
+            glow: const Color(0xFFD97706),
+            textPrimary: const Color(0xFFF4F1EA),
+            textSecondary: const Color(0xFFA79F8F),
             phaseTitle: 'سكينة نهار الصائم',
             phaseSubtitle: 'دوام الذكر والطمأنينة في قلب النهار',
+            timeBadgeText: 'النهار • $nowFormatted',
             icon: Icons.wb_sunny_outlined,
             isDarkSurface: true,
           );
         case _RamadanTimePhase.sunset:
-          return const _RamadanPhaseTheme(
-            bgStart: Color(0xFF100C0A),
-            bgEnd: Color(0xFF1D130E),
-            surface: Color(0xFF1E1511),
-            elevatedSurface: Color(0xFF2B1E18),
-            border: Color(0x52F59E0B),
-            accent: Color(0xFFF59E0B),
-            glow: Color(0xFFEA580C),
-            textPrimary: Color(0xFFFFF8F0),
-            textSecondary: Color(0xFFD6BA9E),
+          return _RamadanPhaseTheme(
+            bgStart: const Color(0xFF100B09),
+            bgEnd: const Color(0xFF21140D),
+            surface: const Color(0xFF1F1510),
+            elevatedSurface: const Color(0xFF2D1E16),
+            border: const Color(0x55F59E0B),
+            accent: const Color(0xFFF59E0B),
+            glow: const Color(0xFFEA580C),
+            textPrimary: const Color(0xFFFFF8F0),
+            textSecondary: const Color(0xFFD7BA9E),
             phaseTitle: 'لحظات الغروب والإفطار',
             phaseSubtitle: 'للصائم عند فطره دعوة لا تُرد',
+            timeBadgeText: 'الغروب • $nowFormatted',
             icon: Icons.wb_twilight_rounded,
             isDarkSurface: true,
           );
         case _RamadanTimePhase.night:
-          return const _RamadanPhaseTheme(
-            bgStart: Color(0xFF0A0C0B),
-            bgEnd: Color(0xFF101715),
-            surface: Color(0xFF141917),
-            elevatedSurface: Color(0xFF1C2320),
-            border: Color(0x38239B6E),
-            accent: Color(0xFF239B6E),
-            glow: Color(0xFF34D399),
-            textPrimary: Color(0xFFF3F7F5),
-            textSecondary: Color(0xFF9EB0AA),
+          return _RamadanPhaseTheme(
+            bgStart: const Color(0xFF090C0B),
+            bgEnd: const Color(0xFF101815),
+            surface: const Color(0xFF141A17),
+            elevatedSurface: const Color(0xFF1C2420),
+            border: const Color(0x42239B6E),
+            accent: const Color(0xFF239B6E),
+            glow: const Color(0xFF34D399),
+            textPrimary: const Color(0xFFF3F7F5),
+            textSecondary: const Color(0xFF9EB0AA),
             phaseTitle: 'ليالي رمضان والقيام',
             phaseSubtitle: 'أنوار التراويح والوتر والذكر',
+            timeBadgeText: 'الليل • $nowFormatted',
             icon: Icons.auto_awesome_rounded,
             isDarkSurface: true,
           );
       }
     }
 
-    // الوضع النهاري: هادئ ومشرق بروح رمضانية متغيرة حسب الوقت
     switch (phase) {
       case _RamadanTimePhase.suhoor:
-        return const _RamadanPhaseTheme(
-          bgStart: Color(0xFFF3EFE6),
-          bgEnd: Color(0xFFE7E0D1),
-          surface: Color(0xFFFFFFFF),
-          elevatedSurface: Color(0xFFF7F4EC),
-          border: Color(0x45B78428),
-          accent: Color(0xFF9A6712),
-          glow: Color(0xFFD97706),
-          textPrimary: Color(0xFF181612),
-          textSecondary: Color(0xFF655D4F),
-          phaseTitle: 'سحور وقيام الأسحار',
+        return _RamadanPhaseTheme(
+          bgStart: const Color(0xFFF4EFE4),
+          bgEnd: const Color(0xFFE7DEC9),
+          surface: const Color(0xFFFFFFFF),
+          elevatedSurface: const Color(0xFFF8F4EB),
+          border: const Color(0x489A6712),
+          accent: const Color(0xFF9A6712),
+          glow: const Color(0xFFD97706),
+          textPrimary: const Color(0xFF181612),
+          textSecondary: const Color(0xFF655D4F),
+          phaseTitle: 'وقت السحور والأسحار',
           phaseSubtitle: '«وَبِالْأَسْحَارِ هُمْ يَسْتَغْفِرُونَ»',
+          timeBadgeText: 'السحور • $nowFormatted',
           icon: Icons.nights_stay_rounded,
           isDarkSurface: false,
         );
       case _RamadanTimePhase.morning:
-        return const _RamadanPhaseTheme(
-          bgStart: Color(0xFFF2F7F5),
-          bgEnd: Color(0xFFE4EFEA),
-          surface: Color(0xFFFFFFFF),
-          elevatedSurface: Color(0xFFF4F9F7),
-          border: Color(0x450F766E),
-          accent: Color(0xFF0F766E),
-          glow: Color(0xFF14B8A6),
-          textPrimary: Color(0xFF13221F),
-          textSecondary: Color(0xFF566B65),
+        return _RamadanPhaseTheme(
+          bgStart: const Color(0xFFF1F7F5),
+          bgEnd: const Color(0xFFE2EFE9),
+          surface: const Color(0xFFFFFFFF),
+          elevatedSurface: const Color(0xFFF4F9F7),
+          border: const Color(0x480F766E),
+          accent: const Color(0xFF0F766E),
+          glow: const Color(0xFF14B8A6),
+          textPrimary: const Color(0xFF13221F),
+          textSecondary: const Color(0xFF566B65),
           phaseTitle: 'إشراقة الصباح والورد',
           phaseSubtitle: 'استفتح يومك بذكر الله وتلاوة الورد',
+          timeBadgeText: 'الصباح • $nowFormatted',
           icon: Icons.wb_twilight_rounded,
           isDarkSurface: false,
         );
       case _RamadanTimePhase.day:
-        return const _RamadanPhaseTheme(
-          bgStart: Color(0xFFF7F4EC),
-          bgEnd: Color(0xFFECE5D5),
-          surface: Color(0xFFFFFFFF),
-          elevatedSurface: Color(0xFFFBF9F3),
-          border: Color(0x45B47B22),
-          accent: Color(0xFFB47B22),
-          glow: Color(0xFFF59E0B),
-          textPrimary: Color(0xFF1C1812),
-          textSecondary: Color(0xFF685D4C),
+        return _RamadanPhaseTheme(
+          bgStart: const Color(0xFFF7F4EC),
+          bgEnd: const Color(0xFFECE4D2),
+          surface: const Color(0xFFFFFFFF),
+          elevatedSurface: const Color(0xFFFBF9F3),
+          border: const Color(0x48B47B22),
+          accent: const Color(0xFFB47B22),
+          glow: const Color(0xFFF59E0B),
+          textPrimary: const Color(0xFF1C1812),
+          textSecondary: const Color(0xFF685D4C),
           phaseTitle: 'سكينة نهار الصائم',
           phaseSubtitle: 'دوام الذكر والطمأنينة في قلب النهار',
+          timeBadgeText: 'النهار • $nowFormatted',
           icon: Icons.wb_sunny_outlined,
           isDarkSurface: false,
         );
       case _RamadanTimePhase.sunset:
-        return const _RamadanPhaseTheme(
-          bgStart: Color(0xFFFBF1E6),
-          bgEnd: Color(0xFFF2DEC7),
-          surface: Color(0xFFFFFFFF),
-          elevatedSurface: Color(0xFFFCF6EE),
-          border: Color(0x52C26118),
-          accent: Color(0xFFC26118),
-          glow: Color(0xFFF59E0B),
-          textPrimary: Color(0xFF24160D),
-          textSecondary: Color(0xFF755A44),
+        return _RamadanPhaseTheme(
+          bgStart: const Color(0xFFFBF0E4),
+          bgEnd: const Color(0xFFF1DBC2),
+          surface: const Color(0xFFFFFFFF),
+          elevatedSurface: const Color(0xFFFCF6EE),
+          border: const Color(0x52C26118),
+          accent: const Color(0xFFC26118),
+          glow: const Color(0xFFF59E0B),
+          textPrimary: const Color(0xFF24160D),
+          textSecondary: const Color(0xFF755A44),
           phaseTitle: 'لحظات الغروب والإفطار',
           phaseSubtitle: 'للصائم عند فطره دعوة لا تُرد',
+          timeBadgeText: 'الغروب • $nowFormatted',
           icon: Icons.wb_twilight_rounded,
           isDarkSurface: false,
         );
       case _RamadanTimePhase.night:
-        return const _RamadanPhaseTheme(
-          bgStart: Color(0xFFF0F6F3),
-          bgEnd: Color(0xFFE0ECE7),
-          surface: Color(0xFFFFFFFF),
-          elevatedSurface: Color(0xFFF4F8F6),
-          border: Color(0x45167A56),
-          accent: Color(0xFF167A56),
-          glow: Color(0xFF10B981),
-          textPrimary: Color(0xFF12211B),
-          textSecondary: Color(0xFF536960),
+        return _RamadanPhaseTheme(
+          bgStart: const Color(0xFFEFF6F3),
+          bgEnd: const Color(0xFFDFECE6),
+          surface: const Color(0xFFFFFFFF),
+          elevatedSurface: const Color(0xFFF4F8F6),
+          border: const Color(0x48167A56),
+          accent: const Color(0xFF167A56),
+          glow: const Color(0xFF10B981),
+          textPrimary: const Color(0xFF12211B),
+          textSecondary: const Color(0xFF536960),
           phaseTitle: 'ليالي رمضان والقيام',
           phaseSubtitle: 'أنوار التراويح والوتر والذكر',
+          timeBadgeText: 'الليل • $nowFormatted',
           icon: Icons.auto_awesome_rounded,
           isDarkSurface: false,
         );
@@ -474,8 +486,6 @@ class _FastingTabState extends State<FastingTab>
   }
 
   void _openZenTasbihOverlay(_RamadanPhaseTheme theme) {
-    final fg =
-        theme.accent.computeLuminance() > 0.45 ? Colors.black87 : Colors.white;
     showDialog<void>(
       context: context,
       barrierColor: Colors.black87,
@@ -486,7 +496,7 @@ class _FastingTabState extends State<FastingTab>
           return Directionality(
             textDirection: TextDirection.rtl,
             child: Scaffold(
-              backgroundColor: const Color(0xFF0A0B0A),
+              backgroundColor: const Color(0xFF0B0B0A),
               appBar: AppBar(
                 backgroundColor: Colors.transparent,
                 elevation: 0,
@@ -523,7 +533,7 @@ class _FastingTabState extends State<FastingTab>
                             ? _state.tasbihPhrase
                             : FastingService.tasbihPhrases.first,
                         isExpanded: true,
-                        dropdownColor: const Color(0xFF171613),
+                        dropdownColor: const Color(0xFF161513),
                         underline: const SizedBox.shrink(),
                         style: _font(14,
                             weight: FontWeight.bold, color: theme.accent),
@@ -566,7 +576,7 @@ class _FastingTabState extends State<FastingTab>
                               height: 172,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: const Color(0xFF151412),
+                                color: const Color(0xFF161513),
                                 border: Border.all(
                                   color: theme.accent.withOpacity(0.55),
                                   width: 1.6,
@@ -615,11 +625,6 @@ class _FastingTabState extends State<FastingTab>
                       Text(
                         'انقر في أي مكان على الشاشة للتسبيح بهدوء',
                         style: _font(12, color: Colors.white60),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        theme.phaseTitle,
-                        style: _font(11, color: fg.withOpacity(0.01)),
                       ),
                     ],
                   ),
@@ -739,10 +744,12 @@ class _FastingTabState extends State<FastingTab>
           Positioned.fill(
             child: IgnorePointer(
               child: CustomPaint(
-                painter: _RamadanAmbientPainter(
+                painter: _RamadanPhaseMotifPainter(
                   accent: pTheme.accent,
+                  glow: pTheme.glow,
                   phase: phase,
                   isDark: pTheme.isDarkSurface,
+                  pulse: _pulseCtrl.value,
                 ),
               ),
             ),
@@ -757,11 +764,14 @@ class _FastingTabState extends State<FastingTab>
                     ? Row(
                         children: [
                           Container(
-                            width: 38,
-                            height: 38,
+                            width: 40,
+                            height: 40,
                             decoration: BoxDecoration(
                               color: pTheme.accent.withOpacity(0.14),
                               borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: pTheme.accent.withOpacity(0.32),
+                              ),
                             ),
                             child: Icon(
                               pTheme.icon,
@@ -774,22 +784,53 @@ class _FastingTabState extends State<FastingTab>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  'اليوم ${_state.activeDay} من ٣٠ • ${_hijri.fullArabic}',
-                                  style: _font(
-                                    13,
-                                    weight: FontWeight.bold,
-                                    color: pTheme.textPrimary,
-                                  ),
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        'اليوم ${_state.activeDay} من ٣٠ • ${_hijri.fullArabic}',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: _font(
+                                          12.8,
+                                          weight: FontWeight.bold,
+                                          color: pTheme.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  '${pTheme.phaseTitle} — ${pTheme.phaseSubtitle}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: _font(
-                                    11.2,
-                                    color: pTheme.accent,
-                                  ),
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 7, vertical: 1.5),
+                                      decoration: BoxDecoration(
+                                        color: pTheme.accent.withOpacity(0.14),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        pTheme.timeBadgeText,
+                                        style: _font(
+                                          10.5,
+                                          weight: FontWeight.bold,
+                                          color: pTheme.accent,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        pTheme.phaseTitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: _font(
+                                          11.2,
+                                          color: pTheme.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -812,17 +853,25 @@ class _FastingTabState extends State<FastingTab>
                         children: [
                           Row(
                             children: [
-                              Icon(pTheme.icon,
-                                  color: pTheme.accent, size: 20),
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: pTheme.accent.withOpacity(0.14),
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: Icon(pTheme.icon,
+                                    color: pTheme.accent, size: 19),
+                              ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      pTheme.phaseTitle,
+                                      '${pTheme.timeBadgeText} • ${pTheme.phaseTitle}',
                                       style: _font(
-                                        11.5,
+                                        11.2,
                                         weight: FontWeight.bold,
                                         color: pTheme.accent,
                                       ),
@@ -976,8 +1025,8 @@ class _FastingTabState extends State<FastingTab>
                             return Column(
                               children: [
                                 SizedBox(
-                                  width: 82,
-                                  height: 114,
+                                  width: 84,
+                                  height: 116,
                                   child: CustomPaint(
                                     painter: _ModernLanternPainter(
                                       progress: stepFraction,
@@ -985,6 +1034,7 @@ class _FastingTabState extends State<FastingTab>
                                       glow: pTheme.glow,
                                       pulse: _pulseCtrl.value,
                                       isDark: pTheme.isDarkSurface,
+                                      phase: phase,
                                     ),
                                   ),
                                 ),
@@ -1084,7 +1134,6 @@ class _FastingTabState extends State<FastingTab>
                       ],
                     ),
                     const SizedBox(height: 10),
-                    // شريط أيام رمضان الثلاثين بتصميم نظيف
                     SizedBox(
                       height: 44,
                       child: ListView.separated(
@@ -1174,68 +1223,73 @@ class _FastingTabState extends State<FastingTab>
                       ),
                     ],
                     const SizedBox(height: 10),
-                    for (final step in FastingService.dailySteps) ...[
-                      final checked = _state.todayStepsDone.contains(step.id);
-                      InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => _toggleStep(step.id),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          margin: const EdgeInsets.only(bottom: 7),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: checked
-                                ? pTheme.accent.withOpacity(0.12)
-                                : pTheme.elevatedSurface,
+                    for (final step in FastingService.dailySteps)
+                      Builder(
+                        builder: (context) {
+                          final checked =
+                              _state.todayStepsDone.contains(step.id);
+                          return InkWell(
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: checked
-                                  ? pTheme.accent.withOpacity(0.6)
-                                  : pTheme.textPrimary.withOpacity(0.06),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                checked
-                                    ? Icons.check_circle_rounded
-                                    : step.icon,
-                                color: checked
-                                    ? pTheme.accent
-                                    : pTheme.textSecondary,
-                                size: 20,
+                            onTap: () => _toggleStep(step.id),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              margin: const EdgeInsets.only(bottom: 7),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      step.title,
-                                      style: _font(
-                                        13,
-                                        weight: FontWeight.bold,
-                                        color: pTheme.textPrimary,
-                                      ),
-                                    ),
-                                    Text(
-                                      step.subtitle,
-                                      style: _font(
-                                        11,
-                                        color: pTheme.textSecondary,
-                                      ),
-                                    ),
-                                  ],
+                              decoration: BoxDecoration(
+                                color: checked
+                                    ? pTheme.accent.withOpacity(0.12)
+                                    : pTheme.elevatedSurface,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: checked
+                                      ? pTheme.accent.withOpacity(0.6)
+                                      : pTheme.textPrimary.withOpacity(0.06),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    checked
+                                        ? Icons.check_circle_rounded
+                                        : step.icon,
+                                    color: checked
+                                        ? pTheme.accent
+                                        : pTheme.textSecondary,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          step.title,
+                                          style: _font(
+                                            13,
+                                            weight: FontWeight.bold,
+                                            color: pTheme.textPrimary,
+                                          ),
+                                        ),
+                                        Text(
+                                          step.subtitle,
+                                          style: _font(
+                                            11,
+                                            color: pTheme.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                    ],
                   ],
                 ),
               ),
@@ -1517,7 +1571,7 @@ class _FastingTabState extends State<FastingTab>
                           weight: FontWeight.bold, color: pTheme.accent),
                     ),
                     const SizedBox(height: 8),
-                    for (final track in FastingService.audioTracks) ...[
+                    for (final track in FastingService.audioTracks)
                       Builder(
                         builder: (_) {
                           final isThis = _audioSession?.id == track.id;
@@ -1594,7 +1648,6 @@ class _FastingTabState extends State<FastingTab>
                           );
                         },
                       ),
-                    ],
                   ],
                 ),
               ),
@@ -1730,6 +1783,7 @@ class _ModernLanternPainter extends CustomPainter {
   final Color glow;
   final double pulse;
   final bool isDark;
+  final _RamadanTimePhase phase;
 
   const _ModernLanternPainter({
     required this.progress,
@@ -1737,6 +1791,7 @@ class _ModernLanternPainter extends CustomPainter {
     required this.glow,
     required this.pulse,
     required this.isDark,
+    required this.phase,
   });
 
   @override
@@ -1748,13 +1803,13 @@ class _ModernLanternPainter extends CustomPainter {
     // هالة إضاءة ناعمة تتزايد مع التقدم والنبض
     final aura = Paint()
       ..color = glow.withOpacity(
-        (0.10 + 0.18 * progress + 0.07 * pulse).clamp(0.0, 0.42),
+        (0.11 + 0.18 * progress + 0.07 * pulse).clamp(0.0, 0.44),
       )
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16);
-    canvas.drawCircle(Offset(cx, h * 0.56), w * (0.36 + 0.04 * pulse), aura);
+    canvas.drawCircle(Offset(cx, h * 0.56), w * (0.37 + 0.04 * pulse), aura);
 
     final metalStroke = Paint()
-      ..color = accent.withOpacity(isDark ? 0.72 : 0.85)
+      ..color = accent.withOpacity(isDark ? 0.78 : 0.88)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.7
       ..strokeCap = StrokeCap.round
@@ -1780,7 +1835,6 @@ class _ModernLanternPainter extends CustomPainter {
       bottomRight: Radius.circular(w * 0.22),
     );
 
-    // تجويف زجاجي داخلي
     final glassRect = Rect.fromLTRB(
       cx - w * 0.22,
       h * 0.28,
@@ -1812,22 +1866,38 @@ class _ModernLanternPainter extends CustomPainter {
           accent.withOpacity(0.58),
           glow.withOpacity(0.16),
         ],
-      ).createShader(Rect.fromLTRB(glassRect.left, topY, glassRect.right, glassRect.bottom));
+      ).createShader(
+        Rect.fromLTRB(glassRect.left, topY, glassRect.right, glassRect.bottom),
+      );
     canvas.drawRect(
       Rect.fromLTRB(glassRect.left, topY, glassRect.right, glassRect.bottom),
       fillShader,
     );
 
-    // نواة نور دافئة في المنتصف
-    if (progress > 0) {
+    // شكل رمضاني داخلي متغير حسب الفترة الزمنية (هلال / شمس / نجمة)
+    if (phase == _RamadanTimePhase.suhoor || phase == _RamadanTimePhase.night) {
+      final crescentPaint = Paint()
+        ..color = Colors.white.withOpacity(0.32 + 0.12 * pulse)
+        ..style = PaintingStyle.fill;
+      final cCenter = Offset(cx, h * 0.52);
+      final outer = Path()
+        ..addOval(Rect.fromCircle(center: cCenter, radius: w * 0.085));
+      final cutout = Path()
+        ..addOval(
+            Rect.fromCircle(center: cCenter.translate(w * 0.035, -w * 0.02), radius: w * 0.072));
+      canvas.drawPath(
+        Path.combine(PathOperation.difference, outer, cutout),
+        crescentPaint,
+      );
+    } else {
       final core = Paint()
         ..color = Colors.white.withOpacity(
-          (0.16 + 0.26 * progress + 0.10 * pulse).clamp(0.0, 0.65),
+          (0.18 + 0.25 * progress + 0.10 * pulse).clamp(0.0, 0.65),
         )
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9);
       canvas.drawCircle(
         Offset(cx, h * 0.54),
-        w * (0.14 + 0.03 * pulse),
+        w * (0.13 + 0.03 * pulse),
         core,
       );
     }
@@ -1858,62 +1928,116 @@ class _ModernLanternPainter extends CustomPainter {
         oldDelegate.accent != accent ||
         oldDelegate.glow != glow ||
         oldDelegate.pulse != pulse ||
-        oldDelegate.isDark != isDark;
+        oldDelegate.isDark != isDark ||
+        oldDelegate.phase != phase;
   }
 }
 
-class _RamadanAmbientPainter extends CustomPainter {
+/// أشكال رمضانية متغيرة حسب وقت اليوم:
+/// - السحور والليل: هلال ونجوم خفيفة
+/// - الصباح والنهار: قوس مشرق وأشعة ناعمة
+/// - الغروب: شفق دافئ وأقواس أفقية
+class _RamadanPhaseMotifPainter extends CustomPainter {
   final Color accent;
+  final Color glow;
   final _RamadanTimePhase phase;
   final bool isDark;
+  final double pulse;
 
-  const _RamadanAmbientPainter({
+  const _RamadanPhaseMotifPainter({
     required this.accent,
+    required this.glow,
     required this.phase,
     required this.isDark,
+    required this.pulse,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final subtleGrid = Paint()
-      ..color = accent.withOpacity(isDark ? 0.035 : 0.04)
+    final strokePaint = Paint()
+      ..color = accent.withOpacity(isDark ? 0.07 : 0.08)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8;
+      ..strokeWidth = 1.0;
 
-    const spacing = 112.0;
-    for (double y = 56; y < size.height; y += spacing) {
-      for (double x = 56; x < size.width; x += spacing) {
-        canvas.drawCircle(Offset(x, y), 22, subtleGrid);
-      }
-    }
+    // قوس محرابي رمضاني خفيف في الأعلى
+    final archRect = Rect.fromLTWH(
+      size.width * 0.14,
+      12,
+      size.width * 0.72,
+      120,
+    );
+    canvas.drawArc(archRect, math.pi, math.pi, false, strokePaint);
 
-    if (phase == _RamadanTimePhase.suhoor ||
-        phase == _RamadanTimePhase.night ||
-        phase == _RamadanTimePhase.sunset) {
-      final starPaint = Paint()
-        ..color = accent.withOpacity(isDark ? 0.24 : 0.18)
+    if (phase == _RamadanTimePhase.suhoor || phase == _RamadanTimePhase.night) {
+      // هلال رمضاني أنيق في الزاوية العلوية
+      final moonCenter = Offset(size.width * 0.15, 58);
+      final moonPaint = Paint()
+        ..color = accent.withOpacity(isDark ? 0.20 : 0.16)
         ..style = PaintingStyle.fill;
-      const pts = [
-        Offset(0.15, 0.07),
-        Offset(0.32, 0.13),
-        Offset(0.75, 0.06),
-        Offset(0.87, 0.15),
-        Offset(0.60, 0.11),
+      final outer = Path()
+        ..addOval(Rect.fromCircle(center: moonCenter, radius: 19));
+      final cutout = Path()
+        ..addOval(
+            Rect.fromCircle(center: moonCenter.translate(7, -4), radius: 16));
+      canvas.drawPath(
+        Path.combine(PathOperation.difference, outer, cutout),
+        moonPaint,
+      );
+
+      final starPaint = Paint()
+        ..color = accent.withOpacity((isDark ? 0.22 : 0.16) + 0.06 * pulse)
+        ..style = PaintingStyle.fill;
+      const stars = [
+        Offset(0.28, 0.055),
+        Offset(0.74, 0.05),
+        Offset(0.86, 0.11),
+        Offset(0.62, 0.085),
+        Offset(0.10, 0.14),
       ];
-      for (int i = 0; i < pts.length; i++) {
+      for (int i = 0; i < stars.length; i++) {
         canvas.drawCircle(
-          Offset(size.width * pts[i].dx, size.height * pts[i].dy),
-          i.isEven ? 1.8 : 1.2,
+          Offset(size.width * stars[i].dx, size.height * stars[i].dy),
+          i.isEven ? 1.9 : 1.3,
           starPaint,
         );
       }
+    } else if (phase == _RamadanTimePhase.sunset) {
+      // شفق الغروب وأشعة أفقية دافئة
+      final sunsetGlow = Paint()
+        ..color = glow.withOpacity(isDark ? 0.12 : 0.14)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 36);
+      canvas.drawCircle(
+        Offset(size.width * 0.5, 42),
+        48 + 5 * pulse,
+        sunsetGlow,
+      );
+      final horizonLine = Paint()
+        ..color = accent.withOpacity(0.12)
+        ..strokeWidth = 1.0;
+      canvas.drawLine(
+        Offset(size.width * 0.18, 64),
+        Offset(size.width * 0.82, 64),
+        horizonLine,
+      );
+    } else {
+      // إشراقة الصباح وسكينة النهار
+      final sunGlow = Paint()
+        ..color = glow.withOpacity(isDark ? 0.08 : 0.11)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 32);
+      canvas.drawCircle(
+        Offset(size.width * 0.16, 46),
+        38 + 4 * pulse,
+        sunGlow,
+      );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _RamadanAmbientPainter oldDelegate) {
+  bool shouldRepaint(covariant _RamadanPhaseMotifPainter oldDelegate) {
     return oldDelegate.accent != accent ||
+        oldDelegate.glow != glow ||
         oldDelegate.phase != phase ||
-        oldDelegate.isDark != isDark;
+        oldDelegate.isDark != isDark ||
+        oldDelegate.pulse != pulse;
   }
 }
