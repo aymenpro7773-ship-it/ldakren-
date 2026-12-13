@@ -11,13 +11,13 @@ class AppColors {
   static const lightText = Color(0xFF1B2420);
   static const lightSubtext = Color(0xFF5C6B64);
 
-  // الوضع الليلي: كحلي فحمي مريح للعين
-  static const darkBg = Color(0xFF0F172A);
-  static const darkCard = Color(0xFF1E293B);
-  static const darkPrimary = Color(0xFF2DD4BF);
-  static const darkGold = Color(0xFFEAB308);
-  static const darkText = Color(0xFFF1F5F9);
-  static const darkSubtext = Color(0xFF94A3B8);
+  // الوضع الليلي: فحمي دافئ متناغم مع شاشة «اليوم» + ذهبي وزمردي هادئ
+  static const darkBg = Color(0xFF0B0B0A);
+  static const darkCard = Color(0xFF161513);
+  static const darkPrimary = Color(0xFFC59B48);
+  static const darkGold = Color(0xFFD9B24C);
+  static const darkText = Color(0xFFF4F1EA);
+  static const darkSubtext = Color(0xFFA69E8E);
 }
 
 class AppTheme {
@@ -117,6 +117,11 @@ class AppTheme {
       useMaterial3: true,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: AppColors.darkBg,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Color(0xFF141311),
+        foregroundColor: AppColors.darkText,
+        elevation: 0,
+      ),
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.darkPrimary,
         brightness: Brightness.dark,
@@ -129,7 +134,7 @@ class AppTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: Colors.white.withOpacity(0.06)),
+          side: BorderSide(color: AppColors.darkPrimary.withOpacity(0.14)),
         ),
       ),
       textTheme: baseText.apply(
