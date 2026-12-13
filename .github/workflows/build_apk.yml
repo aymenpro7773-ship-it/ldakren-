@@ -77,6 +77,32 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Configure Gradle Cache and Maven Central Mirror
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat <<'EOF' > "$HOME/.gradle/init.d/maven-mirror.gradle"
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
+              }
+          }
+
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
+                  }
+              }
+              repositories {
+                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
+              }
+          }
+          EOF
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Ensure Android Gradle Wrapper exists
         shell: bash
         run: |
@@ -96,7 +122,7 @@ jobs:
       - name: Verify dependencies and build arm64 Release APK
         run: |
           flutter pub get
-          flutter build apk --release --target-platform android-arm64
+          flutter build apk --release --target-platform android-arm64 || (sleep 10 && flutter build apk --release --target-platform android-arm64)
           ls -lh build/app/outputs/flutter-apk/*.apk
 
       - name: Upload arm64 APK Artifact
