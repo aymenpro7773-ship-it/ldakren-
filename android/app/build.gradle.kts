@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.example.muslim_adhkar"
-    compileSdk = 34
+    compileSdk = 35
     ndkVersion = "26.1.10909125"
 
     compileOptions {
