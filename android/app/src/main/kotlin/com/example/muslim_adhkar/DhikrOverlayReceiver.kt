@@ -35,7 +35,6 @@ import android.text.SpannableString
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.util.Log
-import android.widget.Toast
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -46,6 +45,7 @@ import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -233,7 +233,6 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         }
 
         if (activeCircleSectionKey != null && overlayView != null && overlayType != "circle") {
-            // لا نمسح دائرة الصباح/المساء/الجمعة أبداً بإشعار عادي؛ نرسله كإشعار مستقل حتى يغلق المستخدم الدائرة بالزر X
             playConfiguredFeedback(prefs, context)
             showFallbackNotification(
                 context = context,
@@ -549,7 +548,6 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             setStroke(strokeWidth, border)
         }
 
-        // دعم الخط المزدوج الأنيق (borderLineStyle == 1 أو الشكل المربع/الدائري المزخرف)
         if (borderLineStyle == 1 || (decorated && (shapeIndex == 2 || shapeIndex == 3))) {
             val innerColor = (border and 0x00FFFFFF) or 0x55000000
             val inner = GradientDrawable().apply {
@@ -588,13 +586,17 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         var finishingPass = false
         val stepMs = wordDelayMs.toLong().coerceIn(90L, 650L)
 
-        val runnable = object : Runnable {
+        val runnable: Runnable = object : Runnable {
             override fun run() {
-                if (overlayView == null) return
+                if (overlayView == null) {
+                    Unit
+                    return
+                }
                 if (finishingPass) {
                     bodyView.text = fullText
                     bodyView.setTextColor(originalTextColor)
                     highlightRunnable = null
+                    Unit
                     return
                 }
                 val end = wordEnds[wordIndex].coerceIn(0, fullText.length)
@@ -615,6 +617,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                     finishingPass = true
                     mainHandler.postDelayed(this, 600L)
                 }
+                Unit
             }
         }
         highlightRunnable = runnable
@@ -768,6 +771,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             }
             setOnClickListener {
                 hideOverlay()
+                Unit
             }
         }
         rootContainer.addView(
@@ -777,7 +781,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             }
         )
 
-        val triggerPlayAction = {
+        val triggerPlayAction: () -> Unit = {
             if (audioAsset.isEmpty()) {
                 if (sectionKey.isNotEmpty()) openSection(appContext, sectionKey)
                 hideOverlay()
@@ -812,15 +816,18 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                                 "اضغط تشغيل التلاوة من شريط الإشعارات",
                                 Toast.LENGTH_SHORT
                             ).show()
+                            Unit
                         }
                     }
                 }
             }
+            Unit
         }
 
-        val triggerOpenAction = {
+        val triggerOpenAction: () -> Unit = {
             if (sectionKey.isNotEmpty()) openSection(appContext, sectionKey)
             hideOverlay()
+            Unit
         }
 
         val touchSlop = ViewConfiguration.get(appContext).scaledTouchSlop
@@ -846,6 +853,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                             longPressed = true
                             dragging = true
                             rootContainer.animate().scaleX(1.06f).scaleY(1.06f).setDuration(100L).start()
+                            Unit
                         }
                         longPressTask = lpTask
                         mainHandler.postDelayed(lpTask, 220L)
@@ -892,9 +900,12 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         attachDraggableTouch(labelChip, triggerOpenAction)
 
         if (audioAsset.isNotEmpty()) {
-            val pollTask = object : Runnable {
+            val pollTask: Runnable = object : Runnable {
                 override fun run() {
-                    if (overlayView == null) return
+                    if (overlayView == null) {
+                        Unit
+                        return
+                    }
                     val snap = DhikrMediaPlaybackService.readProgress()
                     if (snap != null) {
                         val pos = snap["positionMs"] ?: 0
@@ -907,6 +918,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                         playCircle.text = "▶"
                     }
                     mainHandler.postDelayed(this, 600L)
+                    Unit
                 }
             }
             audioPollRunnable = pollTask
@@ -1202,6 +1214,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 setOnClickListener {
                     DhikrOverlayScheduler.scheduleOneOff(appContext, DhikrOverlayScheduler.WIRD_ID, snoozeMinutes)
                     hideOverlay()
+                    Unit
                 }
             }
             val closeBtn = TextView(appContext).apply {
@@ -1215,7 +1228,10 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                     setColor(surface)
                     setStroke((1.1f * density).toInt().coerceAtLeast(1), (border and 0x00FFFFFF) or 0x66000000)
                 }
-                setOnClickListener { hideOverlay() }
+                setOnClickListener {
+                    hideOverlay()
+                    Unit
+                }
             }
             laterCol.addView(laterBtn)
             laterCol.addView(
@@ -1234,6 +1250,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             if (isCircleMedallion) {
                 card.animate().scaleX(0.92f).scaleY(0.92f).setDuration(70L).withEndAction {
                     card.animate().scaleX(1f).scaleY(1f).setDuration(140L).setInterpolator(OvershootInterpolator()).start()
+                    Unit
                 }.start()
             }
             if (isWird) {
@@ -1244,6 +1261,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             } else {
                 hideOverlay()
             }
+            Unit
         }
 
         val rootView: View = if (isHangingThread) {
@@ -1318,6 +1336,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                         interpolator = DecelerateInterpolator()
                         start()
                     }
+                    Unit
                 }
             } else if (isCircleMedallion) {
                 rootView.scaleX = 0.72f
@@ -1345,7 +1364,10 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             )
 
             if (!isWird) {
-                val dismissTask = Runnable { hideOverlay() }
+                val dismissTask = Runnable {
+                    hideOverlay()
+                    Unit
+                }
                 autoDismissRunnable = dismissTask
                 mainHandler.postDelayed(dismissTask, durationSeconds * 1000L)
             }
@@ -1507,6 +1529,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             label?.text = "$remaining"
             label?.animate()?.scaleX(1.18f)?.scaleY(1.18f)?.setDuration(80L)?.withEndAction {
                 label.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(80L)?.start()
+                Unit
             }?.start()
         } catch (_: Exception) { }
     }
