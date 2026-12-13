@@ -179,15 +179,16 @@ class _FastingTabState extends State<FastingTab>
   _AtmospherePalette _paletteFor(_FastingAtmosphere mood, bool appIsDark) {
     switch (mood) {
       case _FastingAtmosphere.suhoor:
+        // سحور هادئ: نيلي عميق وأزرق ليل مع لمسة ذهبية دافئة
         return const _AtmospherePalette(
-          bgTop: Color(0xFF070D1F),
-          bgMid: Color(0xFF101B39),
-          bgBottom: Color(0xFF1A2850),
-          card: Color(0xD9131F3D),
-          cardBorder: Color(0x66D4AF37),
-          accent: Color(0xFFFBBF24),
+          bgTop: Color(0xFF070C1C),
+          bgMid: Color(0xFF0F1B38),
+          bgBottom: Color(0xFF192952),
+          card: Color(0xE0111D3A),
+          cardBorder: Color(0x70E5B95C),
+          accent: Color(0xFFE5B95C),
           onBg: Color(0xFFF8FAFC),
-          onBgMuted: Color(0xFFA7B7D6),
+          onBgMuted: Color(0xFFB3C3E0),
           label: 'وقت السحور والأسحار',
           goldenMomentText:
               'اللحظة الذهبية: وقت السحر والاستغفار — «وَبِالْأَسْحَارِ هُمْ يَسْتَغْفِرُونَ»',
@@ -197,14 +198,14 @@ class _FastingTabState extends State<FastingTab>
       case _FastingAtmosphere.morning:
         if (appIsDark) {
           return const _AtmospherePalette(
-            bgTop: Color(0xFF0B1C24),
-            bgMid: Color(0xFF122C38),
-            bgBottom: Color(0xFF1A3A47),
-            card: Color(0xD9122733),
-            cardBorder: Color(0x552DD4BF),
-            accent: Color(0xFF2DD4BF),
-            onBg: Color(0xFFF0FDFB),
-            onBgMuted: Color(0xFF9AC5C2),
+            bgTop: Color(0xFF091B22),
+            bgMid: Color(0xFF102C37),
+            bgBottom: Color(0xFF183C49),
+            card: Color(0xE0112732),
+            cardBorder: Color(0x6038D9C6),
+            accent: Color(0xFF38D9C6),
+            onBg: Color(0xFFF1FDFB),
+            onBgMuted: Color(0xFFA3CCC7),
             label: 'إشراقة الصباح والذكر',
             goldenMomentText:
                 'اللحظة الذهبية: استفتح يوم صيامك بأذكار الصباح وورد الفجر',
@@ -213,14 +214,14 @@ class _FastingTabState extends State<FastingTab>
           );
         }
         return const _AtmospherePalette(
-          bgTop: Color(0xFFFFFBF2),
-          bgMid: Color(0xFFFAF0DA),
-          bgBottom: Color(0xFFF2E2BE),
-          card: Color(0xF5FFFFFF),
-          cardBorder: Color(0x66C89B3C),
-          accent: Color(0xFF0F766E),
-          onBg: Color(0xFF162722),
-          onBgMuted: Color(0xFF5A6D66),
+          bgTop: Color(0xFFFFFCF5),
+          bgMid: Color(0xFFFAF0D7),
+          bgBottom: Color(0xFFF1E0B8),
+          card: Color(0xF8FFFFFF),
+          cardBorder: Color(0x70C59337),
+          accent: Color(0xFF0E746B),
+          onBg: Color(0xFF172622),
+          onBgMuted: Color(0xFF5A6D67),
           label: 'إشراقة الصباح والذكر',
           goldenMomentText:
               'اللحظة الذهبية: استفتح يوم صيامك بأذكار الصباح وورد الفجر',
@@ -230,14 +231,14 @@ class _FastingTabState extends State<FastingTab>
       case _FastingAtmosphere.day:
         if (appIsDark) {
           return const _AtmospherePalette(
-            bgTop: Color(0xFF0D1B22),
+            bgTop: Color(0xFF0C1A21),
             bgMid: Color(0xFF132933),
-            bgBottom: Color(0xFF18363F),
-            card: Color(0xD9152B34),
-            cardBorder: Color(0x55D4AF37),
-            accent: Color(0xFFD4AF37),
-            onBg: Color(0xFFF3F8F7),
-            onBgMuted: Color(0xFF9FBDC2),
+            bgBottom: Color(0xFF193640),
+            card: Color(0xE0152B35),
+            cardBorder: Color(0x60D4AF37),
+            accent: Color(0xFFD9B24C),
+            onBg: Color(0xFFF4F8F7),
+            onBgMuted: Color(0xFFA3BFC4),
             label: 'نهار الصيام والسكينة',
             goldenMomentText:
                 'اللحظة الذهبية: رطّب لسانك بالذكر والتسبيح في سكون النهار',
@@ -246,14 +247,14 @@ class _FastingTabState extends State<FastingTab>
           );
         }
         return const _AtmospherePalette(
-          bgTop: Color(0xFFFAF6EC),
-          bgMid: Color(0xFFF3EBD6),
-          bgBottom: Color(0xFFE7DABF),
-          card: Color(0xF8FFFFFF),
-          cardBorder: Color(0x66B8892B),
-          accent: Color(0xFFB45309),
-          onBg: Color(0xFF1E1912),
-          onBgMuted: Color(0xFF6B5D4D),
+          bgTop: Color(0xFFFCF8EE),
+          bgMid: Color(0xFFF4EBD4),
+          bgBottom: Color(0xFFE8D9B8),
+          card: Color(0xFAFFFFFF),
+          cardBorder: Color(0x70B78428),
+          accent: Color(0xFFA84E08),
+          onBg: Color(0xFF1E1811),
+          onBgMuted: Color(0xFF695B4B),
           label: 'نهار الصيام والسكينة',
           goldenMomentText:
               'اللحظة الذهبية: رطّب لسانك بالذكر والتسبيح في سكون النهار',
@@ -261,15 +262,16 @@ class _FastingTabState extends State<FastingTab>
           isCelestialDark: false,
         );
       case _FastingAtmosphere.sunset:
+        // غروب ذهبي دافئ يليق بانتظار الإفطار
         return const _AtmospherePalette(
-          bgTop: Color(0xFF281014),
-          bgMid: Color(0xFF532117),
-          bgBottom: Color(0xFF7D3A16),
-          card: Color(0xD9331712),
-          cardBorder: Color(0x88F59E0B),
+          bgTop: Color(0xFF260F14),
+          bgMid: Color(0xFF562116),
+          bgBottom: Color(0xFF883E14),
+          card: Color(0xE2361611),
+          cardBorder: Color(0x90FBBF24),
           accent: Color(0xFFFBBF24),
-          onBg: Color(0xFFFFF8EE),
-          onBgMuted: Color(0xFFE5C6A8),
+          onBg: Color(0xFFFFF9F0),
+          onBgMuted: Color(0xFFE9C9AA),
           label: 'شفق الغروب وقرب الإفطار',
           goldenMomentText:
               'اللحظة الذهبية: للصائم عند فطره دعوة لا تُرد — ألحّ في الدعاء الآن',
@@ -277,15 +279,16 @@ class _FastingTabState extends State<FastingTab>
           isCelestialDark: true,
         );
       case _FastingAtmosphere.night:
+        // ليل وقيام: زمردي عميق مع بريق ذهبي هادئ
         return const _AtmospherePalette(
-          bgTop: Color(0xFF061319),
+          bgTop: Color(0xFF061218),
           bgMid: Color(0xFF0B2229),
-          bgBottom: Color(0xFF103036),
-          card: Color(0xD90E2329),
-          cardBorder: Color(0x66D4AF37),
-          accent: Color(0xFFD4AF37),
-          onBg: Color(0xFFF4F8F8),
-          onBgMuted: Color(0xFF9ABBC0),
+          bgBottom: Color(0xFF113238),
+          card: Color(0xE00D2228),
+          cardBorder: Color(0x70D4AF37),
+          accent: Color(0xFFD9B24C),
+          onBg: Color(0xFFF4F9F8),
+          onBgMuted: Color(0xFF9EC0C5),
           label: 'ليالي القيام والتهجد',
           goldenMomentText:
               'اللحظة الذهبية: من قام رمضان إيماناً واحتساباً غُفر له ما تقدم من ذنبه',
@@ -605,6 +608,7 @@ class _FastingTabState extends State<FastingTab>
     await _save(_state.copyWith(showFastingTab: false, promptDismissed: true));
     widget.onArchiveFastingTab();
   }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -615,6 +619,8 @@ class _FastingTabState extends State<FastingTab>
     final mood = _resolveAtmosphere();
     final palette = _paletteFor(mood, appIsDark);
     final countdown = _countdownInfo();
+    final buttonFg =
+        palette.accent.computeLuminance() > 0.45 ? Colors.black87 : Colors.white;
 
     final fajrTod = _prayers['الفجر'] ?? const TimeOfDay(hour: 4, minute: 45);
     final maghribTod =
@@ -639,8 +645,8 @@ class _FastingTabState extends State<FastingTab>
             .clamp(0.0, 1.0);
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 700),
-      curve: Curves.easeInOut,
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeInOutCubic,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -655,7 +661,7 @@ class _FastingTabState extends State<FastingTab>
               child: CustomPaint(
                 painter: _IslamicGeometryBgPainter(
                   color: palette.accent.withOpacity(
-                    palette.isCelestialDark ? 0.08 : 0.07,
+                    palette.isCelestialDark ? 0.09 : 0.075,
                   ),
                   accentColor: palette.accent,
                   mood: mood,
@@ -667,7 +673,9 @@ class _FastingTabState extends State<FastingTab>
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
             children: [
               // ==================== شريط الحالة والأجواء ====================
-              Container(
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 600),
+                curve: Curves.easeInOut,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
@@ -755,7 +763,7 @@ class _FastingTabState extends State<FastingTab>
                                 child: ElevatedButton.icon(
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: palette.accent,
-                                    foregroundColor: Colors.black87,
+                                    foregroundColor: buttonFg,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14),
                                     ),
@@ -772,7 +780,7 @@ class _FastingTabState extends State<FastingTab>
                                     'نعم، فعّل رمضان',
                                     style: _font(12,
                                         weight: FontWeight.bold,
-                                        color: Colors.black87),
+                                        color: buttonFg),
                                   ),
                                 ),
                               ),
@@ -801,7 +809,9 @@ class _FastingTabState extends State<FastingTab>
               const SizedBox(height: 12),
 
               // ==================== 1. بطاقة الصائم اليومية + اللحظة الذهبية + الفانوس ====================
-              Container(
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 600),
+                curve: Curves.easeInOut,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: palette.card,
@@ -956,7 +966,7 @@ class _FastingTabState extends State<FastingTab>
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: palette.accent,
-                        foregroundColor: Colors.black87,
+                        foregroundColor: buttonFg,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -970,7 +980,7 @@ class _FastingTabState extends State<FastingTab>
                         style: _font(
                           13.5,
                           weight: FontWeight.bold,
-                          color: Colors.black87,
+                          color: buttonFg,
                         ),
                       ),
                     ),
@@ -980,7 +990,9 @@ class _FastingTabState extends State<FastingTab>
               const SizedBox(height: 14),
 
               // ==================== 2. مسبحة وورد رمضان (30 يوماً) ====================
-              Container(
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 600),
+                curve: Curves.easeInOut,
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
                   color: palette.card,
@@ -1064,7 +1076,7 @@ class _FastingTabState extends State<FastingTab>
                                   12.5,
                                   weight: FontWeight.bold,
                                   color: isSelected
-                                      ? Colors.black87
+                                      ? buttonFg
                                       : (isDone ? palette.accent : palette.onBg),
                                 ),
                               ),
@@ -1230,7 +1242,7 @@ class _FastingTabState extends State<FastingTab>
                                     style: _font(
                                       11,
                                       color: sel
-                                          ? Colors.black87
+                                          ? buttonFg
                                           : palette.onBgMuted,
                                     ),
                                   ),
@@ -1261,7 +1273,7 @@ class _FastingTabState extends State<FastingTab>
                                 child: ElevatedButton.icon(
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: palette.accent,
-                                    foregroundColor: Colors.black87,
+                                    foregroundColor: buttonFg,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14),
                                     ),
@@ -1273,7 +1285,7 @@ class _FastingTabState extends State<FastingTab>
                                     style: _font(
                                       13,
                                       weight: FontWeight.bold,
-                                      color: Colors.black87,
+                                      color: buttonFg,
                                     ),
                                   ),
                                 ),
@@ -1311,7 +1323,9 @@ class _FastingTabState extends State<FastingTab>
               const SizedBox(height: 14),
 
               // ==================== 3. رفيق السحور والقيام والاستماع ====================
-              Container(
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 600),
+                curve: Curves.easeInOut,
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
                   color: palette.card,
