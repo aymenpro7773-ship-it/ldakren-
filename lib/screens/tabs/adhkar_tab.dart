@@ -540,6 +540,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   String get _activeFont => widget.fontFamily;
 
+  String _cleanLeadingDhikrNumber(String rawText) {
+    final trimmed = rawText.trimLeft();
+    return trimmed.replaceFirst(
+      RegExp(r'^[0-9٠-٩]{1,3}\s*[-–—).:：]\s*'),
+      '',
+    );
+  }
+
   List<AudioReciterOption> _audioOptionsFor(AdhkarTextFileSpec spec) {
     final options = <AudioReciterOption>[...spec.audioOptions];
     final extra = _dynamicCatalog.extraRecitersByKey[spec.key] ?? const [];
@@ -1034,7 +1042,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
   }
 
   Future<void> _copyDhikrText(AdhkarEntryRecord item) async {
-    await Clipboard.setData(ClipboardData(text: item.text));
+    final cleanText = _cleanLeadingDhikrNumber(item.text);
+    await Clipboard.setData(ClipboardData(text: cleanText));
     HapticFeedback.selectionClick();
     if (!mounted) return;
     ScaffoldMessenger.of(context).clearSnackBars();
@@ -1053,7 +1062,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
     AdhkarTextFileSpec spec, {
     AdhkarEntryRecord? existing,
   }) async {
-    final textCtrl = TextEditingController(text: existing?.text ?? '');
+    final textCtrl = TextEditingController(
+      text: existing == null ? '' : _cleanLeadingDhikrNumber(existing.text),
+    );
     final countCtrl =
         TextEditingController(text: (existing?.count ?? 1).toString());
     final rewardCtrl = TextEditingController(text: existing?.reward ?? '');
@@ -1128,7 +1139,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
     if (saved != true) return;
 
-    final cleanText = textCtrl.text.trim();
+    final cleanText = _cleanLeadingDhikrNumber(textCtrl.text).trim();
     if (cleanText.isEmpty) return;
 
     final parsedCount = int.tryParse(countCtrl.text.trim()) ?? 1;
@@ -1772,6 +1783,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     required Color subColor,
     required bool isDark,
   }) {
+    final String cleanText = _cleanLeadingDhikrNumber(item.text);
     final Color softTintStart = _warmSoftThemeColor(
       accent: primary,
       baseSurface: cardColor,
@@ -1830,7 +1842,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    item.text,
+                    cleanText,
                     style: TextStyle(
                       fontFamily: _activeFont,
                       fontSize: 19.5 * widget.appFontScale,
