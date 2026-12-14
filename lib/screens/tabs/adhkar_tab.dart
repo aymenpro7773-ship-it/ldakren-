@@ -1059,6 +1059,16 @@ class _AdhkarTabState extends State<AdhkarTab> {
       }
     }
 
+    for (final libOpt in _sharedReciterLibrary) {
+      if (options.length >= 12) break;
+      if (!existingSources.contains(libOpt.source) &&
+          !existingIds.contains(libOpt.id)) {
+        options.add(libOpt);
+        existingIds.add(libOpt.id);
+        existingSources.add(libOpt.source);
+      }
+    }
+
     final customUrl = _customAudioUrlsByFileKey[spec.key];
     if (customUrl != null &&
         customUrl.trim().isNotEmpty &&
@@ -1116,22 +1126,22 @@ class _AdhkarTabState extends State<AdhkarTab> {
     _startAudioProgressPolling();
   }
 
+  Future<void> _refreshAudioProgressOnce() async {
+    final progress = await NotificationService.getAudioProgress();
+    if (!mounted || progress == null) return;
+    setState(() {
+      _audioPositionMs = progress['positionMs'] ?? 0;
+      _audioDurationMs = progress['durationMs'] ?? 0;
+      _isPaused = (progress['isPlaying'] ?? 0) == 0;
+    });
+  }
+
   void _startAudioProgressPolling() {
     _audioProgressTimer?.cancel();
-    Future<void> refresh() async {
-      final progress = await NotificationService.getAudioProgress();
-      if (!mounted || progress == null) return;
-      setState(() {
-        _audioPositionMs = progress['positionMs'] ?? 0;
-        _audioDurationMs = progress['durationMs'] ?? 0;
-        _isPaused = (progress['isPlaying'] ?? 0) == 0;
-      });
-    }
-
-    unawaited(refresh());
+    unawaited(_refreshAudioProgressOnce());
     _audioProgressTimer = Timer.periodic(
       const Duration(milliseconds: 700),
-      (_) => unawaited(refresh()),
+      (_) => unawaited(_refreshAudioProgressOnce()),
     );
   }
 
@@ -1148,7 +1158,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     _selectedIndex =
         widget.initialCategoryIndex.clamp(0, _allSpecs.length - 1).toInt();
 
-    _loadAllAdhkar();
+    unawaited(_loadAllAdhkar());
     _syncFromExternalSession(NotificationService.currentAudioSession);
 
     _audioSessionSub = NotificationService.audioSessionStream.listen(
@@ -1505,6 +1515,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
         assetPath: '',
         url: localPath,
       );
+      if (!played && reqToken == _audioPlayReqToken) {
+        played = await _tryPlaySingleCandidate(
+          sessionKey: sessionKey,
+          title: '$displayTitle • محفوظ',
+          assetPath: '',
+          url: Uri.file(localPath).toString(),
+        );
+      }
     }
 
     if (!played && reqToken == _audioPlayReqToken) {
@@ -1541,7 +1559,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
       }
     }
 
-    if (!mounted || reqToken != _audioPlayReqToken) return;
+    if (!mounted || reqToken != _audioPlayReqToken) {
+      return;
+    }
 
     if (played) {
       setState(() {
@@ -1605,7 +1625,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
     AdhkarEntryRecord item,
   ) async {
     final url = (item.customAudioUrl ?? '').trim();
-    if (url.isEmpty) return;
+    if (url.isEmpty) {
+      return;
+    }
 
     final entryKey = 'entry_${item.id}';
     if (_playingKey == entryKey) {
@@ -1638,7 +1660,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   Future<void> _toggleDedicatedTopAudio(AdhkarTextFileSpec spec) async {
     final activeOption = _activeReciterOption(spec);
-    if (activeOption == null) return;
+    if (activeOption == null) {
+      return;
+    }
 
     final key = 'top_${spec.key}';
 
@@ -1799,7 +1823,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
     final cleanText = _cleanLeadingDhikrNumber(item.text);
     await Clipboard.setData(ClipboardData(text: cleanText));
     HapticFeedback.selectionClick();
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1835,7 +1861,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
     final localFiles = await _listLocalAudioFiles();
 
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
 
     final saved = await showDialog<bool>(
       context: context,
@@ -2087,10 +2115,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
       ),
     );
 
-    if (saved != true) return;
+    if (saved != true) {
+      return;
+    }
 
     final cleanText = _cleanLeadingDhikrNumber(textCtrl.text).trim();
-    if (cleanText.isEmpty) return;
+    if (cleanText.isEmpty) {
+      return;
+    }
 
     final parsedCount = int.tryParse(countCtrl.text.trim()) ?? 1;
     final safeCount = parsedCount < 1 ? 1 : parsedCount;
@@ -2188,7 +2220,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
       ),
     );
 
-    if (saved != true) return;
+    if (saved != true) {
+      return;
+    }
 
     final val = urlCtrl.text.trim();
 
@@ -2723,7 +2757,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           const SizedBox(width: 8),
           InkWell(
             borderRadius: BorderRadius.circular(10),
-            onTap: () => _handleDhikrStep(item),
+            onTap: () => unawaited(_handleDhikrStep(item)),
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 160),
               transitionBuilder: (child, anim) =>
@@ -2751,7 +2785,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
           const Spacer(),
           InkWell(
             borderRadius: BorderRadius.circular(9),
-            onTap: () => _openAddOrEditDhikrDialog(activeSpec, existing: item),
+            onTap: () =>
+                unawaited(_openAddOrEditDhikrDialog(activeSpec, existing: item)),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
               child: Row(
@@ -2779,7 +2814,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           const SizedBox(width: 2),
           InkWell(
             borderRadius: BorderRadius.circular(9),
-            onTap: () => _copyDhikrText(item),
+            onTap: () => unawaited(_copyDhikrText(item)),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
               child: Row(
@@ -2857,7 +2892,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           const SizedBox(height: 6),
           InkWell(
             borderRadius: BorderRadius.circular(18),
-            onTap: isPopping ? null : () => _handleDhikrStep(item),
+            onTap: isPopping ? null : () => unawaited(_handleDhikrStep(item)),
             child: Container(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -3038,8 +3073,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
                           ),
                         ],
                         TextButton.icon(
-                          onPressed:
-                              isPopping ? null : () => _handleDhikrStep(item),
+                          onPressed: isPopping
+                              ? null
+                              : () => unawaited(_handleDhikrStep(item)),
                           icon: const Icon(
                             Icons.check_circle_outline,
                             size: 18,
@@ -3129,7 +3165,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   cardColor: cardColor,
                   textColor: textColor,
                   isDark: isDark,
-                  onTap: () => _openCatalogManager(activeSpec),
+                  onTap: () => unawaited(_openCatalogManager(activeSpec)),
                 );
               }
               final spec = _allSpecs[i];
@@ -3237,7 +3273,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       color: gold,
                       size: 20,
                     ),
-                    onPressed: () => _openAudioUrlDialog(activeSpec),
+                    onPressed: () => unawaited(_openAudioUrlDialog(activeSpec)),
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
@@ -3267,7 +3303,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       ),
                       onPressed: _audioLoading
                           ? null
-                          : () => _toggleDedicatedTopAudio(activeSpec),
+                          : () => unawaited(_toggleDedicatedTopAudio(activeSpec)),
                       icon: _audioLoading
                           ? const SizedBox(
                               width: 14,
@@ -3309,7 +3345,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       minimumSize: const Size(0, 34),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    onPressed: () => _openAddOrEditDhikrDialog(activeSpec),
+                    onPressed: () =>
+                        unawaited(_openAddOrEditDhikrDialog(activeSpec)),
                     icon: const Icon(Icons.add_rounded, size: 17),
                     label: Text(
                       'إضافة',
@@ -3336,10 +3373,12 @@ class _AdhkarTabState extends State<AdhkarTab> {
                           width: 58,
                           child: InkWell(
                             borderRadius: BorderRadius.circular(14),
-                            onTap: () => _openAllRecitersSheet(
-                              activeSpec,
-                              audioOptions,
-                              activeReciter,
+                            onTap: () => unawaited(
+                              _openAllRecitersSheet(
+                                activeSpec,
+                                audioOptions,
+                                activeReciter,
+                              ),
                             ),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -3385,7 +3424,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                         cardColor: cardColor,
                         textColor: textColor,
                         isDark: isDark,
-                        onTap: () => _selectReciter(activeSpec, opt),
+                        onTap: () => unawaited(_selectReciter(activeSpec, opt)),
                       );
                     },
                   ),
@@ -3399,7 +3438,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       IconButton(
                         visualDensity: VisualDensity.compact,
                         tooltip: 'إيقاف الصوت',
-                        onPressed: _stopAudio,
+                        onPressed: () => unawaited(_stopAudio()),
                         icon: const Icon(
                           Icons.stop_circle_outlined,
                           color: Colors.red,
@@ -3421,9 +3460,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
                           onChanged: (value) => setState(
                             () => _audioPositionMs = value.round(),
                           ),
-                          onChangeEnd: (value) =>
-                              NotificationService.seekAudioTrackTo(
-                            Duration(milliseconds: value.round()),
+                          onChangeEnd: (value) => unawaited(
+                            NotificationService.seekAudioTrackTo(
+                              Duration(milliseconds: value.round()),
+                            ),
                           ),
                         ),
                       ),
