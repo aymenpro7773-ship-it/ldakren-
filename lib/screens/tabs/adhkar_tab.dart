@@ -1378,28 +1378,35 @@ class _AdhkarTabState extends State<AdhkarTab> {
     required bool isDark,
     required VoidCallback onTap,
   }) {
-    final onAccent = accent.computeLuminance() > 0.45
-        ? const Color(0xFF0A1220)
-        : Colors.white;
-    final bgColors = isSelected
+    final bool useLightInk = accent.computeLuminance() > 0.55;
+    final Color onAccent =
+        useLightInk ? const Color(0xFF0B111A) : const Color(0xFFF3F4F6);
+
+    final List<Color> bgColors = isSelected
         ? [
-            Color.alphaBlend(Colors.white.withOpacity(0.16), accent),
-            Color.alphaBlend(Colors.black.withOpacity(0.18), accent),
+            Color.alphaBlend(
+              (isDark ? Colors.black : Colors.white).withOpacity(0.10),
+              accent,
+            ),
+            Color.alphaBlend(
+              Colors.black.withOpacity(isDark ? 0.34 : 0.24),
+              accent,
+            ),
           ]
         : [
             Color.alphaBlend(
-              accent.withOpacity(isAddAction ? 0.14 : (isDark ? 0.10 : 0.06)),
-              cardColor,
+              accent.withOpacity(isAddAction ? 0.10 : (isDark ? 0.08 : 0.05)),
+              isDark ? const Color(0xFF121A26) : cardColor,
             ),
             Color.alphaBlend(
-              accent.withOpacity(isDark ? 0.22 : 0.12),
-              cardColor,
+              Colors.black.withOpacity(isDark ? 0.28 : 0.06),
+              isDark ? const Color(0xFF0E1520) : cardColor,
             ),
           ];
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      transform: Matrix4.identity()..translate(0.0, isSelected ? -2.0 : 0.0),
+      duration: const Duration(milliseconds: 220),
+      transform: Matrix4.identity()..translate(0.0, isSelected ? -1.5 : 0.0),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -1409,19 +1416,19 @@ class _AdhkarTabState extends State<AdhkarTab> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isSelected
-              ? Colors.white.withOpacity(0.55)
-              : accent.withOpacity(isAddAction ? 0.65 : 0.35),
-          width: isSelected ? 1.5 : 1.1,
+              ? accent.withOpacity(0.85)
+              : accent.withOpacity(isAddAction ? 0.42 : 0.24),
+          width: isSelected ? 1.3 : 1.0,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(isSelected ? 0.34 : 0.18),
-            blurRadius: isSelected ? 8 : 4,
-            offset: Offset(0, isSelected ? 4 : 2),
+            color: Colors.black.withOpacity(isSelected ? 0.36 : 0.20),
+            blurRadius: isSelected ? 7 : 4,
+            offset: Offset(0, isSelected ? 3 : 2),
           ),
           BoxShadow(
-            color: accent.withOpacity(isSelected ? 0.45 : 0.14),
-            blurRadius: isSelected ? 12 : 5,
+            color: accent.withOpacity(isSelected ? 0.22 : 0.06),
+            blurRadius: isSelected ? 8 : 3,
             offset: const Offset(0, 1),
           ),
         ],
@@ -1439,7 +1446,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
                 Icon(
                   icon,
                   size: 16,
-                  color: isSelected ? onAccent : accent,
+                  color: isSelected
+                      ? onAccent
+                      : Color.alphaBlend(accent.withOpacity(0.75), textColor),
                 ),
                 const SizedBox(width: 6),
                 Text(
