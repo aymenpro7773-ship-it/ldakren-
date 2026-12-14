@@ -13,6 +13,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -24,6 +25,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import io.flutter.FlutterInjector
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicInteger
@@ -286,6 +288,7 @@ class DhikrMediaPlaybackService : Service() {
         handler.post(progressTask)
 
         val trimmed = assetPath.trim()
+        val localFile = resolveLocalAudioFile(trimmed)
         if (trimmed.startsWith("http://", ignoreCase = true) ||
             trimmed.startsWith("https://", ignoreCase = true)
         ) {
@@ -297,9 +300,31 @@ class DhikrMediaPlaybackService : Service() {
                     prepareMediaPlayerWithUrl(resolvedUrl, gen)
                 }
             }.start()
+        } else if (localFile != null) {
+            prepareMediaPlayerWithFile(localFile, gen)
         } else {
             prepareMediaPlayerWithAsset(trimmed, gen)
         }
+    }
+
+    private fun resolveLocalAudioFile(rawPath: String): File? {
+        val candidatePath = when {
+            rawPath.startsWith("file://", ignoreCase = true) -> {
+                try {
+                    Uri.parse(rawPath).path ?: rawPath.removePrefix("file://")
+                } catch (_: Exception) {
+                    rawPath.removePrefix("file://")
+                }
+            }
+            else -> rawPath
+        }
+        if (candidatePath.isBlank()) return null
+        val looksLikeLocalPath = candidatePath.startsWith("/") ||
+            candidatePath.contains(":\\") ||
+            candidatePath.contains(":/")
+        if (!looksLikeLocalPath) return null
+        val file = File(candidatePath)
+        return if (file.exists() && file.isFile && file.length() > 0L) file else null
     }
 
     private fun resolveFinalHttpUrl(initialUrl: String): String {
@@ -351,7 +376,29 @@ class DhikrMediaPlaybackService : Service() {
             val headers = hashMapOf(
                 "User-Agent" to "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Azkari/1.0"
             )
-            mp.setDataSource(this, android.net.Uri.parse(targetUrl), headers)
+            mp.setDataSource(this, Uri.parse(targetUrl), headers)
+            attachCommonPlayerListeners(mp, gen)
+            mp.prepareAsync()
+        } catch (_: Exception) {
+            if (playbackGeneration.get() == gen) {
+                lastPlaybackFailed = true
+                stopPlayback()
+            }
+        }
+    }
+
+    private fun prepareMediaPlayerWithFile(file: File, gen: Int) {
+        if (playbackGeneration.get() != gen) return
+        try {
+            val mp = MediaPlayer()
+            player = mp
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            mp.setDataSource(this, Uri.fromFile(file))
             attachCommonPlayerListeners(mp, gen)
             mp.prepareAsync()
         } catch (_: Exception) {
