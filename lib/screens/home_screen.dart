@@ -847,25 +847,19 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) await _promptForCriticalPermissions();
   }
 
-    Color _resolveAccentColor(bool isDark) {
+  Color _resolveAccentColor(bool isDark) {
     switch (_notifConfig.colorName) {
       case 'برتقالي عصري':
-        // نحاسي دافئ هادئ ومطفأ بدل البرتقالي الفاقع
         return isDark ? const Color(0xFFC26D3A) : const Color(0xFF9A4E22);
       case 'بنفسجي سوسني':
-        // بنفسجي أرجواني داكن ومخملي مريح للعين
         return isDark ? const Color(0xFF7E579E) : const Color(0xFF5B3A78);
       case 'رمادي ثلجي نيوني':
-        // أردوازي داكن بارد وهادئ
         return isDark ? const Color(0xFF64748B) : const Color(0xFF3E4C5E);
       case 'بني متوهج':
-        // كستنائي / قهوة داكنة هادئة
         return isDark ? const Color(0xFF8C583A) : const Color(0xFF633B24);
       case 'نيون مبيض':
-        // فضي داكن / جرافيت ناعم مريح جداً للعين
         return isDark ? const Color(0xFF7A8596) : const Color(0xFF334155);
       case 'دم الغزال':
-        // عنابي / قرمزي داكن عميق وهادئ
         return isDark ? const Color(0xFF8F3B4C) : const Color(0xFF6B2735);
       case 'زمردي':
         return isDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
@@ -877,8 +871,6 @@ class _HomeScreenState extends State<HomeScreen> {
       default:
         return isDark ? AppColors.darkGold : AppColors.warmGold;
     }
-  }
-
   }
 
   TextStyle _resolveAlertBodyStyle(double fontSize, Color color) {
