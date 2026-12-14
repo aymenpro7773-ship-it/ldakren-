@@ -940,6 +940,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       jsonEncode(_selectedReciterIdByFileKey),
     );
   }
+
   Future<void> _stopAudio() async {
     _audioPlayReqToken++;
     await NotificationService.stopAudioTrack();
@@ -1258,7 +1259,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
   ) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
-      // المصدر الأول: api.alquran.cloud
       try {
         final uri = Uri.parse(
           'https://api.alquran.cloud/v1/surah/$surahNumber/quran-simple',
@@ -1292,7 +1292,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         }
       } catch (_) {}
 
-      // المصدر الاحتياطي: api.quran.com بالرسم العثماني
       final qUri = Uri.parse(
         'https://api.quran.com/api/v4/verses/by_chapter/$surahNumber?fields=text_uthmani&per_page=300',
       );
@@ -1368,6 +1367,100 @@ class _AdhkarTabState extends State<AdhkarTab> {
     }
   }
 
+  Widget _build3DTopTabCard({
+    required String label,
+    required IconData icon,
+    required bool isSelected,
+    required bool isAddAction,
+    required Color accent,
+    required Color cardColor,
+    required Color textColor,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    final onAccent = accent.computeLuminance() > 0.45
+        ? const Color(0xFF0A1220)
+        : Colors.white;
+    final bgColors = isSelected
+        ? [
+            Color.alphaBlend(Colors.white.withOpacity(0.16), accent),
+            Color.alphaBlend(Colors.black.withOpacity(0.18), accent),
+          ]
+        : [
+            Color.alphaBlend(
+              accent.withOpacity(isAddAction ? 0.14 : (isDark ? 0.10 : 0.06)),
+              cardColor,
+            ),
+            Color.alphaBlend(
+              accent.withOpacity(isDark ? 0.22 : 0.12),
+              cardColor,
+            ),
+          ];
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      transform: Matrix4.identity()..translate(0.0, isSelected ? -2.0 : 0.0),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: bgColors,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isSelected
+              ? Colors.white.withOpacity(0.55)
+              : accent.withOpacity(isAddAction ? 0.65 : 0.35),
+          width: isSelected ? 1.5 : 1.1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(isSelected ? 0.34 : 0.18),
+            blurRadius: isSelected ? 8 : 4,
+            offset: Offset(0, isSelected ? 4 : 2),
+          ),
+          BoxShadow(
+            color: accent.withOpacity(isSelected ? 0.45 : 0.14),
+            blurRadius: isSelected ? 12 : 5,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 16,
+                  color: isSelected ? onAccent : accent,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: _activeFont,
+                    fontSize: 12 * widget.appFontScale,
+                    fontWeight: isSelected || isAddAction
+                        ? FontWeight.bold
+                        : FontWeight.w600,
+                    color: isSelected ? onAccent : textColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1391,42 +1484,39 @@ class _AdhkarTabState extends State<AdhkarTab> {
     return Column(
       children: [
         SizedBox(
-          height: 52,
+          height: 62,
           child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             scrollDirection: Axis.horizontal,
             itemCount: _allSpecs.length + 1,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
             itemBuilder: (_, i) {
               if (i == _allSpecs.length) {
-                return ActionChip(
-                  avatar: Icon(Icons.add_circle_outline_rounded,
-                      size: 17, color: primary),
-                  label: Text(
-                    'قسم جديد',
-                    style: TextStyle(
-                      fontFamily: _activeFont,
-                      fontSize: 12 * widget.appFontScale,
-                      fontWeight: FontWeight.bold,
-                      color: primary,
-                    ),
-                  ),
-                  onPressed: () => _openCatalogManager(activeSpec),
+                return _build3DTopTabCard(
+                  label: 'قسم جديد',
+                  icon: Icons.add_circle_outline_rounded,
+                  isSelected: false,
+                  isAddAction: true,
+                  accent: gold,
+                  cardColor: cardColor,
+                  textColor: textColor,
+                  isDark: isDark,
+                  onTap: () => _openCatalogManager(activeSpec),
                 );
               }
               final spec = _allSpecs[i];
-              return ChoiceChip(
-                label: Text(
-                  '${i + 1}. ${spec.title}',
-                  style: TextStyle(
-                    fontFamily: _activeFont,
-                    fontSize: 12 * widget.appFontScale,
-                  ),
-                ),
-                selected: i == safeIdx,
-                onSelected: (_) {
-                  setState(() => _selectedIndex = i);
-                },
+              return _build3DTopTabCard(
+                label: '${i + 1}. ${spec.title}',
+                icon: spec.isDynamic
+                    ? Icons.auto_awesome_rounded
+                    : Icons.menu_book_rounded,
+                isSelected: i == safeIdx,
+                isAddAction: false,
+                accent: primary,
+                cardColor: cardColor,
+                textColor: textColor,
+                isDark: isDark,
+                onTap: () => setState(() => _selectedIndex = i),
               );
             },
           ),
@@ -1506,9 +1596,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                               style: TextStyle(
                                 fontFamily: _activeFont,
                                 fontSize: 11.5 * widget.appFontScale,
-                                color: activeReciter.isOnline
-                                    ? primary
-                                    : gold,
+                                color: activeReciter.isOnline ? primary : gold,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -1566,7 +1654,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   ],
                 ),
                 if (audioOptions.length > 1 ||
-                    (audioOptions.length == 1 && audioOptions.first.isOnline)) ...[
+                    (audioOptions.length == 1 &&
+                        audioOptions.first.isOnline)) ...[
                   const SizedBox(height: 8),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -1724,12 +1813,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                               color: primary,
                                             ),
                                             onPressed: () {
-                                              final optId = item.id == 'jf_dukhan_full'
-                                                  ? 'dukhan_afasy_online'
-                                                  : item.id == 'jf_mulk'
-                                                      ? 'mulk_afasy_online'
-                                                      : 'kahf_afasy_online';
-                                              final opts = _audioOptionsFor(activeSpec);
+                                              final optId =
+                                                  item.id == 'jf_dukhan_full'
+                                                      ? 'dukhan_afasy_online'
+                                                      : item.id == 'jf_mulk'
+                                                          ? 'mulk_afasy_online'
+                                                          : 'kahf_afasy_online';
+                                              final opts =
+                                                  _audioOptionsFor(activeSpec);
                                               AudioReciterOption? match;
                                               for (final o in opts) {
                                                 if (o.id == optId) {
@@ -1739,11 +1830,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                               }
                                               if (match != null) {
                                                 setState(() {
-                                                  _selectedReciterIdByFileKey[activeSpec.key] =
+                                                  _selectedReciterIdByFileKey[
+                                                          activeSpec.key] =
                                                       match!.id;
                                                 });
-                                                unawaited(_persistSelectedReciters());
-                                                unawaited(_playAudioOption(activeSpec, match));
+                                                unawaited(
+                                                    _persistSelectedReciters());
+                                                unawaited(_playAudioOption(
+                                                    activeSpec, match));
                                               }
                                             },
                                           ),
@@ -1755,16 +1849,18 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                               color: gold,
                                             ),
                                             onPressed: () {
-                                              final surahNum = item.id == 'jf_dukhan_full'
-                                                  ? 44
-                                                  : item.id == 'jf_mulk'
-                                                      ? 67
-                                                      : 18;
-                                              final surahTitle = item.id == 'jf_dukhan_full'
-                                                  ? 'سورة الدخان'
-                                                  : item.id == 'jf_mulk'
-                                                      ? 'سورة تبارك (الملك)'
-                                                      : 'سورة الكهف';
+                                              final surahNum =
+                                                  item.id == 'jf_dukhan_full'
+                                                      ? 44
+                                                      : item.id == 'jf_mulk'
+                                                          ? 67
+                                                          : 18;
+                                              final surahTitle =
+                                                  item.id == 'jf_dukhan_full'
+                                                      ? 'سورة الدخان'
+                                                      : item.id == 'jf_mulk'
+                                                          ? 'سورة تبارك (الملك)'
+                                                          : 'سورة الكهف';
                                               unawaited(
                                                 _refreshFridaySurahFromNet(
                                                   activeSpec,
