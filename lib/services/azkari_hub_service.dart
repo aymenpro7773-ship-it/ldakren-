@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -791,6 +792,10 @@ class AzkariHubService {
     final double tzHours = _customTimeZoneOffsetHours ??
         (DateTime.now().timeZoneOffset.inMinutes / 60.0);
 
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+
     try {
       final bool? result = await _adhanChannel.invokeMethod<bool>(
         'schedulePrayerTimes',
@@ -833,6 +838,7 @@ class AzkariHubService {
   // ==========================================
 
   static Future<void> cancelNativeAdhan() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       await _adhanChannel.invokeMethod<void>(
         'cancelPrayerTimes',
