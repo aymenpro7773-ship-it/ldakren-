@@ -123,6 +123,34 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         }
     }
 
+    private fun parseColorFlexible(raw: Any?): Int? {
+        if (raw == null) return null
+        return when (raw) {
+            is Number -> {
+                val v = raw.toInt()
+                if (v != 0) v else null
+            }
+            is String -> {
+                val s = raw.trim()
+                if (s.isEmpty()) return null
+                try {
+                    if (s.startsWith("#")) {
+                        Color.parseColor(s)
+                    } else if (s.startsWith("0x", ignoreCase = true)) {
+                        val clean = s.substring(2)
+                        val parsed = clean.toLong(16)
+                        if (clean.length <= 6) (0xFF000000L or parsed).toInt() else parsed.toInt()
+                    } else {
+                        s.toLongOrNull()?.toInt()
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            else -> null
+        }
+    }
+
     private fun isDarkColor(color: Int): Boolean {
         val lum = (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)) / 255.0
         return lum < 0.38
@@ -263,10 +291,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             "highlightSpeedMs",
             readPrefInt(prefs, "flutter.highlightSpeedMs", 230)
         ).coerceIn(90, 650)
-        val extraHighlightColor = intent.getIntExtra(
-            "highlightColor",
-            readPrefInt(prefs, "flutter.highlightColorValue", 0)
-        )
+        val extraHighlightColor = parseColorFlexible(extras?.get("highlightColor"))
+            ?: readPrefInt(prefs, "flutter.highlightColorValue", 0)
         val borderLineStyle = intent.getIntExtra(
             "borderLineStyle",
             readPrefInt(prefs, "flutter.borderLineStyle", if (decorated) 1 else 0)
@@ -274,14 +300,13 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         val durationSeconds = intent.getIntExtra("durationSeconds", 12).coerceIn(4, 300)
         val snoozeMinutes = intent.getIntExtra("snoozeMinutes", 60).coerceIn(15, 180)
 
-        val extraBorder = intent.getIntExtra("borderColor", 0)
+        val extraBorder = parseColorFlexible(extras?.get("borderColor")) ?: 0
         val accentColor = if (extraBorder != 0) extraBorder else resolveColor(colorName)
-        val templateColor = intent.getIntExtra(
-            "templateColor",
-            intent.getIntExtra("surfaceColor", Color.WHITE)
-        )
-        val textColor = intent.getIntExtra("textColor", 0xFF0A192F.toInt())
-        val iconColor = intent.getIntExtra("iconColor", accentColor)
+        val templateColor = parseColorFlexible(extras?.get("templateColor"))
+            ?: parseColorFlexible(extras?.get("surfaceColor"))
+            ?: Color.WHITE
+        val textColor = parseColorFlexible(extras?.get("textColor")) ?: 0xFF0A192F.toInt()
+        val iconColor = parseColorFlexible(extras?.get("iconColor")) ?: accentColor
         val overlayType = intent.getStringExtra("overlayType") ?: "compact"
         val sectionKey = intent.getStringExtra("sectionKey") ?: ""
         val audioAsset = intent.getStringExtra("audioAsset") ?: ""
@@ -393,11 +418,39 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
     }
 
     private fun resolveColor(colorName: String): Int {
-        return when (colorName) {
-            "زمردي" -> 0xFF10B981.toInt()
-            "كحلي" -> 0xFF3B82F6.toInt()
-            "ذهبي" -> 0xFFD97706.toInt()
-            else -> 0xFF14B8A6.toInt()
+        parseColorFlexible(colorName)?.let { return it }
+
+        return when (colorName.trim().lowercase()) {
+            "زمردي", "emerald" -> 0xFF10B981.toInt()
+            "كحلي", "navy", "أزرق", "blue" -> 0xFF3B82F6.toInt()
+            "ذهبي", "gold", "عنبر", "amber" -> 0xFFD97706.toInt()
+            "فيروزي", "teal" -> 0xFF14B8A6.toInt()
+            "بنفسجي", "أرجواني", "purple", "violet" -> 0xFF8B5CF6.toInt()
+            "وردي", "زهري", "pink", "rose" -> 0xFFEC4899.toInt()
+            "سماوي", "cyan", "sky" -> 0xFF0EA5E9.toInt()
+            "أخضر", "green" -> 0xFF22C55E.toInt()
+            "برتقالي", "orange" -> 0xFFF97316.toInt()
+            "أحمر", "red" -> 0xFFEF4444.toInt()
+            "نيلي", "indigo" -> 0xFF6366F1.toInt()
+            "بني", "دافئ", "brown", "warm" -> 0xFF9A6B43.toInt()
+            else -> {
+                if (colorName.isBlank()) {
+                    0xFF14B8A6.toInt()
+                } else {
+                    val palette = intArrayOf(
+                        0xFF10B981.toInt(),
+                        0xFF3B82F6.toInt(),
+                        0xFFD97706.toInt(),
+                        0xFF8B5CF6.toInt(),
+                        0xFFEC4899.toInt(),
+                        0xFF0EA5E9.toInt(),
+                        0xFFF97316.toInt(),
+                        0xFF14B8A6.toInt()
+                    )
+                    val idx = kotlin.math.abs(colorName.hashCode()) % palette.size
+                    palette[idx]
+                }
+            }
         }
     }
 
