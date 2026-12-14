@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/hijri_events_data.dart';
 import '../../services/adhan_service.dart';
 import '../../services/azkari_hub_service.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/hijri_date_helper.dart';
 
 class TodayHijriEvent {
@@ -1029,27 +1030,23 @@ class _TodayTabState extends State<TodayTab> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final isMorning = now.hour >= 3 && now.hour < 15;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
-    // ألوان دافئة متناسقة مستوحاة من الطابع المعروض مع الحفاظ على هوية أذكاري
-    final Color pageBg =
-        isDark ? const Color(0xFF12110E) : const Color(0xFFFBF8F1);
-    final Color cardBg =
-        isDark ? const Color(0xFF1B1A16) : const Color(0xFFFFFFFF);
+    // مترابط كلياً مع ثيم التطبيق الكحلي الأصلي واللون المميز المختار
+    final Color pageBg = theme.scaffoldBackgroundColor;
+    final Color cardBg = isDark ? AppColors.darkCard : AppColors.lightCard;
     final Color innerBg =
-        isDark ? const Color(0xFF23211C) : const Color(0xFFF6F2E8);
-    final Color borderColor =
-        isDark ? const Color(0xFF2D2A23) : const Color(0xFFE7DEC9);
-    final Color bronze =
-        isDark ? const Color(0xFFC59A5A) : const Color(0xFFB47B2B);
-    final Color bronzeDeep =
-        isDark ? const Color(0xFF8C6534) : const Color(0xFF9C6924);
-    final Color emerald =
-        isDark ? const Color(0xFF21644B) : const Color(0xFF0F766E);
-    final Color textColor =
-        isDark ? const Color(0xFFF3EFE6) : const Color(0xFF1B1915);
+        isDark ? const Color(0xFF162032) : AppColors.softEmerald;
+    final Color borderColor = isDark
+        ? Colors.white.withOpacity(0.08)
+        : Colors.black.withOpacity(0.06);
+    final Color accent = theme.colorScheme.primary;
+    final Color secondaryAccent =
+        isDark ? AppColors.darkGold : AppColors.warmGold;
+    final Color textColor = isDark ? AppColors.darkText : AppColors.lightText;
     final Color subColor =
-        isDark ? const Color(0xFF9C9689) : const Color(0xFF6B6559);
+        isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
     final hijriInfo = HijriDateHelper.computeForDate(
       gregorianDate: now,
@@ -1085,7 +1082,7 @@ class _TodayTabState extends State<TodayTab> {
         title: 'الأذكار',
         sub: 'حصن المسلم',
         icon: Icons.auto_awesome_rounded,
-        color: bronze,
+        color: accent,
         onTap: () => widget.onOpenAdhkarSection(0),
       ),
       (
@@ -1106,7 +1103,7 @@ class _TodayTabState extends State<TodayTab> {
         title: 'أذكار الصباح',
         sub: 'بداية اليوم',
         icon: Icons.wb_sunny_rounded,
-        color: const Color(0xFFF59E0B),
+        color: secondaryAccent,
         onTap: () => widget.onOpenAdhkarSection(1),
       ),
       (
@@ -1127,7 +1124,7 @@ class _TodayTabState extends State<TodayTab> {
         title: 'الجمعة',
         sub: 'الكهف والدخان',
         icon: Icons.mosque_rounded,
-        color: const Color(0xFFEAB308),
+        color: secondaryAccent,
         onTap: () => widget.onOpenAdhkarSection(5),
       ),
       (
@@ -1141,14 +1138,14 @@ class _TodayTabState extends State<TodayTab> {
         title: 'أدعية مأثورة',
         sub: 'جوامع الدعاء',
         icon: Icons.favorite_rounded,
-        color: const Color(0xFF2DD4BF),
+        color: accent,
         onTap: () => widget.onOpenAdhkarSection(4),
       ),
       (
         title: 'الاستخارة',
         sub: 'الدعاء والنية',
         icon: Icons.lightbulb_outline_rounded,
-        color: bronze,
+        color: secondaryAccent,
         onTap: () => widget.onOpenAdhkarSection(7),
       ),
       (
@@ -1191,7 +1188,7 @@ class _TodayTabState extends State<TodayTab> {
                   fontFamily: widget.fontFamily,
                   fontSize: 12 * widget.appFontScale,
                   fontWeight: FontWeight.w600,
-                  color: bronze,
+                  color: accent,
                 ),
               ),
             ],
@@ -1208,7 +1205,7 @@ class _TodayTabState extends State<TodayTab> {
                   icon: isMorning
                       ? Icons.wb_sunny_rounded
                       : Icons.nights_stay_rounded,
-                  colors: [emerald, emerald.withOpacity(0.75)],
+                  colors: [accent, accent.withOpacity(0.72)],
                   onTap: () => widget.onOpenAdhkarSection(isMorning ? 1 : 2),
                 ),
               ),
@@ -1220,7 +1217,10 @@ class _TodayTabState extends State<TodayTab> {
                   subtitle: 'التسبيح: $tasbihCount • الورد: $wirdCount',
                   actionText: 'سبّح الآن',
                   icon: Icons.fingerprint_rounded,
-                  colors: [bronzeDeep, const Color(0xFF5D4220)],
+                  colors: [
+                    secondaryAccent,
+                    isDark ? const Color(0xFF1E293B) : const Color(0xFF146C43),
+                  ],
                   onTap: widget.onOpenTasbih,
                 ),
               ),
@@ -1231,7 +1231,7 @@ class _TodayTabState extends State<TodayTab> {
           // ==================== 2. مواقيت الصلاة اليوم (5 بطاقات أفقية) ====================
           Row(
             children: [
-              Icon(Icons.access_time_filled_rounded, color: bronze, size: 18),
+              Icon(Icons.access_time_filled_rounded, color: accent, size: 18),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -1256,7 +1256,7 @@ class _TodayTabState extends State<TodayTab> {
               const SizedBox(width: 4),
               InkWell(
                 onTap: () => _openManualPrayersSheet(
-                  bronze,
+                  accent,
                   cardBg,
                   textColor,
                   subColor,
@@ -1264,7 +1264,7 @@ class _TodayTabState extends State<TodayTab> {
                 borderRadius: BorderRadius.circular(10),
                 child: Padding(
                   padding: const EdgeInsets.all(5),
-                  child: Icon(Icons.edit_rounded, size: 17, color: bronze),
+                  child: Icon(Icons.edit_rounded, size: 17, color: accent),
                 ),
               ),
               InkWell(
@@ -1280,10 +1280,10 @@ class _TodayTabState extends State<TodayTab> {
                           height: 15,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: bronze,
+                            color: accent,
                           ),
                         )
-                      : Icon(Icons.refresh_rounded, size: 18, color: bronze),
+                      : Icon(Icons.refresh_rounded, size: 18, color: accent),
                 ),
               ),
             ],
@@ -1310,7 +1310,7 @@ class _TodayTabState extends State<TodayTab> {
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
                     onTap: () => _openManualPrayersSheet(
-                      bronze,
+                      accent,
                       cardBg,
                       textColor,
                       subColor,
@@ -1321,10 +1321,10 @@ class _TodayTabState extends State<TodayTab> {
                         horizontal: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: isNext ? bronzeDeep : cardBg,
+                        color: isNext ? accent : cardBg,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: isNext ? bronze : borderColor,
+                          color: isNext ? accent : borderColor,
                           width: isNext ? 1.4 : 1.0,
                         ),
                       ),
@@ -1333,7 +1333,7 @@ class _TodayTabState extends State<TodayTab> {
                           Icon(
                             _prayerIcon(name),
                             size: 16,
-                            color: isNext ? Colors.white : bronze,
+                            color: isNext ? Colors.white : accent,
                           ),
                           const SizedBox(height: 5),
                           Text(
@@ -1379,7 +1379,7 @@ class _TodayTabState extends State<TodayTab> {
           // ==================== 3. خدمات المسلم (شبكة أنيقة 3 أعمدة) ====================
           Row(
             children: [
-              Icon(Icons.grid_view_rounded, color: bronze, size: 18),
+              Icon(Icons.grid_view_rounded, color: accent, size: 18),
               const SizedBox(width: 6),
               Text(
                 'خدمات أذكاري',
@@ -1473,7 +1473,7 @@ class _TodayTabState extends State<TodayTab> {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.insights_rounded, color: bronze, size: 19),
+                    Icon(Icons.insights_rounded, color: accent, size: 19),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -1488,8 +1488,8 @@ class _TodayTabState extends State<TodayTab> {
                     ),
                     TextButton(
                       onPressed: () => _openStatsSheet(
-                        emerald,
-                        bronze,
+                        accent,
+                        secondaryAccent,
                         cardBg,
                         textColor,
                         subColor,
@@ -1500,7 +1500,7 @@ class _TodayTabState extends State<TodayTab> {
                           fontFamily: widget.fontFamily,
                           fontWeight: FontWeight.bold,
                           fontSize: 12 * widget.appFontScale,
-                          color: bronze,
+                          color: accent,
                         ),
                       ),
                     ),
@@ -1513,7 +1513,7 @@ class _TodayTabState extends State<TodayTab> {
                       child: _buildMiniStatCard(
                         label: 'الأذكار',
                         count: dhikrCount,
-                        color: emerald,
+                        color: accent,
                         bg: innerBg,
                       ),
                     ),
@@ -1522,7 +1522,7 @@ class _TodayTabState extends State<TodayTab> {
                       child: _buildMiniStatCard(
                         label: 'تسبيح',
                         count: tasbihCount,
-                        color: bronze,
+                        color: secondaryAccent,
                         bg: innerBg,
                       ),
                     ),
@@ -1558,11 +1558,11 @@ class _TodayTabState extends State<TodayTab> {
                     Container(
                       padding: const EdgeInsets.all(7),
                       decoration: BoxDecoration(
-                        color: bronze.withOpacity(0.15),
+                        color: accent.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(Icons.calendar_month_rounded,
-                          color: bronze, size: 19),
+                          color: accent, size: 19),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -1579,7 +1579,7 @@ class _TodayTabState extends State<TodayTab> {
                     IconButton(
                       tooltip:
                           'ضبط التاريخ (${_hijriDayOffset >= 0 ? '+$_hijriDayOffset' : '$_hijriDayOffset'} يوم)',
-                      icon: Icon(Icons.tune_rounded, color: bronze, size: 19),
+                      icon: Icon(Icons.tune_rounded, color: accent, size: 19),
                       onPressed: _cycleHijriOffset,
                     ),
                   ],
@@ -1591,7 +1591,7 @@ class _TodayTabState extends State<TodayTab> {
                     fontFamily: widget.fontFamily,
                     fontWeight: FontWeight.bold,
                     fontSize: 13.5 * widget.appFontScale,
-                    color: bronze,
+                    color: accent,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -1622,7 +1622,7 @@ class _TodayTabState extends State<TodayTab> {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.auto_stories_rounded, color: bronze, size: 20),
+                    Icon(Icons.auto_stories_rounded, color: accent, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -1631,7 +1631,7 @@ class _TodayTabState extends State<TodayTab> {
                           fontFamily: widget.fontFamily,
                           fontWeight: FontWeight.bold,
                           fontSize: 14.5 * widget.appFontScale,
-                          color: bronze,
+                          color: accent,
                         ),
                       ),
                     ),
@@ -1661,16 +1661,16 @@ class _TodayTabState extends State<TodayTab> {
                   child: TextButton.icon(
                     onPressed: () => _openStorySheet(
                       todayStory,
-                      bronze,
+                      accent,
                       cardBg,
                     ),
-                    icon: Icon(Icons.menu_book_rounded, color: bronze, size: 18),
+                    icon: Icon(Icons.menu_book_rounded, color: accent, size: 18),
                     label: Text(
                       'قراءة القصة كاملة',
                       style: TextStyle(
                         fontFamily: widget.fontFamily,
                         fontWeight: FontWeight.bold,
-                        color: bronze,
+                        color: accent,
                       ),
                     ),
                   ),
