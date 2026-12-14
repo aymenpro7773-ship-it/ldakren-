@@ -786,6 +786,15 @@ class _AdhkarTabState extends State<AdhkarTab> {
     return cleaned.isEmpty ? 'audio_track' : cleaned;
   }
 
+  bool _isLocalFileSource(String source) {
+    final trimmed = source.trim();
+    if (trimmed.isEmpty) return false;
+    return trimmed.startsWith('/') ||
+        trimmed.startsWith('file://') ||
+        trimmed.contains(':\\') ||
+        trimmed.contains(':/');
+  }
+
   String? _localPathForOption(AudioReciterOption option) {
     final saved = _downloadedPathsByOptionId[option.id];
     if (saved != null && saved.isNotEmpty) {
@@ -819,6 +828,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         lowerPath.endsWith('.wav') ||
         !lowerPath.contains('.');
   }
+
   Future<String?> _downloadAudioToLocalStorage(
     AudioReciterOption option, {
     bool silentAutoCache = false,
@@ -981,7 +991,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     return results;
   }
 
-  Future<Map<String, String>?> _pickAudioFromDevice() async {
+  Future?> _pickAudioFromDevice() async {
     try {
       final res = await _deviceAudioChannel.invokeMethod<dynamic>('pickAudio');
       if (res is Map) {
@@ -1072,11 +1082,16 @@ class _AdhkarTabState extends State<AdhkarTab> {
     if (customUrl != null &&
         customUrl.trim().isNotEmpty &&
         !existingSources.contains(customUrl.trim())) {
-      options.add(
+      final isLocal = _isLocalFileSource(customUrl.trim());
+      final localName = customUrl.trim().split(RegExp(r'[/\\]')).last;
+      options.insert(
+        0,
         AudioReciterOption(
           id: 'custom_url_${spec.key}',
-          reciterName: 'رابط مخصص',
-          title: spec.audioTitle ?? spec.title,
+          reciterName: isLocal ? 'صوت محلي' : 'رابط مخصص',
+          title: isLocal && localName.isNotEmpty
+              ? localName
+              : (spec.audioTitle ?? spec.title),
           source: customUrl.trim(),
           isCustom: true,
         ),
@@ -1452,6 +1467,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       jsonEncode(_selectedReciterIdByFileKey),
     );
   }
+
   Future<void> _stopAudio() async {
     _audioPlayReqToken++;
     await NotificationService.stopAudioTrack();
@@ -1525,10 +1541,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
     if (!played && reqToken == _audioPlayReqToken) {
       final trimmed = rawSource.trim();
-      final isDirectFile = !isOnlineSource &&
-          (trimmed.startsWith('/') ||
-              trimmed.startsWith('file://') ||
-              trimmed.contains(':\\'));
+      final isDirectFile = !isOnlineSource && _isLocalFileSource(trimmed);
       played = await _tryPlaySingleCandidate(
         sessionKey: sessionKey,
         title: displayTitle,
@@ -2182,38 +2195,122 @@ class _AdhkarTabState extends State<AdhkarTab> {
     final urlCtrl = TextEditingController(
       text: _customAudioUrlsByFileKey[spec.key] ?? '',
     );
+    final localFiles = await _listLocalAudioFiles();
+
+    if (!mounted) {
+      return;
+    }
 
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: Text(
-            'ربط أو تعديل صوت (${spec.title})',
-            style: TextStyle(fontFamily: _activeFont),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: Text(
+              'ربط أو تعديل صوت (${spec.title})',
+              style: TextStyle(
+                fontFamily: _activeFont,
+                fontWeight: FontWeight.bold,
+                fontSize: 15 * widget.appFontScale,
+              ),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await _pickAudioFromDevice();
+                      if (picked != null && picked['path']!.isNotEmpty) {
+                        setDialogState(() {
+                          urlCtrl.text = picked['path']!;
+                        });
+                      } else if (localFiles.isNotEmpty && ctx.mounted) {
+                        await showModalBottomSheet<void>(
+                          context: ctx,
+                          builder: (sheetCtx) => Directionality(
+                            textDirection: TextDirection.rtl,
+                            child: ListView.builder(
+                              shrinkWrap: true,
+                              itemCount: localFiles.length,
+                              itemBuilder: (_, i) {
+                                final f = localFiles[i];
+                                final fileName =
+                                    f.path.split(RegExp(r'[/\\]')).last;
+                                return ListTile(
+                                  leading: const Icon(
+                                    Icons.audiotrack_rounded,
+                                  ),
+                                  title: Text(
+                                    fileName,
+                                    style: TextStyle(
+                                      fontFamily: _activeFont,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    f.path,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 10.5),
+                                  ),
+                                  onTap: () {
+                                    setDialogState(() {
+                                      urlCtrl.text = f.path;
+                                    });
+                                    Navigator.pop(sheetCtx);
+                                  },
+                                );
+                              },
+                            ),
+                          ),
+                        );
+                      } else if (ctx.mounted) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'أدخل مسار الملف المحلي أو رابط الصوت مباشرة.',
+                              style: TextStyle(fontFamily: _activeFont),
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.folder_open_rounded, size: 18),
+                    label: Text(
+                      'اختيار صوت محلي من الهاتف',
+                      style: TextStyle(fontFamily: _activeFont),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: urlCtrl,
+                    keyboardType: TextInputType.url,
+                    style: TextStyle(fontFamily: _activeFont),
+                    decoration: InputDecoration(
+                      labelText: 'رابط الصوت أو مسار ملف محلي',
+                      labelStyle: TextStyle(fontFamily: _activeFont),
+                      hintText: 'https://.../audio.mp3 أو /storage/.../audio.mp3',
+                      hintStyle: TextStyle(fontFamily: _activeFont),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text('إلغاء', style: TextStyle(fontFamily: _activeFont)),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text('حفظ', style: TextStyle(fontFamily: _activeFont)),
+              ),
+            ],
           ),
-          content: TextField(
-            controller: urlCtrl,
-            keyboardType: TextInputType.url,
-            style: TextStyle(fontFamily: _activeFont),
-            decoration: InputDecoration(
-              labelText: 'رابط الصوت MP3',
-              labelStyle: TextStyle(fontFamily: _activeFont),
-              hintText: 'https://example.com/audio.mp3',
-              hintStyle: TextStyle(fontFamily: _activeFont),
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text('إلغاء', style: TextStyle(fontFamily: _activeFont)),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text('حفظ', style: TextStyle(fontFamily: _activeFont)),
-            ),
-          ],
         ),
       ),
     );
@@ -2225,13 +2322,15 @@ class _AdhkarTabState extends State<AdhkarTab> {
     final val = urlCtrl.text.trim();
 
     if (val.isNotEmpty) {
-      final uri = Uri.tryParse(val);
-      if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
+      final isHttp = val.startsWith('http://') || val.startsWith('https://');
+      final isLocal = _isLocalFileSource(val);
+
+      if (!isHttp && !isLocal) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'الرابط غير صالح. أدخل رابط HTTP أو HTTPS.',
+              'أدخل رابط HTTP/HTTPS صحيح أو مسار ملف صوتي محلي.',
               style: TextStyle(fontFamily: _activeFont),
             ),
           ),
@@ -2267,6 +2366,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       activeCategoryKey: activeSpec.key,
     );
   }
+
   Future<String> _fetchSurahTextFromApis(
     int surahNumber,
     String surahTitle,
@@ -3547,4 +3647,3 @@ class _AdhkarTabState extends State<AdhkarTab> {
     );
   }
 }
-  
