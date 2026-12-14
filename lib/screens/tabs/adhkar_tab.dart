@@ -235,7 +235,7 @@ class AdhkarTab extends StatefulWidget {
   State<AdhkarTab> createState() => _AdhkarTabState();
 }
 
-class _AdhkarTabState extends State<_AdhkarTab> {
+class _AdhkarTabState extends State<AdhkarTab> {
   static const String _customEntriesKey = 'azkari_custom_adhkar_entries_v1';
   static const String _customAudiosKey = 'azkari_custom_adhkar_audios_v1';
   static const String _replacedEntriesKey = 'azkari_replaced_adhkar_entries_v1';
@@ -1494,7 +1494,7 @@ class _AdhkarTabState extends State<_AdhkarTab> {
     AudioReciterOption? cacheableOption,
   }) async {
     final int reqToken = ++_audioPlayReqToken;
-    String? localPath =
+    final String? localPath =
         cacheableOption != null ? _localPathForOption(cacheableOption) : null;
 
     if (mounted) {
