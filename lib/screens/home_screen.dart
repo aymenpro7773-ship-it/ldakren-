@@ -601,6 +601,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _requestOverlayAccess() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       await _overlayChannel.invokeMethod('requestOverlayPermission');
     } catch (_) {
@@ -616,6 +617,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _requestExactAlarmAccess() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       await _overlayChannel.invokeMethod('requestExactAlarmPermission');
     } catch (_) {
@@ -678,31 +680,6 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       });
       return;
-    }
-
-    bool ignoringBattery = true;
-    try {
-      ignoringBattery = await _overlayChannel
-              .invokeMethod<bool>('isIgnoringBatteryOptimizations') ??
-          true;
-    } catch (_) {}
-    if (!ignoringBattery && mounted) {
-      setState(() {
-        _cloudPrompt = (
-          title: 'استمرارية العمل في الخلفية',
-          message:
-              'استثنِ التطبيق من توفير البطارية لتستمر الأذكار والأذان في الخلفية بهدوء وموثوقية.',
-          actionLabel: 'سماح',
-          icon: Icons.cloud_done_rounded,
-          onAction: () async {
-            setState(() => _cloudPrompt = null);
-            try {
-              await _overlayChannel
-                  .invokeMethod('requestIgnoreBatteryOptimizations');
-            } catch (_) {}
-          },
-        );
-      });
     } else if (mounted && _cloudPrompt != null) {
       setState(() => _cloudPrompt = null);
     }
