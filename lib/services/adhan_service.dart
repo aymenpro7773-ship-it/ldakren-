@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -119,6 +120,8 @@ class AdhanNotificationController with WidgetsBindingObserver {
       MethodChannel('muslim_adhkar/overlay_channel');
   static const MethodChannel _adhanChannel =
       MethodChannel('muslim_adhkar/adhan_channel');
+  static bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   static final AudioPlayer _player = AudioPlayer();
   static final StreamController<AdhanAlertPayload?> _activeAlertController =
@@ -167,9 +170,11 @@ class AdhanNotificationController with WidgetsBindingObserver {
     await prefs.setBool(_adhanMasterEnabledKey, enabled);
     if (!enabled) {
       await dismissActiveAlert(stopAudio: true);
-      try {
-        await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
-      } catch (_) {}
+      if (_isAndroid) {
+        try {
+          await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
+        } catch (_) {}
+      }
     } else {
       final slots = await _resolveDynamicSlots();
       await _syncNativePrayerAlarms(slots);
@@ -231,6 +236,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
     }
     if (fiveOnly.length != AdhanAudioRegistry.fivePrayers.length) return;
 
+    if (!_isAndroid) return;
     final prayers = fiveOnly
         .map((slot) => {
               'name': slot.prayerName,
@@ -389,6 +395,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
   }
 
   static Future<void> _pushAdhanAboveApps(AdhanAlertPayload payload) async {
+    if (!_isAndroid) return;
     final args = <String, dynamic>{
       'id': payload.id,
       'prayerName': payload.prayerName,
@@ -420,6 +427,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
   }
 
   static Future<void> _hideAdhanAboveApps() async {
+    if (!_isAndroid) return;
     for (final method in const [
       'hideAdhanOverlay',
       'hideFloatingAdhan',
@@ -465,24 +473,28 @@ class AdhanNotificationController with WidgetsBindingObserver {
 
     await _pushAdhanAboveApps(payload);
     if (audioAllowed) {
-      try {
-        await _adhanChannel.invokeMethod<void>('playAdhan', {
-          'prayerName': prayerName,
-          'prayerTime': scheduledTimeLabel,
-        });
-      } catch (_) {}
+      await playAdhanAudio(prayerName: prayerName, prayerTime: scheduledTimeLabel);
     }
   }
 
-  static Future<bool> playAdhanAudio({String prayerName = 'الأذان'}) async {
+  static Future<bool> playAdhanAudio({
+    String prayerName = 'الأذان',
+    String prayerTime = '',
+  }) async {
     try {
       await _player.stop();
     } catch (_) {}
+    if (_isAndroid) {
+      try {
+        await _adhanChannel.invokeMethod<void>('playAdhan', {
+          'prayerName': prayerName,
+          'prayerTime': prayerTime,
+        });
+        return true;
+      } catch (_) {}
+    }
     try {
-      await _adhanChannel.invokeMethod<void>('playAdhan', {
-        'prayerName': prayerName,
-        'prayerTime': '',
-      });
+      await _player.play(AssetSource(AdhanAudioRegistry.adhanPlayerSourcePath));
       return true;
     } catch (_) {
       return false;
@@ -493,6 +505,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
     try {
       await _player.stop();
     } catch (_) {}
+    if (!_isAndroid) return;
     try {
       await _adhanChannel.invokeMethod<void>('stopAdhan');
     } catch (_) {}
