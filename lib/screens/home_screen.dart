@@ -847,30 +847,38 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) await _promptForCriticalPermissions();
   }
 
-  Color _resolveAccentColor(bool isDark) {
+    Color _resolveAccentColor(bool isDark) {
     switch (_notifConfig.colorName) {
       case 'برتقالي عصري':
-        return isDark ? const Color(0xFFFB923C) : const Color(0xFFEA580C);
+        // نحاسي دافئ هادئ ومطفأ بدل البرتقالي الفاقع
+        return isDark ? const Color(0xFFC26D3A) : const Color(0xFF9A4E22);
       case 'بنفسجي سوسني':
-        return isDark ? const Color(0xFFC084FC) : const Color(0xFF7E22CE);
+        // بنفسجي أرجواني داكن ومخملي مريح للعين
+        return isDark ? const Color(0xFF7E579E) : const Color(0xFF5B3A78);
       case 'رمادي ثلجي نيوني':
-        return isDark ? const Color(0xFFE2E8F0) : const Color(0xFF475569);
+        // أردوازي داكن بارد وهادئ
+        return isDark ? const Color(0xFF64748B) : const Color(0xFF3E4C5E);
       case 'بني متوهج':
-        return isDark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
+        // كستنائي / قهوة داكنة هادئة
+        return isDark ? const Color(0xFF8C583A) : const Color(0xFF633B24);
       case 'نيون مبيض':
-        return isDark ? const Color(0xFFF8FAFC) : const Color(0xFF1E293B);
+        // فضي داكن / جرافيت ناعم مريح جداً للعين
+        return isDark ? const Color(0xFF7A8596) : const Color(0xFF334155);
       case 'دم الغزال':
-        return isDark ? const Color(0xFFFB7185) : const Color(0xFFBE123C);
+        // عنابي / قرمزي داكن عميق وهادئ
+        return isDark ? const Color(0xFF8F3B4C) : const Color(0xFF6B2735);
       case 'زمردي':
         return isDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
       case 'فيروزي':
-        return const Color(0xFF14B8A6);
+        return isDark ? const Color(0xFF2A7B76) : const Color(0xFF1F635F);
       case 'كحلي':
-        return const Color(0xFF3B82F6);
+        return isDark ? const Color(0xFF355C8C) : const Color(0xFF244269);
       case 'ذهبي':
       default:
         return isDark ? AppColors.darkGold : AppColors.warmGold;
     }
+  }
+
   }
 
   TextStyle _resolveAlertBodyStyle(double fontSize, Color color) {
