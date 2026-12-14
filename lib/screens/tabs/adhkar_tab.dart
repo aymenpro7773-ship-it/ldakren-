@@ -1470,6 +1470,196 @@ class _AdhkarTabState extends State<AdhkarTab> {
     );
   }
 
+  Widget _build3DDhikrEntryCard({
+    required AdhkarEntryRecord item,
+    required AdhkarTextFileSpec activeSpec,
+    required Color primary,
+    required Color gold,
+    required Color cardColor,
+    required Color textColor,
+    required Color subColor,
+    required bool isDark,
+  }) {
+    final Color softTintStart = Color.alphaBlend(
+      primary.withOpacity(isDark ? 0.065 : 0.035),
+      cardColor,
+    );
+    final Color softTintEnd = Color.alphaBlend(
+      primary.withOpacity(isDark ? 0.03 : 0.015),
+      Color.alphaBlend(
+        Colors.black.withOpacity(isDark ? 0.22 : 0.03),
+        cardColor,
+      ),
+    );
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [softTintStart, softTintEnd],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: primary.withOpacity(isDark ? 0.24 : 0.16),
+          width: 1.15,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(isDark ? 0.34 : 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+          BoxShadow(
+            color: primary.withOpacity(isDark ? 0.10 : 0.05),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              item.text,
+              style: TextStyle(
+                fontFamily: _activeFont,
+                fontSize: 19.5 * widget.appFontScale,
+                height: 1.75,
+                color: textColor,
+              ),
+            ),
+            if (item.reward.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                item.reward,
+                style: TextStyle(
+                  fontFamily: _activeFont,
+                  fontSize: 12 * widget.appFontScale,
+                  color: subColor,
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'التكرار: ${item.count}',
+                  style: TextStyle(
+                    fontFamily: _activeFont,
+                    fontWeight: FontWeight.bold,
+                    color: primary,
+                  ),
+                ),
+                Row(
+                  children: [
+                    if (activeSpec.key == 'friday_kahf' &&
+                        (item.id == 'jf_kahf_full' ||
+                            item.id == 'jf_dukhan_full' ||
+                            item.id == 'jf_mulk')) ...[
+                      IconButton(
+                        tooltip: 'استماع للسورة من الإنترنت',
+                        icon: Icon(
+                          Icons.headphones_rounded,
+                          size: 19,
+                          color: primary,
+                        ),
+                        onPressed: () {
+                          final optId = item.id == 'jf_dukhan_full'
+                              ? 'dukhan_afasy_online'
+                              : item.id == 'jf_mulk'
+                                  ? 'mulk_afasy_online'
+                                  : 'kahf_afasy_online';
+                          final opts = _audioOptionsFor(activeSpec);
+                          AudioReciterOption? match;
+                          for (final o in opts) {
+                            if (o.id == optId) {
+                              match = o;
+                              break;
+                            }
+                          }
+                          if (match != null) {
+                            setState(() {
+                              _selectedReciterIdByFileKey[activeSpec.key] =
+                                  match!.id;
+                            });
+                            unawaited(_persistSelectedReciters());
+                            unawaited(_playAudioOption(activeSpec, match));
+                          }
+                        },
+                      ),
+                      IconButton(
+                        tooltip: 'تحديث آيات السورة من الإنترنت',
+                        icon: Icon(
+                          Icons.cloud_sync_outlined,
+                          size: 19,
+                          color: gold,
+                        ),
+                        onPressed: () {
+                          final surahNum = item.id == 'jf_dukhan_full'
+                              ? 44
+                              : item.id == 'jf_mulk'
+                                  ? 67
+                                  : 18;
+                          final surahTitle = item.id == 'jf_dukhan_full'
+                              ? 'سورة الدخان'
+                              : item.id == 'jf_mulk'
+                                  ? 'سورة تبارك (الملك)'
+                                  : 'سورة الكهف';
+                          unawaited(
+                            _refreshFridaySurahFromNet(
+                              activeSpec,
+                              item,
+                              surahNum,
+                              surahTitle,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                    TextButton.icon(
+                      onPressed: () => _openAddOrEditDhikrDialog(
+                        activeSpec,
+                        existing: item,
+                      ),
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        size: 18,
+                      ),
+                      label: Text(
+                        'تعديل',
+                        style: TextStyle(
+                          fontFamily: _activeFont,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: widget.onDhikrDone,
+                      icon: const Icon(
+                        Icons.check_circle_outline,
+                        size: 18,
+                      ),
+                      label: Text(
+                        'تم',
+                        style: TextStyle(
+                          fontFamily: _activeFont,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1762,162 +1952,15 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
                       itemCount: entries.length,
                       itemBuilder: (_, idx) {
-                        final item = entries[idx];
-
-                        return Card(
-                          color: cardColor,
-                          margin: const EdgeInsets.only(bottom: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  item.text,
-                                  style: TextStyle(
-                                    fontFamily: _activeFont,
-                                    fontSize: 19.5 * widget.appFontScale,
-                                    height: 1.75,
-                                    color: textColor,
-                                  ),
-                                ),
-                                if (item.reward.isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    item.reward,
-                                    style: TextStyle(
-                                      fontFamily: _activeFont,
-                                      fontSize: 12 * widget.appFontScale,
-                                      color: subColor,
-                                    ),
-                                  ),
-                                ],
-                                const SizedBox(height: 10),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      'التكرار: ${item.count}',
-                                      style: TextStyle(
-                                        fontFamily: _activeFont,
-                                        fontWeight: FontWeight.bold,
-                                        color: primary,
-                                      ),
-                                    ),
-                                    Row(
-                                      children: [
-                                        if (activeSpec.key == 'friday_kahf' &&
-                                            (item.id == 'jf_kahf_full' ||
-                                                item.id == 'jf_dukhan_full' ||
-                                                item.id == 'jf_mulk')) ...[
-                                          IconButton(
-                                            tooltip: 'استماع للسورة من الإنترنت',
-                                            icon: Icon(
-                                              Icons.headphones_rounded,
-                                              size: 19,
-                                              color: primary,
-                                            ),
-                                            onPressed: () {
-                                              final optId =
-                                                  item.id == 'jf_dukhan_full'
-                                                      ? 'dukhan_afasy_online'
-                                                      : item.id == 'jf_mulk'
-                                                          ? 'mulk_afasy_online'
-                                                          : 'kahf_afasy_online';
-                                              final opts =
-                                                  _audioOptionsFor(activeSpec);
-                                              AudioReciterOption? match;
-                                              for (final o in opts) {
-                                                if (o.id == optId) {
-                                                  match = o;
-                                                  break;
-                                                }
-                                              }
-                                              if (match != null) {
-                                                setState(() {
-                                                  _selectedReciterIdByFileKey[
-                                                          activeSpec.key] =
-                                                      match!.id;
-                                                });
-                                                unawaited(
-                                                    _persistSelectedReciters());
-                                                unawaited(_playAudioOption(
-                                                    activeSpec, match));
-                                              }
-                                            },
-                                          ),
-                                          IconButton(
-                                            tooltip: 'تحديث آيات السورة من الإنترنت',
-                                            icon: Icon(
-                                              Icons.cloud_sync_outlined,
-                                              size: 19,
-                                              color: gold,
-                                            ),
-                                            onPressed: () {
-                                              final surahNum =
-                                                  item.id == 'jf_dukhan_full'
-                                                      ? 44
-                                                      : item.id == 'jf_mulk'
-                                                          ? 67
-                                                          : 18;
-                                              final surahTitle =
-                                                  item.id == 'jf_dukhan_full'
-                                                      ? 'سورة الدخان'
-                                                      : item.id == 'jf_mulk'
-                                                          ? 'سورة تبارك (الملك)'
-                                                          : 'سورة الكهف';
-                                              unawaited(
-                                                _refreshFridaySurahFromNet(
-                                                  activeSpec,
-                                                  item,
-                                                  surahNum,
-                                                  surahTitle,
-                                                ),
-                                              );
-                                            },
-                                          ),
-                                        ],
-                                        TextButton.icon(
-                                          onPressed: () =>
-                                              _openAddOrEditDhikrDialog(
-                                            activeSpec,
-                                            existing: item,
-                                          ),
-                                          icon: const Icon(
-                                            Icons.edit_outlined,
-                                            size: 18,
-                                          ),
-                                          label: Text(
-                                            'تعديل',
-                                            style: TextStyle(
-                                              fontFamily: _activeFont,
-                                            ),
-                                          ),
-                                        ),
-                                        TextButton.icon(
-                                          onPressed: widget.onDhikrDone,
-                                          icon: const Icon(
-                                            Icons.check_circle_outline,
-                                            size: 18,
-                                          ),
-                                          label: Text(
-                                            'تم',
-                                            style: TextStyle(
-                                              fontFamily: _activeFont,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
+                        return _build3DDhikrEntryCard(
+                          item: entries[idx],
+                          activeSpec: activeSpec,
+                          primary: primary,
+                          gold: gold,
+                          cardColor: cardColor,
+                          textColor: textColor,
+                          subColor: subColor,
+                          isDark: isDark,
                         );
                       },
                     ),
