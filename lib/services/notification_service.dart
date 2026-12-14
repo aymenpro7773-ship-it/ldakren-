@@ -2787,7 +2787,7 @@ class NotificationService {
         return;
       }
 
-      final List> nativePrayers = [];
+      final List<Map<String, dynamic>> nativePrayers = [];
       final Set<String> seenPrayers = {};
 
       for (final entry in prayerTimes.entries) {
@@ -2815,7 +2815,7 @@ class NotificationService {
     }
   }
 
-  static Future> _loadNotificationTabOptions() async {
+  static Future<Map<String, dynamic>> _loadNotificationTabOptions() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('azkari_notif_tab_state_v1');
     if (raw == null || raw.isEmpty) return <String, dynamic>{};
