@@ -849,6 +849,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Color _resolveAccentColor(bool isDark) {
     switch (_notifConfig.colorName) {
+      case 'برتقالي عصري':
+        return isDark ? const Color(0xFFFB923C) : const Color(0xFFEA580C);
+      case 'بنفسجي سوسني':
+        return isDark ? const Color(0xFFC084FC) : const Color(0xFF7E22CE);
+      case 'رمادي ثلجي نيوني':
+        return isDark ? const Color(0xFFE2E8F0) : const Color(0xFF475569);
+      case 'بني متوهج':
+        return isDark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
+      case 'نيون مبيض':
+        return isDark ? const Color(0xFFF8FAFC) : const Color(0xFF1E293B);
+      case 'دم الغزال':
+        return isDark ? const Color(0xFFFB7185) : const Color(0xFFBE123C);
       case 'زمردي':
         return isDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
       case 'فيروزي':
