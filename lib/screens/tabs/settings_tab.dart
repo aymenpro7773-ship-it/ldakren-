@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -69,7 +70,8 @@ class AppSettingsState {
       wirdTime: wirdTime ?? this.wirdTime,
       repeatIntervalMinutes: repeatIntervalMinutes ?? this.repeatIntervalMinutes,
       notifSoundEnabled: notifSoundEnabled ?? this.notifSoundEnabled,
-      notifVibrationEnabled: notifVibrationEnabled ?? this.notifVibrationEnabled,
+      notifVibrationEnabled:
+          notifVibrationEnabled ?? this.notifVibrationEnabled,
       adhanNotificationEnabled:
           adhanNotificationEnabled ?? this.adhanNotificationEnabled,
     );
@@ -210,6 +212,32 @@ class _SettingsTabState extends State<SettingsTab> {
       }),
     );
     await _syncToNotificationService(next);
+  }
+
+  Future<void> _shareApp(BuildContext tileCtx, String fontFamily) async {
+    const shareText =
+        'تطبيق أذكاري — للأذكار اليومية، أذكار الصباح والمساء، المسبحة الذكية، القبلة، ومواقيت الصلاة والأذان.';
+    try {
+      final box = tileCtx.findRenderObject() as RenderBox?;
+      final origin =
+          box != null ? (box.localToGlobal(Offset.zero) & box.size) : null;
+      await Share.share(
+        shareText,
+        subject: 'تطبيق أذكاري',
+        sharePositionOrigin: origin,
+      );
+    } catch (_) {
+      await Clipboard.setData(const ClipboardData(text: shareText));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'تم نسخ نص مشاركة التطبيق إلى الحافظة.',
+            style: TextStyle(fontFamily: fontFamily),
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _pickClock({
@@ -617,19 +645,19 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
               ],
               const Divider(height: 1),
-              ListTile(
-                leading: Icon(Icons.share_rounded, color: primary),
-                title: Text(
-                  'شارك التطبيق',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: bodySize,
+              Builder(
+                builder: (tileCtx) => ListTile(
+                  leading: Icon(Icons.share_rounded, color: primary),
+                  title: Text(
+                    'شارك التطبيق',
+                    style: TextStyle(
+                      fontFamily: st.fontFamily,
+                      fontWeight: FontWeight.bold,
+                      fontSize: bodySize,
+                    ),
                   ),
-                ),
-                trailing: const Icon(Icons.chevron_left_rounded),
-                onTap: () => Share.share(
-                  'تطبيق أذكاري — للأذكار اليومية، المسبحة، القبلة، والإشعارات.',
+                  trailing: const Icon(Icons.chevron_left_rounded),
+                  onTap: () => _shareApp(tileCtx, st.fontFamily),
                 ),
               ),
             ],
