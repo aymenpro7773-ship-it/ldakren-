@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
@@ -899,6 +900,106 @@ class NotificationService {
   static const String _tabCustomEntriesKey = 'azkari_custom_adhkar_entries_v1';
   static const String _tabReplacedEntriesKey =
       'azkari_replaced_adhkar_entries_v1';
+  static const String _customAudiosPrefsKey = 'azkari_custom_adhkar_audios_v1';
+  static const String _selectedRecitersPrefsKey =
+      'azkari_selected_reciters_v1';
+  static const String _downloadedAudiosPrefsKey =
+      'azkari_downloaded_adhkar_audios_v1';
+
+  static const Map<String, String> _knownReciterSourcesById = {
+    'lib_afasy_morning': 'audio/morning_adhkar.mp3',
+    'lib_afasy_evening': 'audio/evening_adhkar.mp3',
+    'lib_tariq_ruqyah': 'audio/ruqyah.mp3',
+    'lib_dibrov_kahf': 'audio/kahf_dibrov.mp3',
+    'lib_maher_baqarah': 'https://server12.mp3quran.net/maher/002.mp3',
+    'lib_dosari_baqarah': 'https://server11.mp3quran.net/yasser/002.mp3',
+    'lib_ghamdi_kahf': 'https://server7.mp3quran.net/s_gmd/018.mp3',
+    'lib_qatami_kahf': 'https://server6.mp3quran.net/qtm/018.mp3',
+    'lib_ajmi_kahf': 'https://server10.mp3quran.net/ajm/128/018.mp3',
+    'lib_husary_kahf': 'https://server13.mp3quran.net/husr/018.mp3',
+    'lib_abkar_kahf': 'https://server6.mp3quran.net/abkr/018.mp3',
+    'lib_minshawi_mulk': 'https://server10.mp3quran.net/minsh/067.mp3',
+    'lib_hisn_istighfar': 'https://www.hisnmuslim.com/audio/ar/79.mp3',
+    'lib_hisn_kursi': 'https://www.hisnmuslim.com/audio/ar/75.mp3',
+    'lib_hisn_hamm': 'https://www.hisnmuslim.com/audio/ar/121.mp3',
+    'morning_afasy_offline': 'audio/morning_adhkar.mp3',
+    'morning_radio_online': 'https://qurango.net/radio/athkar_sabah',
+    'morning_istighfar_online': 'https://www.hisnmuslim.com/audio/ar/79.mp3',
+    'morning_kursi_online': 'https://www.hisnmuslim.com/audio/ar/75.mp3',
+    'morning_ikhlas_online': 'https://server8.mp3quran.net/afs/112.mp3',
+    'evening_afasy_offline': 'audio/evening_adhkar.mp3',
+    'evening_radio_online': 'https://qurango.net/radio/athkar_masa',
+    'evening_kursi_online': 'https://www.hisnmuslim.com/audio/ar/75.mp3',
+    'evening_falaq_online': 'https://server8.mp3quran.net/afs/113.mp3',
+    'evening_nas_online': 'https://server8.mp3quran.net/afs/114.mp3',
+    'kahf_dibrov_offline': 'audio/kahf_dibrov.mp3',
+    'kahf_afasy_online': 'https://server8.mp3quran.net/afs/018.mp3',
+    'kahf_muaiqly_online': 'https://server12.mp3quran.net/maher/018.mp3',
+    'kahf_dosari_online': 'https://server11.mp3quran.net/yasser/018.mp3',
+    'kahf_ghamdi_online': 'https://server7.mp3quran.net/s_gmd/018.mp3',
+    'kahf_qatami_online': 'https://server6.mp3quran.net/qtm/018.mp3',
+    'kahf_ajmi_online': 'https://server10.mp3quran.net/ajm/128/018.mp3',
+    'kahf_husary_online': 'https://server13.mp3quran.net/husr/018.mp3',
+    'kahf_abkar_online': 'https://server6.mp3quran.net/abkr/018.mp3',
+  };
+
+  static String _resolveAudioAssetOrUrlForSection(
+    SharedPreferences prefs,
+    String sectionKey,
+    String fallbackSource,
+  ) {
+    try {
+      final String? customRaw = prefs.getString(_customAudiosPrefsKey);
+      if (customRaw != null && customRaw.isNotEmpty) {
+        final decodedCustom = json.decode(customRaw);
+        if (decodedCustom is Map) {
+          final customVal =
+              (decodedCustom[sectionKey] ?? '').toString().trim();
+          if (customVal.isNotEmpty) {
+            return customVal;
+          }
+        }
+      }
+    } catch (_) {}
+
+    String? selectedOptionId;
+    try {
+      final String? selectedRaw = prefs.getString(_selectedRecitersPrefsKey);
+      if (selectedRaw != null && selectedRaw.isNotEmpty) {
+        final decodedSelected = json.decode(selectedRaw);
+        if (decodedSelected is Map) {
+          final val = (decodedSelected[sectionKey] ?? '').toString().trim();
+          if (val.isNotEmpty) {
+            selectedOptionId = val;
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (selectedOptionId != null) {
+      try {
+        final String? downloadedRaw = prefs.getString(_downloadedAudiosPrefsKey);
+        if (downloadedRaw != null && downloadedRaw.isNotEmpty) {
+          final decodedDl = json.decode(downloadedRaw);
+          if (decodedDl is Map) {
+            final localPath =
+                (decodedDl[selectedOptionId] ?? '').toString().trim();
+            if (localPath.isNotEmpty && File(localPath).existsSync()) {
+              return localPath;
+            }
+          }
+        }
+      } catch (_) {}
+
+      final knownSource = _knownReciterSourcesById[selectedOptionId];
+      if (knownSource != null && knownSource.isNotEmpty) {
+        return knownSource;
+      }
+    }
+
+    return fallbackSource;
+  }
+
   static List<String>? _cachedDataPool;
   static int _myNotificationsCursor = 0;
   static Timer? _autoHideAlertTimer;
@@ -1273,7 +1374,11 @@ class NotificationService {
 
       final bool isRemote = resolvedSource.startsWith('http://') ||
           resolvedSource.startsWith('https://');
-      final String nativePath = isRemote
+      final bool isLocalFile = !isRemote &&
+          (resolvedSource.startsWith('/') ||
+              resolvedSource.startsWith('file://') ||
+              resolvedSource.contains(':\\'));
+      final String nativePath = (isRemote || isLocalFile)
           ? resolvedSource
           : resolvedSource.replaceFirst(RegExp(r'^assets/'), '');
 
@@ -1338,6 +1443,11 @@ class NotificationService {
       } else {
         if (isRemote) {
           await _audioPlayer.play(UrlSource(resolvedSource));
+        } else if (isLocalFile) {
+          final cleanPath = resolvedSource.startsWith('file://')
+              ? Uri.parse(resolvedSource).toFilePath()
+              : resolvedSource;
+          await _audioPlayer.play(DeviceFileSource(cleanPath));
         } else {
           await _audioPlayer.play(AssetSource(nativePath));
         }
@@ -1419,7 +1529,7 @@ class NotificationService {
     await _hideAudioShadeNotification();
   }
 
-  static Future<Map<String, dynamic>?> getAudioProgress() async {
+  static Future?> getAudioProgress() async {
     try {
       if (_currentAudioSession == null) return null;
       if (_nativeAudioSession) {
@@ -2677,7 +2787,7 @@ class NotificationService {
         return;
       }
 
-      final List<Map<String, dynamic>> nativePrayers = [];
+      final List> nativePrayers = [];
       final Set<String> seenPrayers = {};
 
       for (final entry in prayerTimes.entries) {
@@ -2705,7 +2815,7 @@ class NotificationService {
     }
   }
 
-  static Future<Map<String, dynamic>> _loadNotificationTabOptions() async {
+  static Future> _loadNotificationTabOptions() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('azkari_notif_tab_state_v1');
     if (raw == null || raw.isEmpty) return <String, dynamic>{};
@@ -2933,6 +3043,11 @@ class NotificationService {
 
       if (cfg.morningNotifications) {
         final String morningText = await getNextMyNotificationDhikr();
+        final String morningAudio = _resolveAudioAssetOrUrlForSection(
+          sharedPrefs,
+          'morning',
+          'audio/morning_adhkar.mp3',
+        );
         final tz.TZDateTime morningTime =
             _nextInstanceOfTime(cfg.morningHour, cfg.morningMinute);
         bool circleScheduled = false;
@@ -2947,7 +3062,7 @@ class NotificationService {
                   'body': morningText,
                   'overlayType': 'circle',
                   'sectionKey': 'morning',
-                  'audioAsset': 'audio/morning_adhkar.mp3',
+                  'audioAsset': morningAudio,
                   'durationSeconds': 45,
                   'placement': placement,
                   'sideAlignment': sideAlignment,
@@ -2995,6 +3110,11 @@ class NotificationService {
 
       if (cfg.eveningNotifications) {
         final String eveningText = await getNextMyNotificationDhikr();
+        final String eveningAudio = _resolveAudioAssetOrUrlForSection(
+          sharedPrefs,
+          'evening',
+          'audio/evening_adhkar.mp3',
+        );
         final tz.TZDateTime eveningTime =
             _nextInstanceOfTime(cfg.eveningHour, cfg.eveningMinute);
         bool circleScheduled = false;
@@ -3009,7 +3129,7 @@ class NotificationService {
                   'body': eveningText,
                   'overlayType': 'circle',
                   'sectionKey': 'evening',
-                  'audioAsset': 'audio/evening_adhkar.mp3',
+                  'audioAsset': eveningAudio,
                   'durationSeconds': 45,
                   'placement': placement,
                   'sideAlignment': sideAlignment,
@@ -3057,6 +3177,11 @@ class NotificationService {
 
       final tz.TZDateTime fridayTime =
           _nextInstanceOfWeekdayTime(DateTime.friday, 8, 0);
+      final String fridayAudio = _resolveAudioAssetOrUrlForSection(
+        sharedPrefs,
+        'friday_kahf',
+        'audio/kahf_dibrov.mp3',
+      );
       bool fridayCircleScheduled = false;
       try {
         fridayCircleScheduled = await _overlayChannel.invokeMethod<bool>(
@@ -3070,7 +3195,7 @@ class NotificationService {
                 'body': 'أكثروا من الصلاة على النبي ﷺ، واقرأ سورة الكهف',
                 'overlayType': 'circle',
                 'sectionKey': 'friday',
-                'audioAsset': 'audio/kahf_dibrov.mp3',
+                'audioAsset': fridayAudio,
                 'durationSeconds': 60,
                 'placement': placement,
                 'sideAlignment': sideAlignment,
