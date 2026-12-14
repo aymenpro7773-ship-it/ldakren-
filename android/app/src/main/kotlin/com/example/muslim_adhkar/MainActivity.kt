@@ -2,6 +2,7 @@ package com.example.muslim_adhkar
 
 import android.app.AlarmManager
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -11,6 +12,7 @@ import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import kotlin.math.abs
 
 class MainActivity : FlutterActivity() {
 
@@ -91,13 +93,13 @@ class MainActivity : FlutterActivity() {
                     } else {
                         val colorName = args["colorName"]?.toString() ?: "ذهبي"
                         val palette = resolveColorsFromName(colorName)
-                        val primaryCol = (args["primaryColor"] as? Number)?.toInt() ?: palette[0]
-                        val templateCol = (args["templateColor"] as? Number)?.toInt()
-                            ?: (args["surfaceColor"] as? Number)?.toInt()
+                        val primaryCol = parseColorArg(args["primaryColor"]) ?: palette[0]
+                        val templateCol = parseColorArg(args["templateColor"])
+                            ?: parseColorArg(args["surfaceColor"])
                             ?: palette[1]
-                        val borderCol = (args["borderColor"] as? Number)?.toInt() ?: palette[2]
-                        val textCol = (args["textColor"] as? Number)?.toInt() ?: palette[3]
-                        val iconCol = (args["iconColor"] as? Number)?.toInt() ?: primaryCol
+                        val borderCol = parseColorArg(args["borderColor"]) ?: palette[2]
+                        val textCol = parseColorArg(args["textColor"]) ?: palette[3]
+                        val iconCol = parseColorArg(args["iconColor"]) ?: primaryCol
                         DhikrOverlayScheduler.schedule(
                             context = this,
                             id = DhikrOverlayScheduler.WIRD_ID,
@@ -125,7 +127,7 @@ class MainActivity : FlutterActivity() {
                             snoozeMinutes = (args["snoozeMinutes"] as? Number)?.toInt() ?: 30,
                             progressiveHighlight = args["progressiveHighlight"] as? Boolean ?: true,
                             borderLineStyle = (args["borderLineStyle"] as? Number)?.toInt() ?: 1,
-                            highlightColor = (args["highlightColor"] as? Number)?.toInt() ?: 0,
+                            highlightColor = parseColorArg(args["highlightColor"]) ?: 0,
                             highlightSpeedMs = (args["highlightSpeedMs"] as? Number)?.toInt() ?: 220
                         )
                         result.success(true)
@@ -145,13 +147,13 @@ class MainActivity : FlutterActivity() {
                     } else {
                         val colorName = args["colorName"]?.toString() ?: "فيروزي"
                         val palette = resolveColorsFromName(colorName)
-                        val primaryCol = (args["primaryColor"] as? Number)?.toInt() ?: palette[0]
-                        val templateCol = (args["templateColor"] as? Number)?.toInt()
-                            ?: (args["surfaceColor"] as? Number)?.toInt()
+                        val primaryCol = parseColorArg(args["primaryColor"]) ?: palette[0]
+                        val templateCol = parseColorArg(args["templateColor"])
+                            ?: parseColorArg(args["surfaceColor"])
                             ?: palette[1]
-                        val borderCol = (args["borderColor"] as? Number)?.toInt() ?: palette[2]
-                        val textCol = (args["textColor"] as? Number)?.toInt() ?: palette[3]
-                        val iconCol = (args["iconColor"] as? Number)?.toInt() ?: primaryCol
+                        val borderCol = parseColorArg(args["borderColor"]) ?: palette[2]
+                        val textCol = parseColorArg(args["textColor"]) ?: palette[3]
+                        val iconCol = parseColorArg(args["iconColor"]) ?: primaryCol
                         DhikrOverlayScheduler.schedulePeriodic(
                             context = this,
                             intervalMinutes = (args["intervalMinutes"] as? Number)?.toInt() ?: 15,
@@ -170,7 +172,7 @@ class MainActivity : FlutterActivity() {
                             durationSeconds = (args["durationSeconds"] as? Number)?.toInt() ?: 12,
                             progressiveHighlight = args["progressiveHighlight"] as? Boolean ?: true,
                             borderLineStyle = (args["borderLineStyle"] as? Number)?.toInt() ?: 1,
-                            highlightColor = (args["highlightColor"] as? Number)?.toInt() ?: 0,
+                            highlightColor = parseColorArg(args["highlightColor"]) ?: 0,
                             highlightSpeedMs = (args["highlightSpeedMs"] as? Number)?.toInt() ?: 220
                         )
                         result.success(true)
@@ -190,13 +192,13 @@ class MainActivity : FlutterActivity() {
                         val kind = args["overlayType"]?.toString() ?: "circle"
                         val colorName = args["colorName"]?.toString() ?: "ذهبي"
                         val palette = resolveColorsFromName(colorName)
-                        val primaryCol = (args["primaryColor"] as? Number)?.toInt() ?: palette[0]
-                        val templateCol = (args["templateColor"] as? Number)?.toInt()
-                            ?: (args["surfaceColor"] as? Number)?.toInt()
+                        val primaryCol = parseColorArg(args["primaryColor"]) ?: palette[0]
+                        val templateCol = parseColorArg(args["templateColor"])
+                            ?: parseColorArg(args["surfaceColor"])
                             ?: palette[1]
-                        val borderCol = (args["borderColor"] as? Number)?.toInt() ?: palette[2]
-                        val textCol = (args["textColor"] as? Number)?.toInt() ?: palette[3]
-                        val iconCol = (args["iconColor"] as? Number)?.toInt() ?: primaryCol
+                        val borderCol = parseColorArg(args["borderColor"]) ?: palette[2]
+                        val textCol = parseColorArg(args["textColor"]) ?: palette[3]
+                        val iconCol = parseColorArg(args["iconColor"]) ?: primaryCol
                         DhikrOverlayScheduler.schedule(
                             context = this,
                             id = (args["id"] as? Number)?.toInt() ?: 8151,
@@ -506,32 +508,77 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun parseColorArg(raw: Any?): Int? {
+        if (raw == null) return null
+        return when (raw) {
+            is Number -> {
+                val v = raw.toInt()
+                if (v != 0) v else null
+            }
+            is String -> {
+                val s = raw.trim()
+                if (s.isEmpty()) return null
+                try {
+                    if (s.startsWith("#")) {
+                        Color.parseColor(s)
+                    } else if (s.startsWith("0x", ignoreCase = true)) {
+                        val clean = s.substring(2)
+                        val parsed = clean.toLong(16)
+                        if (clean.length <= 6) (0xFF000000L or parsed).toInt() else parsed.toInt()
+                    } else {
+                        s.toLongOrNull()?.toInt()
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            else -> null
+        }
+    }
+
+    private fun buildPaletteForAccent(accent: Int, darkText: Int): IntArray {
+        return intArrayOf(
+            accent,
+            0xFFFFFFFF.toInt(),
+            accent,
+            darkText
+        )
+    }
+
     private fun resolveColorsFromName(colorName: String): IntArray {
-        return when (colorName) {
-            "زمردي" -> intArrayOf(
-                0xFF10B981.toInt(),
-                0xFFFFFFFF.toInt(),
-                0xFF10B981.toInt(),
-                0xFF062E22.toInt()
-            )
-            "فيروزي" -> intArrayOf(
-                0xFF14B8A6.toInt(),
-                0xFFFFFFFF.toInt(),
-                0xFF2DD4BF.toInt(),
-                0xFF0F2926.toInt()
-            )
-            "كحلي" -> intArrayOf(
-                0xFF2563EB.toInt(),
-                0xFFFFFFFF.toInt(),
-                0xFF3B82F6.toInt(),
-                0xFF0F172A.toInt()
-            )
-            else -> intArrayOf(
-                0xFFF59E0B.toInt(),
-                0xFFFFFFFF.toInt(),
-                0xFFF5B014.toInt(),
-                0xFF1E1B12.toInt()
-            )
+        parseColorArg(colorName)?.let { parsed ->
+            return buildPaletteForAccent(parsed, 0xFF111827.toInt())
+        }
+
+        return when (colorName.trim().lowercase()) {
+            "زمردي", "emerald" -> buildPaletteForAccent(0xFF10B981.toInt(), 0xFF062E22.toInt())
+            "فيروزي", "teal" -> buildPaletteForAccent(0xFF14B8A6.toInt(), 0xFF0F2926.toInt())
+            "كحلي", "navy", "أزرق", "blue" -> buildPaletteForAccent(0xFF2563EB.toInt(), 0xFF0F172A.toInt())
+            "ذهبي", "gold", "عنبر", "amber" -> buildPaletteForAccent(0xFFF59E0B.toInt(), 0xFF1E1B12.toInt())
+            "بنفسجي", "أرجواني", "purple", "violet" -> buildPaletteForAccent(0xFF8B5CF6.toInt(), 0xFF23153C.toInt())
+            "وردي", "زهري", "pink", "rose" -> buildPaletteForAccent(0xFFEC4899.toInt(), 0xFF3B1026.toInt())
+            "سماوي", "cyan", "sky" -> buildPaletteForAccent(0xFF0EA5E9.toInt(), 0xFF0C2738.toInt())
+            "أخضر", "green" -> buildPaletteForAccent(0xFF22C55E.toInt(), 0xFF0D2E1A.toInt())
+            "برتقالي", "orange" -> buildPaletteForAccent(0xFFF97316.toInt(), 0xFF331808.toInt())
+            "أحمر", "red" -> buildPaletteForAccent(0xFFEF4444.toInt(), 0xFF331010.toInt())
+            "نيلي", "indigo" -> buildPaletteForAccent(0xFF6366F1.toInt(), 0xFF18193B.toInt())
+            "بني", "دافئ", "brown", "warm" -> buildPaletteForAccent(0xFF9A6B43.toInt(), 0xFF291B10.toInt())
+            else -> {
+                val accents = intArrayOf(
+                    0xFF10B981.toInt(),
+                    0xFF14B8A6.toInt(),
+                    0xFF2563EB.toInt(),
+                    0xFFF59E0B.toInt(),
+                    0xFF8B5CF6.toInt(),
+                    0xFFEC4899.toInt(),
+                    0xFF0EA5E9.toInt(),
+                    0xFFF97316.toInt(),
+                    0xFF22C55E.toInt(),
+                    0xFF6366F1.toInt()
+                )
+                val idx = abs(colorName.hashCode()) % accents.size
+                buildPaletteForAccent(accents[idx], 0xFF111827.toInt())
+            }
         }
     }
 
@@ -550,13 +597,13 @@ class MainActivity : FlutterActivity() {
             ?: (args["scale"] as? Number)?.toFloat()
             ?: 0.72f
 
-        val primaryCol = (args["primaryColor"] as? Number)?.toInt() ?: palette[0]
-        val templateCol = (args["templateColor"] as? Number)?.toInt()
-            ?: (args["surfaceColor"] as? Number)?.toInt()
+        val primaryCol = parseColorArg(args["primaryColor"]) ?: palette[0]
+        val templateCol = parseColorArg(args["templateColor"])
+            ?: parseColorArg(args["surfaceColor"])
             ?: palette[1]
-        val borderCol = (args["borderColor"] as? Number)?.toInt() ?: palette[2]
-        val textCol = (args["textColor"] as? Number)?.toInt() ?: palette[3]
-        val iconCol = (args["iconColor"] as? Number)?.toInt() ?: primaryCol
+        val borderCol = parseColorArg(args["borderColor"]) ?: palette[2]
+        val textCol = parseColorArg(args["textColor"]) ?: palette[3]
+        val iconCol = parseColorArg(args["iconColor"]) ?: primaryCol
 
         val intent = Intent(this, DhikrOverlayReceiver::class.java).apply {
             putExtra("title", args["title"]?.toString() ?: "ذكر الله")
@@ -580,7 +627,7 @@ class MainActivity : FlutterActivity() {
                 args["progressiveHighlight"] as? Boolean ?: true
             )
             putExtra("borderLineStyle", (args["borderLineStyle"] as? Number)?.toInt() ?: 1)
-            putExtra("highlightColor", (args["highlightColor"] as? Number)?.toInt() ?: 0)
+            putExtra("highlightColor", parseColorArg(args["highlightColor"]) ?: 0)
             putExtra("highlightSpeedMs", (args["highlightSpeedMs"] as? Number)?.toInt() ?: 220)
             putExtra(
                 "durationSeconds",
@@ -629,21 +676,21 @@ class MainActivity : FlutterActivity() {
             )
             putExtra(
                 "primaryColor",
-                (args["primaryColor"] as? Number)?.toInt() ?: palette[0]
+                parseColorArg(args["primaryColor"]) ?: palette[0]
             )
             putExtra(
                 "surfaceColor",
-                (args["templateColor"] as? Number)?.toInt()
-                    ?: (args["surfaceColor"] as? Number)?.toInt()
+                parseColorArg(args["templateColor"])
+                    ?: parseColorArg(args["surfaceColor"])
                     ?: palette[1]
             )
             putExtra(
                 "borderColor",
-                (args["borderColor"] as? Number)?.toInt() ?: palette[2]
+                parseColorArg(args["borderColor"]) ?: palette[2]
             )
             putExtra(
                 "textColor",
-                (args["textColor"] as? Number)?.toInt() ?: palette[3]
+                parseColorArg(args["textColor"]) ?: palette[3]
             )
         }
 
