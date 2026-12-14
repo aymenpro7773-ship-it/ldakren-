@@ -841,7 +841,9 @@ class _WirdAlertCardWidgetState extends State<WirdAlertCardWidget>
       ],
     );
   }
-}class ExternalAudioSession {
+}
+
+class ExternalAudioSession {
   final String id;
   final String title;
   final String assetOrUrl;
@@ -1417,7 +1419,7 @@ class NotificationService {
     await _hideAudioShadeNotification();
   }
 
-  static Future<Map<String, int>?> getAudioProgress() async {
+  static Future?> getAudioProgress() async {
     try {
       if (_currentAudioSession == null) return null;
       if (_nativeAudioSession) {
@@ -2631,6 +2633,18 @@ class NotificationService {
 
   static int _resolveAccentInt(String colorName) {
     switch (colorName) {
+      case 'برتقالي عصري':
+        return 0xFF9A4E22;
+      case 'بنفسجي سوسني':
+        return 0xFF5B3A78;
+      case 'رمادي ثلجي نيوني':
+        return 0xFF3E4C5E;
+      case 'بني متوهج':
+        return 0xFF633B24;
+      case 'نيون مبيض':
+        return 0xFF334155;
+      case 'دم الغزال':
+        return 0xFF6B2735;
       case 'زمردي':
         return 0xFF10B981;
       case 'فيروزي':
@@ -2691,7 +2705,7 @@ class NotificationService {
     }
   }
 
-  static Future<Map<String, dynamic>> _loadNotificationTabOptions() async {
+  static Future> _loadNotificationTabOptions() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('azkari_notif_tab_state_v1');
     if (raw == null || raw.isEmpty) return <String, dynamic>{};
