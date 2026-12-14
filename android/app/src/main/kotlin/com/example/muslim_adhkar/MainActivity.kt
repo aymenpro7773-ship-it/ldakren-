@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.KeyEvent
@@ -12,10 +13,10 @@ import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import kotlin.math.abs
 
 class MainActivity : FlutterActivity() {
-
     private val overlayChannel = "muslim_adhkar/overlay_channel"
     private val adhanChannel = "muslim_adhkar/adhan_channel"
     private var overlayMethodChannel: MethodChannel? = null
@@ -84,6 +85,37 @@ class MainActivity : FlutterActivity() {
                         requestDrawOverlayPermission()
                         result.success(false)
                     }
+                }
+
+                "exportOwnApk" -> {
+                    Thread {
+                        try {
+                            val srcPath = applicationInfo.sourceDir
+                            if (srcPath.isNullOrBlank()) {
+                                runOnUiThread {
+                                    result.error("APK_NOT_FOUND", "مسار التطبيق غير متاح", null)
+                                }
+                                return@Thread
+                            }
+                            val srcApk = File(srcPath)
+                            if (!srcApk.exists() || !srcApk.canRead()) {
+                                runOnUiThread {
+                                    result.error("APK_UNREADABLE", "تعذر قراءة ملف APK", null)
+                                }
+                                return@Thread
+                            }
+                            val shareDir = File(cacheDir, "share_plus").apply { mkdirs() }
+                            val outApk = File(shareDir, "Azkari.apk")
+                            srcApk.copyTo(outApk, overwrite = true)
+                            runOnUiThread {
+                                result.success(outApk.absolutePath)
+                            }
+                        } catch (e: Exception) {
+                            runOnUiThread {
+                                result.error("EXPORT_APK_ERROR", e.message, null)
+                            }
+                        }
+                    }.start()
                 }
 
                 "scheduleDailyWirdOverlay" -> {
@@ -739,7 +771,7 @@ class MainActivity : FlutterActivity() {
         val categoryIndex = source?.getIntExtra("categoryIndex", -1) ?: -1
         if (categoryIndex < 0) return
         pendingCategoryIndex = categoryIndex
-        android.os.Handler(mainLooper).postDelayed({
+        Handler(mainLooper).postDelayed({
             overlayMethodChannel?.invokeMethod(
                 "openAdhkarSection",
                 mapOf("categoryIndex" to categoryIndex)
