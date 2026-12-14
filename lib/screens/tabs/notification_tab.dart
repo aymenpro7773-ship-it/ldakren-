@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1824,27 +1825,30 @@ class _NotificationTabState extends State<NotificationTab> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: textPrimary,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(28),
+                if (!kIsWeb &&
+                    defaultTargetPlatform == TargetPlatform.android) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: textPrimary,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                      side: BorderSide(color: accent.withOpacity(0.45)),
                     ),
-                    side: BorderSide(color: accent.withOpacity(0.45)),
-                  ),
-                  onPressed: widget.onRequestOverlayPermission,
-                  icon: Icon(Icons.layers_rounded, color: accent),
-                  label: Text(
-                    'صلاحية الظهور فوق التطبيقات',
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14 * effectiveFontScale,
+                    onPressed: widget.onRequestOverlayPermission,
+                    icon: Icon(Icons.layers_rounded, color: accent),
+                    label: Text(
+                      'صلاحية الظهور فوق التطبيقات',
+                      style: TextStyle(
+                        fontFamily: widget.fontFamily,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14 * effectiveFontScale,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
