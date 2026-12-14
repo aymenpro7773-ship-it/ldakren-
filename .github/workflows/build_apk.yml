@@ -1,4 +1,4 @@
-name: Build Android APK (arm64)
+name: Build Android (AAB + APK) & iOS
 
 on:
   push:
@@ -8,7 +8,8 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  build_android:
+    name: Android Play Store (AAB) & arm64 APK
     runs-on: ubuntu-latest
 
     steps:
@@ -124,15 +125,116 @@ jobs:
           fi
           chmod +x android/gradlew
 
-      - name: Verify dependencies and build arm64 Release APK
+      - name: Configure Release Keystore (if secrets are provided)
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Decoding Play Store upload keystore from secrets..."
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n" \
+              "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+          else
+            echo "No release keystore secrets found; building with debug signingConfig fallback."
+          fi
+
+      - name: Verify dependencies and build Play Store AAB + arm64 APK
         run: |
           flutter pub get
+          flutter build appbundle --release || (sleep 10 && flutter build appbundle --release)
           flutter build apk --release --target-platform android-arm64 || (sleep 10 && flutter build apk --release --target-platform android-arm64)
-          ls -lh build/app/outputs/flutter-apk/*.apk
+          ls -lh build/app/outputs/bundle/release/*.aab build/app/outputs/flutter-apk/*.apk
+
+      - name: Upload Play Store AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: muslim-adhkar-play-store-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
 
       - name: Upload arm64 APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: muslim-adhkar-arm64-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
+
+  build_ios:
+    name: iOS Release Build (No Codesign)
+    runs-on: macos-latest
+    continue-on-error: true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Ensure iOS project structure & App Store Info.plist permissions
+        shell: bash
+        run: |
+          set -e
+          if [ ! -d ios ]; then
+            echo "Generating iOS runner directory..."
+            tmp_ios=$(mktemp -d)
+            flutter create --platforms=ios --org com.aymen --project-name muslim_adhkar "$tmp_ios/app" >/dev/null
+            cp -a "$tmp_ios/app/ios" ./ios
+            rm -rf "$tmp_ios"
+          fi
+
+          python3 - <<'PY'
+          import plistlib, os, re
+
+          plist_path = 'ios/Runner/Info.plist'
+          with open(plist_path, 'rb') as f:
+              plist = plistlib.load(f)
+
+          plist['CFBundleDisplayName'] = 'أذكاري'
+          plist['NSLocationWhenInUseUsageDescription'] = 'يحتاج التطبيق إلى موقعك لحساب اتجاه القبلة ومواقيت الصلاة بدقة.'
+          plist['NSMotionUsageDescription'] = 'يحتاج التطبيق إلى مستشعر الاتجاه لتشغيل بوصلة القبلة بدقة.'
+          modes = list(plist.get('UIBackgroundModes', []))
+          if 'audio' not in modes:
+              modes.append('audio')
+          plist['UIBackgroundModes'] = modes
+
+          with open(plist_path, 'wb') as f:
+              plistlib.dump(plist, f)
+
+          pbxproj = 'ios/Runner.xcodeproj/project.pbxproj'
+          if os.path.exists(pbxproj):
+              text = open(pbxproj, 'r', encoding='utf-8').read()
+              text = re.sub(r'IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;', 'IPHONEOS_DEPLOYMENT_TARGET = 13.0;', text)
+              text = re.sub(r'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;', 'PRODUCT_BUNDLE_IDENTIFIER = com.aymen.azkari;', text)
+              open(pbxproj, 'w', encoding='utf-8').write(text)
+
+          podfile = 'ios/Podfile'
+          if os.path.exists(podfile):
+              pt = open(podfile, 'r', encoding='utf-8').read()
+              pt = re.sub(r"#\s*platform :ios,\s*'[^']+'", "platform :ios, '13.0'", pt)
+              open(podfile, 'w', encoding='utf-8').write(pt)
+          PY
+
+      - name: Install dependencies, generate iOS icons, and build iOS
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons || true
+          flutter build ios --release --no-codesign
+          mkdir -p build/ios_ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios_ipa/Payload/
+          cd build/ios_ipa && zip -qr muslim-adhkar-ios-unsigned.ipa Payload
+
+      - name: Upload Unsigned iOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: muslim-adhkar-ios-unsigned-ipa
+          path: build/ios_ipa/muslim-adhkar-ios-unsigned.ipa
           retention-days: 30
