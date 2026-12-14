@@ -94,6 +94,123 @@ class AdhkarEntryRecord {
   }
 }
 
+class _BubbleBurstCard extends StatefulWidget {
+  final Widget child;
+  final bool isPopping;
+  final VoidCallback onPopFinished;
+
+  const _BubbleBurstCard({
+    super.key,
+    required this.child,
+    required this.isPopping,
+    required this.onPopFinished,
+  });
+
+  @override
+  State<_BubbleBurstCard> createState() => _BubbleBurstCardState();
+}
+
+class _BubbleBurstCardState extends State<_BubbleBurstCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _scaleAnim;
+  late final Animation<double> _opacityAnim;
+  late final Animation<double> _sizeAnim;
+  bool _completed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+
+    // تتمدد الفقاعة قليلاً (1.07) ثم تنفجر وتتلاشى (0.72)
+    _scaleAnim = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1.0, end: 1.07)
+            .chain(CurveTween(curve: Curves.easeOut)),
+        weight: 32,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1.07, end: 0.72)
+            .chain(CurveTween(curve: Curves.easeInBack)),
+        weight: 68,
+      ),
+    ]).animate(_ctrl);
+
+    _opacityAnim = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1.0, end: 1.0),
+        weight: 28,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1.0, end: 0.0)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 72,
+      ),
+    ]).animate(_ctrl);
+
+    _sizeAnim = CurvedAnimation(
+      parent: _ctrl,
+      curve: const Interval(0.45, 1.0, curve: Curves.easeInOutCubic),
+    );
+
+    _ctrl.addStatusListener((status) {
+      if (status == AnimationStatus.completed && !_completed) {
+        _completed = true;
+        widget.onPopFinished();
+      }
+    });
+
+    if (widget.isPopping) {
+      _ctrl.forward();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _BubbleBurstCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isPopping && !oldWidget.isPopping && !_completed) {
+      _ctrl.forward(from: 0);
+    } else if (!widget.isPopping && oldWidget.isPopping) {
+      _completed = false;
+      _ctrl.reset();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (_, child) {
+        final double heightFactor = (1.0 - _sizeAnim.value).clamp(0.0, 1.0);
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: heightFactor,
+            child: Opacity(
+              opacity: _opacityAnim.value.clamp(0.0, 1.0),
+              child: Transform.scale(
+                scale: _scaleAnim.value,
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+      child: widget.child,
+    );
+  }
+}
+
 class AdhkarTab extends StatefulWidget {
   final int initialCategoryIndex;
   final String fontFamily;
@@ -535,6 +652,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
   Map<String, List<AdhkarEntryRecord>> _unmappedLegacyEntries = {};
   Map<String, List<String>> _replacedBaseIds = {};
 
+  // حالة مؤقتة للجلسة/التبويب الحالي فقط وتُعاد ضبطها عند تغيير التبويب أو الخروج والرجوع
+  final Map<String, int> _remainingCounts = {};
+  final Set<String> _poppingEntryIds = {};
+  final Set<String> _dismissedEntryIds = {};
+
   String? _playingKey;
   int _audioPlayReqToken = 0;
 
@@ -546,6 +668,52 @@ class _AdhkarTabState extends State<AdhkarTab> {
       RegExp(r'^[0-9٠-٩]{1,3}\s*[-–—).:：]\s*'),
       '',
     );
+  }
+
+  void _resetSessionProgress({bool notify = false}) {
+    _remainingCounts.clear();
+    _poppingEntryIds.clear();
+    _dismissedEntryIds.clear();
+    if (notify && mounted) {
+      setState(() {});
+    }
+  }
+
+  int _effectiveRemainingFor(AdhkarEntryRecord item) {
+    final base = item.count < 1 ? 1 : item.count;
+    return _remainingCounts[item.id] ?? base;
+  }
+
+  Future<void> _handleDhikrStep(AdhkarEntryRecord item) async {
+    if (_poppingEntryIds.contains(item.id) ||
+        _dismissedEntryIds.contains(item.id)) {
+      return;
+    }
+
+    final currentRemaining = _effectiveRemainingFor(item);
+    HapticFeedback.lightImpact();
+
+    if (currentRemaining > 1) {
+      setState(() {
+        _remainingCounts[item.id] = currentRemaining - 1;
+      });
+      return;
+    }
+
+    setState(() {
+      _remainingCounts[item.id] = 0;
+      _poppingEntryIds.add(item.id);
+    });
+
+    unawaited(widget.onDhikrDone());
+  }
+
+  void _finishBubblePop(String entryId) {
+    if (!mounted) return;
+    setState(() {
+      _poppingEntryIds.remove(entryId);
+      _dismissedEntryIds.add(entryId);
+    });
   }
 
   List<AudioReciterOption> _audioOptionsFor(AdhkarTextFileSpec spec) {
@@ -681,6 +849,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     super.didUpdateWidget(oldWidget);
 
     if (oldWidget.initialCategoryIndex != widget.initialCategoryIndex) {
+      _resetSessionProgress();
       setState(() {
         _selectedIndex = widget.initialCategoryIndex
             .clamp(0, _allSpecs.length - 1)
@@ -691,6 +860,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   @override
   void dispose() {
+    _resetSessionProgress();
     _audioSessionSub?.cancel();
     _catalogSub?.cancel();
     _audioProgressTimer?.cancel();
@@ -882,6 +1052,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       }
 
       if (!mounted) return;
+
+      _resetSessionProgress();
 
       setState(() {
         _dynamicCatalog = dynamicCatalog;
@@ -1633,6 +1805,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
   Widget _buildDhikrHeaderBar({
     required int index,
     required AdhkarEntryRecord item,
+    required int remainingCount,
     required AdhkarTextFileSpec activeSpec,
     required Color primary,
     required Color gold,
@@ -1641,7 +1814,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
     required bool isDark,
   }) {
     final int displayNumber = index + 1;
-    final int safeCount = item.count < 1 ? 1 : item.count;
     final Color barBg = _warmSoftThemeColor(
       accent: primary,
       baseSurface: cardColor,
@@ -1694,20 +1866,30 @@ class _AdhkarTabState extends State<AdhkarTab> {
             ),
           ),
           const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            decoration: BoxDecoration(
-              color: gold.withOpacity(isDark ? 0.16 : 0.12),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: gold.withOpacity(0.35)),
-            ),
-            child: Text(
-              'التكرار: $safeCount',
-              style: TextStyle(
-                fontFamily: _activeFont,
-                fontSize: 11.5 * widget.appFontScale,
-                fontWeight: FontWeight.bold,
-                color: gold,
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => _handleDhikrStep(item),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 160),
+              transitionBuilder: (child, anim) =>
+                  ScaleTransition(scale: anim, child: child),
+              child: Container(
+                key: ValueKey('${item.id}_rem_$remainingCount'),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: gold.withOpacity(isDark ? 0.18 : 0.13),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: gold.withOpacity(0.38)),
+                ),
+                child: Text(
+                  'المتبقي: $remainingCount',
+                  style: TextStyle(
+                    fontFamily: _activeFont,
+                    fontSize: 11.5 * widget.appFontScale,
+                    fontWeight: FontWeight.bold,
+                    color: gold,
+                  ),
+                ),
               ),
             ),
           ),
@@ -1784,6 +1966,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
     required bool isDark,
   }) {
     final String cleanText = _cleanLeadingDhikrNumber(item.text);
+    final int remainingCount = _effectiveRemainingFor(item);
+    final bool isPopping = _poppingEntryIds.contains(item.id);
+
     final Color softTintStart = _warmSoftThemeColor(
       accent: primary,
       baseSurface: cardColor,
@@ -1795,7 +1980,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       softTintStart,
     );
 
-    return Container(
+    final blockContent = Container(
       margin: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1803,6 +1988,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           _buildDhikrHeaderBar(
             index: index,
             item: item,
+            remainingCount: remainingCount,
             activeSpec: activeSpec,
             primary: primary,
             gold: gold,
@@ -1930,15 +2116,19 @@ class _AdhkarTabState extends State<AdhkarTab> {
                         ),
                       ],
                       TextButton.icon(
-                        onPressed: widget.onDhikrDone,
+                        onPressed:
+                            isPopping ? null : () => _handleDhikrStep(item),
                         icon: const Icon(
                           Icons.check_circle_outline,
                           size: 18,
                         ),
                         label: Text(
-                          'تم',
+                          remainingCount > 1
+                              ? 'تم ($remainingCount)'
+                              : 'تم',
                           style: TextStyle(
                             fontFamily: _activeFont,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
@@ -1950,6 +2140,13 @@ class _AdhkarTabState extends State<AdhkarTab> {
           ),
         ],
       ),
+    );
+
+    return _BubbleBurstCard(
+      key: ValueKey('bubble_${activeSpec.key}_${item.id}'),
+      isPopping: isPopping,
+      onPopFinished: () => _finishBubblePop(item.id),
+      child: blockContent,
     );
   }
 
@@ -1964,7 +2161,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
     final safeIdx = _selectedIndex.clamp(0, _allSpecs.length - 1).toInt();
     final activeSpec = _allSpecs[safeIdx];
-    final entries = _entriesByFileKey[activeSpec.key] ?? const [];
+    final allEntries = _entriesByFileKey[activeSpec.key] ?? const [];
+    final visibleEntries = allEntries
+        .where((e) => !_dismissedEntryIds.contains(e.id))
+        .toList();
     final isFileLinked = _fileLinkedStatus[activeSpec.key] ?? false;
     final resolvedPath =
         _resolvedFilePaths[activeSpec.key] ?? activeSpec.fileName;
@@ -2015,7 +2215,12 @@ class _AdhkarTabState extends State<AdhkarTab> {
                 cardColor: cardColor,
                 textColor: textColor,
                 isDark: isDark,
-                onTap: () => setState(() => _selectedIndex = i),
+                onTap: () {
+                  if (_selectedIndex != i) {
+                    _resetSessionProgress();
+                    setState(() => _selectedIndex = i);
+                  }
+                },
               );
             },
           ),
@@ -2237,24 +2442,48 @@ class _AdhkarTabState extends State<AdhkarTab> {
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
-              : entries.isEmpty
+              : visibleEntries.isEmpty
                   ? Center(
-                      child: Text(
-                        'لا توجد اذكار مسجلة في هذا القسم حاليا، يمكنك الضغط على «اضافة».',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: _activeFont,
-                          color: subColor,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              allEntries.isEmpty
+                                  ? 'لا توجد اذكار مسجلة في هذا القسم حاليا، يمكنك الضغط على «اضافة».'
+                                  : 'أتممت أذكار هذا القسم، تقبّل الله منك.\nستعود القائمة تلقائياً عند تبديل التبويب أو العودة للصفحة.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: _activeFont,
+                                height: 1.6,
+                                color: subColor,
+                              ),
+                            ),
+                            if (allEntries.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              TextButton.icon(
+                                onPressed: () =>
+                                    _resetSessionProgress(notify: true),
+                                icon: const Icon(Icons.refresh_rounded,
+                                    size: 18),
+                                label: Text(
+                                  'إظهار القائمة الآن',
+                                  style: TextStyle(fontFamily: _activeFont),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     )
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                      itemCount: entries.length,
+                      itemCount: visibleEntries.length,
                       itemBuilder: (_, idx) {
                         return _buildDhikrSectionBlock(
                           index: idx,
-                          item: entries[idx],
+                          item: visibleEntries[idx],
                           activeSpec: activeSpec,
                           primary: primary,
                           gold: gold,
