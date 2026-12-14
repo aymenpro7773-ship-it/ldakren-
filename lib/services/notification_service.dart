@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -884,6 +885,62 @@ class NotificationService {
   static const MethodChannel _adhanChannel =
       MethodChannel('muslim_adhkar/adhan_channel');
   static final AudioPlayer _audioPlayer = AudioPlayer();
+  static bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  static const DarwinNotificationDetails _iosDetails = DarwinNotificationDetails(
+    presentAlert: true,
+    presentBadge: true,
+    presentSound: true,
+  );
+  static NotificationDetails _buildNotificationDetails(
+    AndroidNotificationDetails android,
+  ) {
+    return NotificationDetails(
+      android: android,
+      iOS: _iosDetails,
+    );
+  }
+
+  static Future<void> _zonedScheduleSafe({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduledDate,
+    required AndroidNotificationDetails androidDetails,
+    DateTimeComponents? matchDateTimeComponents,
+    String? payload,
+  }) async {
+    final details = _buildNotificationDetails(androidDetails);
+    try {
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduledDate,
+        details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        matchDateTimeComponents: matchDateTimeComponents,
+        payload: payload,
+      );
+    } catch (_) {
+      try {
+        await _plugin.zonedSchedule(
+          id,
+          title,
+          body,
+          scheduledDate,
+          details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          matchDateTimeComponents: matchDateTimeComponents,
+          payload: payload,
+        );
+      } catch (_) {}
+    }
+  }
 
   static bool _initialized = false;
   static bool _isRescheduling = false;
@@ -1323,7 +1380,7 @@ class NotificationService {
         _audioPlayerNotifId,
         title,
         isPlaying ? 'جاري التشغيل' : 'متوقف مؤقتا',
-        NotificationDetails(android: details),
+        _buildNotificationDetails(details),
         payload: 'audio_session',
       );
     } catch (_) {}
@@ -1338,7 +1395,7 @@ class NotificationService {
   static Future<void> _stopUnderlyingPlayersOnly() async {
     _nativeAudioMonitorTimer?.cancel();
     _nativeAudioMonitorTimer = null;
-    if (_nativeAudioSession) {
+    if (_nativeAudioSession && _isAndroid) {
       try {
         await _overlayChannel.invokeMethod<void>('stopDhikrAudio');
       } catch (_) {}
@@ -1383,17 +1440,21 @@ class NotificationService {
           : resolvedSource.replaceFirst(RegExp(r'^assets/'), '');
 
       bool startedNative = false;
-      try {
-        final ok = await _overlayChannel.invokeMethod<bool>('playDhikrAudio', {
-          'assetPath': nativePath,
-          'title': title,
-          'trackId': id,
-        });
-        startedNative = ok == true;
-        _nativeAudioSession = startedNative;
-      } on PlatformException {
-        _nativeAudioSession = false;
-      } on MissingPluginException {
+      if (_isAndroid) {
+        try {
+          final ok = await _overlayChannel.invokeMethod<bool>('playDhikrAudio', {
+            'assetPath': nativePath,
+            'title': title,
+            'trackId': id,
+          });
+          startedNative = ok == true;
+          _nativeAudioSession = startedNative;
+        } on PlatformException {
+          _nativeAudioSession = false;
+        } on MissingPluginException {
+          _nativeAudioSession = false;
+        }
+      } else {
         _nativeAudioSession = false;
       }
 
@@ -1705,6 +1766,7 @@ class NotificationService {
   }
 
   static Future<void> hideBlackOverlayCompletely() async {
+    if (!_isAndroid) return;
     for (final method in const [
       'hideFloatingDhikr',
       'hideOverlay',
@@ -1735,6 +1797,7 @@ class NotificationService {
   }
 
   static Future<void> requestOverlayPermission() async {
+    if (!_isAndroid) return;
     await hideBlackOverlayCompletely();
     try {
       await _overlayChannel.invokeMethod<void>('requestOverlayPermission');
@@ -1778,9 +1841,16 @@ class NotificationService {
 
       const AndroidInitializationSettings androidSettings =
           AndroidInitializationSettings('@mipmap/ic_launcher');
+      const DarwinInitializationSettings darwinSettings =
+          DarwinInitializationSettings(
+        requestAlertPermission: true,
+        requestBadgePermission: true,
+        requestSoundPermission: true,
+      );
 
       const InitializationSettings initSettings = InitializationSettings(
         android: androidSettings,
+        iOS: darwinSettings,
       );
 
       await _plugin.initialize(
@@ -1790,13 +1860,27 @@ class NotificationService {
             _handleBackgroundNotificationResponse,
       );
 
+      final IOSFlutterLocalNotificationsPlugin? iosPlugin =
+          _plugin.resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin>();
+      if (iosPlugin != null) {
+        try {
+          await iosPlugin.requestPermissions(
+            alert: true,
+            badge: true,
+            sound: true,
+          );
+        } catch (_) {}
+      }
+
       final AndroidFlutterLocalNotificationsPlugin? androidPlugin =
           _plugin.resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin>();
 
       if (androidPlugin != null) {
-        await androidPlugin.requestNotificationsPermission();
-        await androidPlugin.requestExactAlarmsPermission();
+        try {
+          await androidPlugin.requestNotificationsPermission();
+        } catch (_) {}
         await androidPlugin.createNotificationChannel(
           const AndroidNotificationChannel(
             _audioChannelId,
@@ -2306,7 +2390,7 @@ class NotificationService {
           _wirdCountdownNotifId,
           'ورد اليوم • ${safeState.text}',
           'المتبقي: ${safeState.remainingCount}',
-          const NotificationDetails(android: details),
+          _buildNotificationDetails(details),
           payload: 'route:/wird',
         );
       } catch (_) {}
@@ -2413,13 +2497,15 @@ class NotificationService {
     final WirdCountdownState state = await ensureWirdCountdownInitialized();
 
     bool nativeSnoozed = false;
-    try {
-      nativeSnoozed = await _overlayChannel.invokeMethod<bool>(
-            'scheduleWirdSnooze',
-            {'minutes': safeMinutes},
-          ) ==
-          true;
-    } catch (_) {}
+    if (_isAndroid) {
+      try {
+        nativeSnoozed = await _overlayChannel.invokeMethod<bool>(
+              'scheduleWirdSnooze',
+              {'minutes': safeMinutes},
+            ) ==
+            true;
+      } catch (_) {}
+    }
 
     if (!nativeSnoozed) {
       final tz.TZDateTime snoozeTime =
@@ -2433,19 +2519,14 @@ class NotificationService {
         priority: Priority.high,
       );
 
-      try {
-        await _plugin.zonedSchedule(
-          _wirdScheduledId,
-          'ورد اليوم • ${state.text}',
-          'المتبقي: ${state.remainingCount}',
-          snoozeTime,
-          const NotificationDetails(android: details),
-          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
-          payload: 'route:/wird',
-        );
-      } catch (_) {}
+      await _zonedScheduleSafe(
+        id: _wirdScheduledId,
+        title: 'ورد اليوم • ${state.text}',
+        body: 'المتبقي: ${state.remainingCount}',
+        scheduledDate: snoozeTime,
+        androidDetails: details,
+        payload: 'route:/wird',
+      );
     }
 
     _reappearTimer?.cancel();
@@ -2478,7 +2559,7 @@ class NotificationService {
         _periodicBaseId,
         rotatedDhikr,
         '',
-        const NotificationDetails(android: details),
+        _buildNotificationDetails(details),
         payload: 'dismiss_route:/my_adhkar',
       );
     }
@@ -2504,7 +2585,7 @@ class NotificationService {
         _wirdCountdownNotifId,
         'ورد اليوم • ${state.text}',
         'المتبقي: ${state.remainingCount}',
-        const NotificationDetails(android: details),
+        _buildNotificationDetails(details),
         payload: 'route:/wird',
       );
     }
@@ -2546,7 +2627,7 @@ class NotificationService {
         _morningId,
         rotatedDhikr,
         '',
-        const NotificationDetails(android: details),
+        _buildNotificationDetails(details),
         payload: 'dismiss_route:/morning',
       );
     }
@@ -2588,7 +2669,7 @@ class NotificationService {
         _eveningId,
         rotatedDhikr,
         '',
-        const NotificationDetails(android: details),
+        _buildNotificationDetails(details),
         payload: 'dismiss_route:/evening',
       );
     }
@@ -2629,7 +2710,7 @@ class NotificationService {
       id,
       rotatedDhikr,
       '',
-      const NotificationDetails(android: details),
+      _buildNotificationDetails(details),
       payload: 'dismiss_route:$routeTarget',
     );
   }
@@ -2651,7 +2732,7 @@ class NotificationService {
     required bool generalEnabled,
     required bool backgroundEnabled,
   }) async {
-    if (!generalEnabled || !backgroundEnabled) {
+    if (!_isAndroid || !generalEnabled || !backgroundEnabled) {
       await _plugin.cancel(_persistentLauncherId);
       return;
     }
@@ -2671,7 +2752,7 @@ class NotificationService {
       _persistentLauncherId,
       'اذكارى',
       '',
-      const NotificationDetails(android: details),
+      _buildNotificationDetails(details),
       payload: 'route:/home',
     );
   }
@@ -2781,9 +2862,11 @@ class NotificationService {
 
       final AzkariSettingsConfig cfg = await getSettingsConfig();
       if (!cfg.generalNotifications || !cfg.prayerTimesReminderEnabled) {
-        try {
-          await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
-        } catch (_) {}
+        if (_isAndroid) {
+          try {
+            await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
+          } catch (_) {}
+        }
         return;
       }
 
@@ -2803,12 +2886,43 @@ class NotificationService {
       }
 
       if (nativePrayers.isNotEmpty) {
-        try {
-          await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
-          await _adhanChannel.invokeMethod<void>('schedulePrayerTimes', {
-            'prayers': nativePrayers,
-          });
-        } catch (_) {}
+        bool nativeScheduled = false;
+        if (_isAndroid) {
+          try {
+            await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
+            await _adhanChannel.invokeMethod<void>('schedulePrayerTimes', {
+              'prayers': nativePrayers,
+            });
+            nativeScheduled = true;
+          } catch (_) {}
+        }
+        if (!nativeScheduled) {
+          const AndroidNotificationDetails prayerDetails =
+              AndroidNotificationDetails(
+            _prayerChannelId,
+            'اوقات الصلوات',
+            channelDescription: 'تنبيهات اوقات الصلوات',
+            importance: Importance.high,
+            priority: Priority.high,
+            autoCancel: true,
+          );
+          for (int i = 0; i < nativePrayers.length && i < 10; i++) {
+            final p = nativePrayers[i];
+            final name = (p['name'] ?? 'الصلاة').toString();
+            final hour = (p['hour'] as int?) ?? 12;
+            final minute = (p['minute'] as int?) ?? 0;
+            final triggerTime = _nextInstanceOfTime(hour, minute);
+            await _zonedScheduleSafe(
+              id: _prayerBaseId + i,
+              title: 'حان الآن موعد أذان $name',
+              body: 'حي على الصلاة • استعد للصلاة واغتنم أجر الوقت والذكر',
+              scheduledDate: triggerTime,
+              androidDetails: prayerDetails,
+              matchDateTimeComponents: DateTimeComponents.time,
+              payload: 'route:/qibla',
+            );
+          }
+        }
       }
     } finally {
       _isSchedulingPrayers = false;
@@ -2955,19 +3069,21 @@ class NotificationService {
       await _plugin.cancel(_morningId);
       await _plugin.cancel(_eveningId);
       await _plugin.cancel(_wirdScheduledId);
-      try {
-        await _overlayChannel.invokeMethod<void>('cancelDailyWirdOverlay');
-      } catch (_) {}
-      try {
-        await _overlayChannel.invokeMethod<void>('cancelPeriodicOverlay');
-      } catch (_) {}
-      for (final id in const [8151, 8152, 8153]) {
+      if (_isAndroid) {
         try {
-          await _overlayChannel.invokeMethod<void>(
-            'cancelCircularOverlay',
-            <String, dynamic>{'id': id},
-          );
+          await _overlayChannel.invokeMethod<void>('cancelDailyWirdOverlay');
         } catch (_) {}
+        try {
+          await _overlayChannel.invokeMethod<void>('cancelPeriodicOverlay');
+        } catch (_) {}
+        for (final id in const [8151, 8152, 8153]) {
+          try {
+            await _overlayChannel.invokeMethod<void>(
+              'cancelCircularOverlay',
+              <String, dynamic>{'id': id},
+            );
+          } catch (_) {}
+        }
       }
       for (int i = 0; i < 16; i++) {
         await _plugin.cancel(_periodicBaseId + i);
@@ -2979,64 +3095,61 @@ class NotificationService {
         final int intervalMins =
             _safeInt(tabOptions['intervalMinutes'], cfg.intervalMinutes, 5, 180);
         bool periodicScheduled = false;
-        try {
-          periodicScheduled = await _overlayChannel.invokeMethod<bool>(
-                'schedulePeriodicOverlay',
-                <String, dynamic>{
-                  'intervalMinutes': intervalMins,
-                  'shapeIndex': shapeIndex,
-                  'placement': placement,
-                  'sideAlignment': sideAlignment,
-                  'colorName': colorName,
-                  'iconShapeName': iconShapeName,
-                  'fontFamily': resolvedAlertFont,
-                  'primaryColor': accentBorderInt,
-                  'templateColor': templateColorInt,
-                  'borderColor': accentBorderInt,
-                  'textColor': textColorInt,
-                  'iconColor': iconColorInt,
-                  'decoration': decoration,
-                  'borderLineStyle': borderLineStyle,
-                  'progressiveHighlight': progressiveHighlight,
-                  'highlightColor': highlightColorInt,
-                  'highlightSpeedMs': highlightSpeedMs,
-                  'scale': balancedScale,
-                  'durationSeconds': durationSecs,
-                },
-              ) ==
-              true;
-        } catch (_) {}
+        if (_isAndroid) {
+          try {
+            periodicScheduled = await _overlayChannel.invokeMethod<bool>(
+                  'schedulePeriodicOverlay',
+                  <String, dynamic>{
+                    'intervalMinutes': intervalMins,
+                    'shapeIndex': shapeIndex,
+                    'placement': placement,
+                    'sideAlignment': sideAlignment,
+                    'colorName': colorName,
+                    'iconShapeName': iconShapeName,
+                    'fontFamily': resolvedAlertFont,
+                    'primaryColor': accentBorderInt,
+                    'templateColor': templateColorInt,
+                    'borderColor': accentBorderInt,
+                    'textColor': textColorInt,
+                    'iconColor': iconColorInt,
+                    'decoration': decoration,
+                    'borderLineStyle': borderLineStyle,
+                    'progressiveHighlight': progressiveHighlight,
+                    'highlightColor': highlightColorInt,
+                    'highlightSpeedMs': highlightSpeedMs,
+                    'scale': balancedScale,
+                    'durationSeconds': durationSecs,
+                  },
+                ) ==
+                true;
+          } catch (_) {}
+        }
 
         if (!periodicScheduled) {
           final tz.TZDateTime nowTz = tz.TZDateTime.now(tz.local);
+          const AndroidNotificationDetails periodicDetails =
+              AndroidNotificationDetails(
+            _periodicChannelId,
+            'الاشعارات',
+            channelDescription: 'اشعارات الاذكار',
+            importance: Importance.high,
+            priority: Priority.high,
+            autoCancel: true,
+          );
           for (int i = 0; i < 4; i++) {
             final dhikrText = periodicPool.isNotEmpty
                 ? periodicPool[i % periodicPool.length]
                 : 'سبحان الله وبحمده، سبحان الله العظيم';
             final triggerTime =
                 nowTz.add(Duration(minutes: intervalMins * (i + 1)));
-            try {
-              await _plugin.zonedSchedule(
-                _periodicBaseId + i,
-                'ذكر الله',
-                dhikrText,
-                triggerTime,
-                const NotificationDetails(
-                  android: AndroidNotificationDetails(
-                    _periodicChannelId,
-                    'الاشعارات',
-                    channelDescription: 'اشعارات الاذكار',
-                    importance: Importance.high,
-                    priority: Priority.high,
-                    autoCancel: true,
-                  ),
-                ),
-                androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-                uiLocalNotificationDateInterpretation:
-                    UILocalNotificationDateInterpretation.absoluteTime,
-                payload: 'dismiss_route:/my_adhkar',
-              );
-            } catch (_) {}
+            await _zonedScheduleSafe(
+              id: _periodicBaseId + i,
+              title: 'ذكر الله',
+              body: dhikrText,
+              scheduledDate: triggerTime,
+              androidDetails: periodicDetails,
+              payload: 'dismiss_route:/my_adhkar',
+            );
           }
         }
       }
@@ -3051,36 +3164,38 @@ class NotificationService {
         final tz.TZDateTime morningTime =
             _nextInstanceOfTime(cfg.morningHour, cfg.morningMinute);
         bool circleScheduled = false;
-        try {
-          circleScheduled = await _overlayChannel.invokeMethod<bool>(
-                'scheduleCircularOverlay',
-                <String, dynamic>{
-                  'id': 8151,
-                  'hour': cfg.morningHour,
-                  'minute': cfg.morningMinute,
-                  'title': 'أذكار الصباح',
-                  'body': morningText,
-                  'overlayType': 'circle',
-                  'sectionKey': 'morning',
-                  'audioAsset': morningAudio,
-                  'durationSeconds': 45,
-                  'placement': placement,
-                  'sideAlignment': sideAlignment,
-                  'shapeIndex': shapeIndex,
-                  'iconShapeName': iconShapeName,
-                  'fontFamily': resolvedAlertFont,
-                  'templateColor': templateColorInt,
-                  'borderColor': accentBorderInt,
-                  'textColor': textColorInt,
-                  'iconColor': iconColorInt,
-                  'scale': balancedScale,
-                  'decoration': decoration,
-                  'progressiveHighlight': progressiveHighlight,
-                  'colorName': colorName,
-                },
-              ) ==
-              true;
-        } catch (_) {}
+        if (_isAndroid) {
+          try {
+            circleScheduled = await _overlayChannel.invokeMethod<bool>(
+                  'scheduleCircularOverlay',
+                  <String, dynamic>{
+                    'id': 8151,
+                    'hour': cfg.morningHour,
+                    'minute': cfg.morningMinute,
+                    'title': 'أذكار الصباح',
+                    'body': morningText,
+                    'overlayType': 'circle',
+                    'sectionKey': 'morning',
+                    'audioAsset': morningAudio,
+                    'durationSeconds': 45,
+                    'placement': placement,
+                    'sideAlignment': sideAlignment,
+                    'shapeIndex': shapeIndex,
+                    'iconShapeName': iconShapeName,
+                    'fontFamily': resolvedAlertFont,
+                    'templateColor': templateColorInt,
+                    'borderColor': accentBorderInt,
+                    'textColor': textColorInt,
+                    'iconColor': iconColorInt,
+                    'scale': balancedScale,
+                    'decoration': decoration,
+                    'progressiveHighlight': progressiveHighlight,
+                    'colorName': colorName,
+                  },
+                ) ==
+                true;
+          } catch (_) {}
+        }
         const AndroidNotificationDetails morningDetails =
             AndroidNotificationDetails(
           _periodChannelId,
@@ -3090,22 +3205,17 @@ class NotificationService {
           priority: Priority.max,
           autoCancel: true,
         );
-        try {
-          if (!circleScheduled) {
-            await _plugin.zonedSchedule(
-              _morningId,
-              'أذكار الصباح',
-              morningText,
-              morningTime,
-              const NotificationDetails(android: morningDetails),
-              androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-              uiLocalNotificationDateInterpretation:
-                  UILocalNotificationDateInterpretation.absoluteTime,
-              matchDateTimeComponents: DateTimeComponents.time,
-              payload: 'dismiss_route:/morning',
-            );
-          }
-        } catch (_) {}
+        if (!circleScheduled) {
+          await _zonedScheduleSafe(
+            id: _morningId,
+            title: 'أذكار الصباح',
+            body: morningText,
+            scheduledDate: morningTime,
+            androidDetails: morningDetails,
+            matchDateTimeComponents: DateTimeComponents.time,
+            payload: 'dismiss_route:/morning',
+          );
+        }
       }
 
       if (cfg.eveningNotifications) {
@@ -3118,19 +3228,83 @@ class NotificationService {
         final tz.TZDateTime eveningTime =
             _nextInstanceOfTime(cfg.eveningHour, cfg.eveningMinute);
         bool circleScheduled = false;
+        if (_isAndroid) {
+          try {
+            circleScheduled = await _overlayChannel.invokeMethod<bool>(
+                  'scheduleCircularOverlay',
+                  <String, dynamic>{
+                    'id': 8152,
+                    'hour': cfg.eveningHour,
+                    'minute': cfg.eveningMinute,
+                    'title': 'أذكار المساء',
+                    'body': eveningText,
+                    'overlayType': 'circle',
+                    'sectionKey': 'evening',
+                    'audioAsset': eveningAudio,
+                    'durationSeconds': 45,
+                    'placement': placement,
+                    'sideAlignment': sideAlignment,
+                    'shapeIndex': shapeIndex,
+                    'iconShapeName': iconShapeName,
+                    'fontFamily': resolvedAlertFont,
+                    'templateColor': templateColorInt,
+                    'borderColor': accentBorderInt,
+                    'textColor': textColorInt,
+                    'iconColor': iconColorInt,
+                    'scale': balancedScale,
+                    'decoration': decoration,
+                    'progressiveHighlight': progressiveHighlight,
+                    'colorName': colorName,
+                  },
+                ) ==
+                true;
+          } catch (_) {}
+        }
+        const AndroidNotificationDetails eveningDetails =
+            AndroidNotificationDetails(
+          _periodChannelId,
+          'اذكار الصباح والمساء',
+          channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها',
+          importance: Importance.max,
+          priority: Priority.max,
+          autoCancel: true,
+        );
+        if (!circleScheduled) {
+          await _zonedScheduleSafe(
+            id: _eveningId,
+            title: 'أذكار المساء',
+            body: eveningText,
+            scheduledDate: eveningTime,
+            androidDetails: eveningDetails,
+            matchDateTimeComponents: DateTimeComponents.time,
+            payload: 'dismiss_route:/evening',
+          );
+        }
+      }
+
+      final tz.TZDateTime fridayTime =
+          _nextInstanceOfWeekdayTime(DateTime.friday, 8, 0);
+      final String fridayAudio = _resolveAudioAssetOrUrlForSection(
+        sharedPrefs,
+        'friday_kahf',
+        'audio/kahf_dibrov.mp3',
+      );
+      bool fridayCircleScheduled = false;
+      if (_isAndroid) {
         try {
-          circleScheduled = await _overlayChannel.invokeMethod<bool>(
+          fridayCircleScheduled = await _overlayChannel.invokeMethod<bool>(
                 'scheduleCircularOverlay',
                 <String, dynamic>{
-                  'id': 8152,
-                  'hour': cfg.eveningHour,
-                  'minute': cfg.eveningMinute,
-                  'title': 'أذكار المساء',
-                  'body': eveningText,
+                  'id': 8153,
+                  'hour': 8,
+                  'minute': 0,
+                  'dayOfWeek': 6,
+                  'title': 'يوم الجمعة',
+                  'body': 'أكثروا من الصلاة على النبي ﷺ، واقرأ سورة الكهف',
                   'overlayType': 'circle',
-                  'sectionKey': 'evening',
-                  'audioAsset': eveningAudio,
-                  'durationSeconds': 45,
+                  'sectionKey': 'friday',
+                  'audioAsset': fridayAudio,
+                  'durationSeconds': 60,
                   'placement': placement,
                   'sideAlignment': sideAlignment,
                   'shapeIndex': shapeIndex,
@@ -3148,96 +3322,26 @@ class NotificationService {
               ) ==
               true;
         } catch (_) {}
-        const AndroidNotificationDetails eveningDetails =
+      }
+      if (!fridayCircleScheduled) {
+        const AndroidNotificationDetails fridayDetails =
             AndroidNotificationDetails(
           _periodChannelId,
-          'اذكار الصباح والمساء',
-          channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها',
-          importance: Importance.max,
-          priority: Priority.max,
+          'الجمعة وسورة الكهف',
+          channelDescription: 'تذكير أسبوعي بسورة الكهف',
+          importance: Importance.high,
+          priority: Priority.high,
           autoCancel: true,
         );
-        try {
-          if (!circleScheduled) {
-            await _plugin.zonedSchedule(
-              _eveningId,
-              'أذكار المساء',
-              eveningText,
-              eveningTime,
-              const NotificationDetails(android: eveningDetails),
-              androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-              uiLocalNotificationDateInterpretation:
-                  UILocalNotificationDateInterpretation.absoluteTime,
-              matchDateTimeComponents: DateTimeComponents.time,
-              payload: 'dismiss_route:/evening',
-            );
-          }
-        } catch (_) {}
-      }
-
-      final tz.TZDateTime fridayTime =
-          _nextInstanceOfWeekdayTime(DateTime.friday, 8, 0);
-      final String fridayAudio = _resolveAudioAssetOrUrlForSection(
-        sharedPrefs,
-        'friday_kahf',
-        'audio/kahf_dibrov.mp3',
-      );
-      bool fridayCircleScheduled = false;
-      try {
-        fridayCircleScheduled = await _overlayChannel.invokeMethod<bool>(
-              'scheduleCircularOverlay',
-              <String, dynamic>{
-                'id': 8153,
-                'hour': 8,
-                'minute': 0,
-                'dayOfWeek': 6,
-                'title': 'يوم الجمعة',
-                'body': 'أكثروا من الصلاة على النبي ﷺ، واقرأ سورة الكهف',
-                'overlayType': 'circle',
-                'sectionKey': 'friday',
-                'audioAsset': fridayAudio,
-                'durationSeconds': 60,
-                'placement': placement,
-                'sideAlignment': sideAlignment,
-                'shapeIndex': shapeIndex,
-                'iconShapeName': iconShapeName,
-                'fontFamily': resolvedAlertFont,
-                'templateColor': templateColorInt,
-                'borderColor': accentBorderInt,
-                'textColor': textColorInt,
-                'iconColor': iconColorInt,
-                'scale': balancedScale,
-                'decoration': decoration,
-                'progressiveHighlight': progressiveHighlight,
-                'colorName': colorName,
-              },
-            ) ==
-            true;
-      } catch (_) {}
-      if (!fridayCircleScheduled) {
-        try {
-          await _plugin.zonedSchedule(
-            8153,
-            'يوم الجمعة',
-            'أكثروا من الصلاة على النبي ﷺ، واقرأ سورة الكهف',
-            fridayTime,
-            const NotificationDetails(
-              android: AndroidNotificationDetails(
-                _periodChannelId,
-                'الجمعة وسورة الكهف',
-                channelDescription: 'تذكير أسبوعي بسورة الكهف',
-                importance: Importance.high,
-                priority: Priority.high,
-                autoCancel: true,
-              ),
-            ),
-            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-            payload: 'route:/friday',
-          );
-        } catch (_) {}
+        await _zonedScheduleSafe(
+          id: 8153,
+          title: 'يوم الجمعة',
+          body: 'أكثروا من الصلاة على النبي ﷺ، واقرأ سورة الكهف',
+          scheduledDate: fridayTime,
+          androidDetails: fridayDetails,
+          matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+          payload: 'route:/friday',
+        );
       }
 
       if (cfg.wirdNotifications) {
@@ -3286,36 +3390,38 @@ class NotificationService {
         final body =
             '${wirdState.text}\nالمتبقي: ${wirdState.remainingCount} من ${wirdState.targetCount}';
         bool floatingScheduled = false;
-        try {
-          floatingScheduled = await _overlayChannel.invokeMethod<bool>(
-                'scheduleDailyWirdOverlay',
-                <String, dynamic>{
-                  'hour': cfg.wirdHour,
-                  'minute': cfg.wirdMinute,
-                  'body': body,
-                  'shapeIndex': shapeIndex,
-                  'placement': placement,
-                  'sideAlignment': sideAlignment,
-                  'colorName': colorName,
-                  'iconShapeName': iconShapeName,
-                  'fontFamily': resolvedAlertFont,
-                  'primaryColor': accentBorderInt,
-                  'templateColor': templateColorInt,
-                  'borderColor': accentBorderInt,
-                  'textColor': textColorInt,
-                  'iconColor': iconColorInt,
-                  'decoration': decoration,
-                  'borderLineStyle': borderLineStyle,
-                  'progressiveHighlight': progressiveHighlight,
-                  'highlightColor': highlightColorInt,
-                  'highlightSpeedMs': highlightSpeedMs,
-                  'scale': balancedScale,
-                  'durationSeconds': durationSecs,
-                  'snoozeMinutes': snoozeMins,
-                },
-              ) ==
-              true;
-        } catch (_) {}
+        if (_isAndroid) {
+          try {
+            floatingScheduled = await _overlayChannel.invokeMethod<bool>(
+                  'scheduleDailyWirdOverlay',
+                  <String, dynamic>{
+                    'hour': cfg.wirdHour,
+                    'minute': cfg.wirdMinute,
+                    'body': body,
+                    'shapeIndex': shapeIndex,
+                    'placement': placement,
+                    'sideAlignment': sideAlignment,
+                    'colorName': colorName,
+                    'iconShapeName': iconShapeName,
+                    'fontFamily': resolvedAlertFont,
+                    'primaryColor': accentBorderInt,
+                    'templateColor': templateColorInt,
+                    'borderColor': accentBorderInt,
+                    'textColor': textColorInt,
+                    'iconColor': iconColorInt,
+                    'decoration': decoration,
+                    'borderLineStyle': borderLineStyle,
+                    'progressiveHighlight': progressiveHighlight,
+                    'highlightColor': highlightColorInt,
+                    'highlightSpeedMs': highlightSpeedMs,
+                    'scale': balancedScale,
+                    'durationSeconds': durationSecs,
+                    'snoozeMinutes': snoozeMins,
+                  },
+                ) ==
+                true;
+          } catch (_) {}
+        }
 
         if (!floatingScheduled) {
           const AndroidNotificationDetails wirdDetails =
@@ -3327,20 +3433,15 @@ class NotificationService {
             priority: Priority.high,
             autoCancel: true,
           );
-          try {
-            await _plugin.zonedSchedule(
-              _wirdScheduledId,
-              'ورد اليوم',
-              body,
-              wirdTime,
-              const NotificationDetails(android: wirdDetails),
-              androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-              uiLocalNotificationDateInterpretation:
-                  UILocalNotificationDateInterpretation.absoluteTime,
-              matchDateTimeComponents: DateTimeComponents.time,
-              payload: 'route:/wird',
-            );
-          } catch (_) {}
+          await _zonedScheduleSafe(
+            id: _wirdScheduledId,
+            title: 'ورد اليوم',
+            body: body,
+            scheduledDate: wirdTime,
+            androidDetails: wirdDetails,
+            matchDateTimeComponents: DateTimeComponents.time,
+            payload: 'route:/wird',
+          );
         }
       }
     } finally {
@@ -3372,20 +3473,15 @@ class NotificationService {
       priority: Priority.high,
       autoCancel: true,
     );
-    try {
-      await _plugin.zonedSchedule(
-        id,
-        title,
-        body,
-        triggerTime,
-        const NotificationDetails(android: details),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-        matchDateTimeComponents: DateTimeComponents.time,
-        payload: 'route:/fasting',
-      );
-    } catch (_) {}
+    await _zonedScheduleSafe(
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: triggerTime,
+      androidDetails: details,
+      matchDateTimeComponents: DateTimeComponents.time,
+      payload: 'route:/fasting',
+    );
   }
 
   static Future<void> cancelFastingReminder(int id) async {
