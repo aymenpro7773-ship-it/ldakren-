@@ -982,7 +982,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     return results;
   }
 
-  Future<Map<String, String>?> _pickAudioFromDevice() async {
+  Future?> _pickAudioFromDevice() async {
     try {
       final res = await _deviceAudioChannel.invokeMethod<dynamic>('pickAudio');
       if (res is Map) {
@@ -1044,6 +1044,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     });
   }
 
+  // قائمة الأصوات الخاصة بكل قسم فقط + أي أصوات مضافة له أو رابط مخصص له
   List<AudioReciterOption> _audioOptionsFor(AdhkarTextFileSpec spec) {
     final options = <AudioReciterOption>[...spec.audioOptions];
     final extra = _dynamicCatalog.extraRecitersByKey[spec.key] ?? const [];
@@ -1056,16 +1057,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         options.add(opt);
         existingIds.add(opt.id);
         existingSources.add(opt.source);
-      }
-    }
-
-    for (final libOpt in _sharedReciterLibrary) {
-      if (options.length >= 12) break;
-      if (!existingSources.contains(libOpt.source) &&
-          !existingIds.contains(libOpt.id)) {
-        options.add(libOpt);
-        existingIds.add(libOpt.id);
-        existingSources.add(libOpt.source);
       }
     }
 
@@ -1515,14 +1506,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         assetPath: '',
         url: localPath,
       );
-      if (!played && reqToken == _audioPlayReqToken) {
-        played = await _tryPlaySingleCandidate(
-          sessionKey: sessionKey,
-          title: '$displayTitle • محفوظ',
-          assetPath: '',
-          url: Uri.file(localPath).toString(),
-        );
-      }
     }
 
     if (!played && reqToken == _audioPlayReqToken) {
