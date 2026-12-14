@@ -126,7 +126,6 @@ class _BubbleBurstCardState extends State<_BubbleBurstCard>
       duration: const Duration(milliseconds: 420),
     );
 
-    // تتمدد الفقاعة قليلاً (1.07) ثم تنفجر وتتلاشى (0.72)
     _scaleAnim = TweenSequence<double>([
       TweenSequenceItem(
         tween: Tween<double>(begin: 1.0, end: 1.07)
@@ -652,7 +651,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
   Map<String, List<AdhkarEntryRecord>> _unmappedLegacyEntries = {};
   Map<String, List<String>> _replacedBaseIds = {};
 
-  // حالة مؤقتة للجلسة/التبويب الحالي فقط وتُعاد ضبطها عند تغيير التبويب أو الخروج والرجوع
   final Map<String, int> _remainingCounts = {};
   final Set<String> _poppingEntryIds = {};
   final Set<String> _dismissedEntryIds = {};
@@ -1997,144 +1995,148 @@ class _AdhkarTabState extends State<AdhkarTab> {
             isDark: isDark,
           ),
           const SizedBox(height: 6),
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-                colors: [softTintStart, softTintEnd],
-              ),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: primary.withOpacity(isDark ? 0.22 : 0.15),
-                width: 1.1,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(isDark ? 0.26 : 0.07),
-                  blurRadius: 9,
-                  offset: const Offset(0, 4),
+          InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: isPopping ? null : () => _handleDhikrStep(item),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [softTintStart, softTintEnd],
                 ),
-                BoxShadow(
-                  color: primary.withOpacity(isDark ? 0.08 : 0.04),
-                  blurRadius: 5,
-                  offset: const Offset(0, 1),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: primary.withOpacity(isDark ? 0.22 : 0.15),
+                  width: 1.1,
                 ),
-              ],
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    cleanText,
-                    style: TextStyle(
-                      fontFamily: _activeFont,
-                      fontSize: 19.5 * widget.appFontScale,
-                      height: 1.75,
-                      color: textColor,
-                    ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(isDark ? 0.26 : 0.07),
+                    blurRadius: 9,
+                    offset: const Offset(0, 4),
                   ),
-                  if (item.reward.isNotEmpty) ...[
-                    const SizedBox(height: 8),
+                  BoxShadow(
+                    color: primary.withOpacity(isDark ? 0.08 : 0.04),
+                    blurRadius: 5,
+                    offset: const Offset(0, 1),
+                  ),
+                ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Text(
-                      item.reward,
+                      cleanText,
                       style: TextStyle(
                         fontFamily: _activeFont,
-                        fontSize: 12 * widget.appFontScale,
-                        color: subColor,
+                        fontSize: 19.5 * widget.appFontScale,
+                        height: 1.75,
+                        color: textColor,
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      if (activeSpec.key == 'friday_kahf' &&
-                          (item.id == 'jf_kahf_full' ||
-                              item.id == 'jf_dukhan_full' ||
-                              item.id == 'jf_mulk')) ...[
-                        IconButton(
-                          tooltip: 'استماع للسورة من الإنترنت',
-                          icon: Icon(
-                            Icons.headphones_rounded,
-                            size: 19,
-                            color: primary,
-                          ),
-                          onPressed: () {
-                            final optId = item.id == 'jf_dukhan_full'
-                                ? 'dukhan_afasy_online'
-                                : item.id == 'jf_mulk'
-                                    ? 'mulk_afasy_online'
-                                    : 'kahf_afasy_online';
-                            final opts = _audioOptionsFor(activeSpec);
-                            AudioReciterOption? match;
-                            for (final o in opts) {
-                              if (o.id == optId) {
-                                match = o;
-                                break;
-                              }
-                            }
-                            if (match != null) {
-                              setState(() {
-                                _selectedReciterIdByFileKey[activeSpec.key] =
-                                    match!.id;
-                              });
-                              unawaited(_persistSelectedReciters());
-                              unawaited(_playAudioOption(activeSpec, match));
-                            }
-                          },
-                        ),
-                        IconButton(
-                          tooltip: 'تحديث آيات السورة من الإنترنت',
-                          icon: Icon(
-                            Icons.cloud_sync_outlined,
-                            size: 19,
-                            color: gold,
-                          ),
-                          onPressed: () {
-                            final surahNum = item.id == 'jf_dukhan_full'
-                                ? 44
-                                : item.id == 'jf_mulk'
-                                    ? 67
-                                    : 18;
-                            final surahTitle = item.id == 'jf_dukhan_full'
-                                ? 'سورة الدخان'
-                                : item.id == 'jf_mulk'
-                                    ? 'سورة تبارك (الملك)'
-                                    : 'سورة الكهف';
-                            unawaited(
-                              _refreshFridaySurahFromNet(
-                                activeSpec,
-                                item,
-                                surahNum,
-                                surahTitle,
-                              ),
-                            );
-                          },
-                        ),
-                      ],
-                      TextButton.icon(
-                        onPressed:
-                            isPopping ? null : () => _handleDhikrStep(item),
-                        icon: const Icon(
-                          Icons.check_circle_outline,
-                          size: 18,
-                        ),
-                        label: Text(
-                          remainingCount > 1
-                              ? 'تم ($remainingCount)'
-                              : 'تم',
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontWeight: FontWeight.bold,
-                          ),
+                    if (item.reward.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        item.reward,
+                        style: TextStyle(
+                          fontFamily: _activeFont,
+                          fontSize: 12 * widget.appFontScale,
+                          color: subColor,
                         ),
                       ),
                     ],
-                  ),
-                ],
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (activeSpec.key == 'friday_kahf' &&
+                            (item.id == 'jf_kahf_full' ||
+                                item.id == 'jf_dukhan_full' ||
+                                item.id == 'jf_mulk')) ...[
+                          IconButton(
+                            tooltip: 'استماع للسورة من الإنترنت',
+                            icon: Icon(
+                              Icons.headphones_rounded,
+                              size: 19,
+                              color: primary,
+                            ),
+                            onPressed: () {
+                              final optId = item.id == 'jf_dukhan_full'
+                                  ? 'dukhan_afasy_online'
+                                  : item.id == 'jf_mulk'
+                                      ? 'mulk_afasy_online'
+                                      : 'kahf_afasy_online';
+                              final opts = _audioOptionsFor(activeSpec);
+                              AudioReciterOption? match;
+                              for (final o in opts) {
+                                if (o.id == optId) {
+                                  match = o;
+                                  break;
+                                }
+                              }
+                              if (match != null) {
+                                setState(() {
+                                  _selectedReciterIdByFileKey[activeSpec.key] =
+                                      match!.id;
+                                });
+                                unawaited(_persistSelectedReciters());
+                                unawaited(_playAudioOption(activeSpec, match));
+                              }
+                            },
+                          ),
+                          IconButton(
+                            tooltip: 'تحديث آيات السورة من الإنترنت',
+                            icon: Icon(
+                              Icons.cloud_sync_outlined,
+                              size: 19,
+                              color: gold,
+                            ),
+                            onPressed: () {
+                              final surahNum = item.id == 'jf_dukhan_full'
+                                  ? 44
+                                  : item.id == 'jf_mulk'
+                                      ? 67
+                                      : 18;
+                              final surahTitle = item.id == 'jf_dukhan_full'
+                                  ? 'سورة الدخان'
+                                  : item.id == 'jf_mulk'
+                                      ? 'سورة تبارك (الملك)'
+                                      : 'سورة الكهف';
+                              unawaited(
+                                _refreshFridaySurahFromNet(
+                                  activeSpec,
+                                  item,
+                                  surahNum,
+                                  surahTitle,
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                        TextButton.icon(
+                          onPressed:
+                              isPopping ? null : () => _handleDhikrStep(item),
+                          icon: const Icon(
+                            Icons.check_circle_outline,
+                            size: 18,
+                          ),
+                          label: Text(
+                            remainingCount > 1
+                                ? 'تم ($remainingCount)'
+                                : 'تم',
+                            style: TextStyle(
+                              fontFamily: _activeFont,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
