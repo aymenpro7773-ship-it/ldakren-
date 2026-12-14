@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/adhkar/adhkar_bundle.dart';
@@ -233,6 +234,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
   static const String _customAudiosKey = 'azkari_custom_adhkar_audios_v1';
   static const String _replacedEntriesKey = 'azkari_replaced_adhkar_entries_v1';
   static const String _selectedRecitersKey = 'azkari_selected_reciters_v1';
+  static const String _downloadedAudiosKey = 'azkari_downloaded_adhkar_audios_v1';
   static const String _cachedSurahPrefix = 'azkari_cached_surah_v1_';
 
   static const List<AdhkarTextFileSpec> _defaultAdhkarFiles = [
@@ -651,6 +653,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
   Map<String, List<AdhkarEntryRecord>> _unmappedLegacyEntries = {};
   Map<String, List<String>> _replacedBaseIds = {};
 
+  // حفظ مسارات الصوت الذي تم تحميله أو سماعه بالنت لإعادة تشغيله بدون نت
+  Map<String, String> _downloadedPathsByOptionId = {};
+  final Set<String> _downloadingOptionIds = {};
+  final Set<String> _autoCachingOptionIds = {};
+
   final Map<String, int> _remainingCounts = {};
   final Set<String> _poppingEntryIds = {};
   final Set<String> _dismissedEntryIds = {};
@@ -666,6 +673,185 @@ class _AdhkarTabState extends State<AdhkarTab> {
       RegExp(r'^[0-9٠-٩]{1,3}\s*[-–—).:：]\s*'),
       '',
     );
+  }
+
+  String _sanitizeFileSlug(String raw) {
+    final cleaned = raw.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    return cleaned.isEmpty ? 'audio_track' : cleaned;
+  }
+
+  String? _localPathForOption(AudioReciterOption option) {
+    final saved = _downloadedPathsByOptionId[option.id];
+    if (saved != null && saved.isNotEmpty && File(saved).existsSync()) {
+      return saved;
+    }
+    return null;
+  }
+
+  Future<void> _persistDownloadedAudios() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _downloadedAudiosKey,
+      jsonEncode(_downloadedPathsByOptionId),
+    );
+  }
+
+  bool _isDirectDownloadableUrl(String source) {
+    final uri = Uri.tryParse(source.trim());
+    if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
+      return false;
+    }
+    final lowerPath = uri.path.toLowerCase();
+    // استبعاد بث الإذاعات المباشر غير المحدود
+    if (lowerPath.contains('/radio/')) return false;
+    return lowerPath.endsWith('.mp3') ||
+        lowerPath.endsWith('.m4a') ||
+        lowerPath.endsWith('.aac') ||
+        lowerPath.endsWith('.ogg') ||
+        lowerPath.endsWith('.wav') ||
+        !lowerPath.contains('.');
+  }
+
+  Future<String?> _downloadAudioToLocalStorage(
+    AudioReciterOption option, {
+    bool silentAutoCache = false,
+  }) async {
+    final existing = _localPathForOption(option);
+    if (existing != null) return existing;
+
+    if (!_isDirectDownloadableUrl(option.source)) {
+      if (!silentAutoCache && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'هذا الرابط بث إذاعي مباشر ولا يدعم الحفظ كملف ثابت.',
+              style: TextStyle(fontFamily: _activeFont),
+            ),
+          ),
+        );
+      }
+      return null;
+    }
+
+    if (silentAutoCache) {
+      if (_autoCachingOptionIds.contains(option.id)) return null;
+      _autoCachingOptionIds.add(option.id);
+    } else {
+      if (_downloadingOptionIds.contains(option.id)) return null;
+      setState(() => _downloadingOptionIds.add(option.id));
+    }
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final audioDir = Directory('${docsDir.path}/azkari_downloaded_audio');
+      if (!await audioDir.exists()) {
+        await audioDir.create(recursive: true);
+      }
+
+      final uri = Uri.parse(option.source.trim());
+      final req = await client.getUrl(uri);
+      final resp = await req.close().timeout(const Duration(seconds: 30));
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        throw HttpException('HTTP ${resp.statusCode}');
+      }
+
+      final contentType = (resp.headers.contentType?.mimeType ?? '').toLowerCase();
+      if (contentType.startsWith('text/html')) {
+        throw const FormatException('الرابط لا يعيد ملفاً صوتياً مباشراً');
+      }
+
+      final ext = uri.path.toLowerCase().endsWith('.m4a')
+          ? 'm4a'
+          : uri.path.toLowerCase().endsWith('.ogg')
+              ? 'ogg'
+              : 'mp3';
+      final fileName =
+          '${_sanitizeFileSlug(option.id)}_${uri.path.hashCode.abs()}.$ext';
+      final outFile = File('${audioDir.path}/$fileName');
+      final tmpFile = File('${outFile.path}.part');
+
+      final sink = tmpFile.openWrite();
+      await resp.pipe(sink);
+      await sink.flush();
+      await sink.close();
+
+      if (!await tmpFile.exists() || await tmpFile.length() < 1024) {
+        if (await tmpFile.exists()) await tmpFile.delete();
+        throw const FormatException('الملف المحمّل غير مكتمل');
+      }
+
+      if (await outFile.exists()) {
+        await outFile.delete();
+      }
+      await tmpFile.rename(outFile.path);
+
+      if (mounted) {
+        setState(() {
+          _downloadedPathsByOptionId[option.id] = outFile.path;
+        });
+      } else {
+        _downloadedPathsByOptionId[option.id] = outFile.path;
+      }
+      await _persistDownloadedAudios();
+
+      if (!silentAutoCache && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'تم تحميل (${option.reciterName}) وحفظه للعمل بدون نت.',
+              style: TextStyle(fontFamily: _activeFont),
+            ),
+          ),
+        );
+      }
+      return outFile.path;
+    } catch (_) {
+      if (!silentAutoCache && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'تعذر تحميل الصوت الآن. تحقق من الاتصال بالإنترنت.',
+              style: TextStyle(fontFamily: _activeFont),
+            ),
+          ),
+        );
+      }
+      return null;
+    } finally {
+      client.close(force: true);
+      if (silentAutoCache) {
+        _autoCachingOptionIds.remove(option.id);
+      } else if (mounted) {
+        setState(() => _downloadingOptionIds.remove(option.id));
+      } else {
+        _downloadingOptionIds.remove(option.id);
+      }
+    }
+  }
+
+  Future<void> _deleteDownloadedAudio(AudioReciterOption option) async {
+    final path = _downloadedPathsByOptionId.remove(option.id);
+    if (path != null && path.isNotEmpty) {
+      try {
+        final f = File(path);
+        if (await f.exists()) {
+          await f.delete();
+        }
+      } catch (_) {}
+    }
+    await _persistDownloadedAudios();
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'تم حذف النسخة المحمّلة من (${option.reciterName}).',
+            style: TextStyle(fontFamily: _activeFont),
+          ),
+        ),
+      );
+    }
   }
 
   void _resetSessionProgress({bool notify = false}) {
@@ -1039,6 +1225,22 @@ class _AdhkarTabState extends State<AdhkarTab> {
         } catch (_) {}
       }
 
+      final downloadedAudios = <String, String>{};
+      final downloadedRaw = prefs.getString(_downloadedAudiosKey);
+      if (downloadedRaw != null && downloadedRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(downloadedRaw);
+          if (decoded is Map) {
+            decoded.forEach((key, value) {
+              final pathStr = value?.toString().trim() ?? '';
+              if (pathStr.isNotEmpty && File(pathStr).existsSync()) {
+                downloadedAudios[key.toString()] = pathStr;
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
       final statusMap = <String, bool>{};
       final pathMap = <String, String>{};
 
@@ -1061,6 +1263,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         _entriesByFileKey = entriesMap;
         _customAudioUrlsByFileKey = customAudios;
         _selectedReciterIdByFileKey = selectedReciters;
+        _downloadedPathsByOptionId = downloadedAudios;
         _unmappedLegacyEntries = unmapped;
         _replacedBaseIds = replaced;
         _fileLinkedStatus = statusMap;
@@ -1138,6 +1341,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
   ) async {
     final int reqToken = ++_audioPlayReqToken;
     final key = 'top_${spec.key}';
+    final localPath = _localPathForOption(option);
+    final bool hasLocal = localPath != null;
+
     if (mounted) {
       setState(() {
         _playingKey = key;
@@ -1150,9 +1356,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
     try {
       await NotificationService.playAudioTrack(
         id: key,
-        title: '${option.title} (${option.reciterName})',
-        assetPath: option.isOnline ? '' : option.source,
-        url: option.isOnline ? option.source : '',
+        title:
+            '${option.title} (${option.reciterName}${hasLocal ? ' • محفوظ' : ''})',
+        assetPath: hasLocal ? '' : (option.isOnline ? '' : option.source),
+        url: hasLocal ? localPath : (option.isOnline ? option.source : ''),
       );
 
       if (!mounted || reqToken != _audioPlayReqToken) return;
@@ -1162,6 +1369,13 @@ class _AdhkarTabState extends State<AdhkarTab> {
         _audioLoading = false;
       });
       _startAudioProgressPolling();
+
+      // حفظ تلقائي للملف الذي تم سماعه بالنت ليعمل بدون نت لاحقاً
+      if (!hasLocal && option.isOnline) {
+        unawaited(
+          _downloadAudioToLocalStorage(option, silentAutoCache: true),
+        );
+      }
     } catch (_) {
       if (!mounted || reqToken != _audioPlayReqToken) return;
       setState(() {
@@ -1702,7 +1916,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
     required bool isDark,
     required VoidCallback onTap,
   }) {
-    final Color badgeTint = option.isOnline ? primary : gold;
+    final bool isDownloaded = _localPathForOption(option) != null;
+    final bool isDownloading = _downloadingOptionIds.contains(option.id);
+    final bool canDownload =
+        option.isOnline && !isDownloaded && _isDirectDownloadableUrl(option.source);
+
+    final Color badgeTint = isDownloaded
+        ? Colors.green
+        : (option.isOnline ? primary : gold);
     final Color surfaceTop = isSelected
         ? _warmSoftThemeColor(
             accent: primary,
@@ -1756,7 +1977,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           borderRadius: BorderRadius.circular(13),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1767,16 +1988,20 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    option.isOnline
-                        ? Icons.wifi_rounded
-                        : Icons.offline_pin_rounded,
+                    isDownloaded
+                        ? Icons.download_done_rounded
+                        : (option.isOnline
+                            ? Icons.wifi_rounded
+                            : Icons.offline_pin_rounded),
                     size: 13,
                     color: badgeTint,
                   ),
                 ),
-                const SizedBox(width: 7),
+                const SizedBox(width: 6),
                 Text(
-                  '${option.reciterName} • ${option.isOnline ? 'نت' : 'بدون نت'}',
+                  isDownloaded
+                      ? '${option.reciterName} • محفوظ'
+                      : '${option.reciterName} • ${option.isOnline ? 'نت' : 'بدون نت'}',
                   style: TextStyle(
                     fontFamily: _activeFont,
                     fontSize: 11.2 * widget.appFontScale,
@@ -1784,8 +2009,47 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     color: isSelected ? primary : textColor,
                   ),
                 ),
+                if (isDownloading) ...[
+                  const SizedBox(width: 6),
+                  SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.8,
+                      color: primary,
+                    ),
+                  ),
+                ] else if (canDownload) ...[
+                  const SizedBox(width: 4),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => unawaited(_downloadAudioToLocalStorage(option)),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.download_rounded,
+                        size: 15,
+                        color: primary,
+                      ),
+                    ),
+                  ),
+                ] else if (isDownloaded && option.isOnline) ...[
+                  const SizedBox(width: 4),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => unawaited(_deleteDownloadedAudio(option)),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.delete_outline_rounded,
+                        size: 14,
+                        color: Colors.red.shade400,
+                      ),
+                    ),
+                  ),
+                ],
                 if (isSelected) ...[
-                  const SizedBox(width: 5),
+                  const SizedBox(width: 4),
                   Icon(
                     Icons.check_circle_rounded,
                     size: 14,
@@ -2172,6 +2436,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
         _resolvedFilePaths[activeSpec.key] ?? activeSpec.fileName;
     final audioOptions = _audioOptionsFor(activeSpec);
     final activeReciter = _activeReciterOption(activeSpec);
+    final activeIsDownloaded =
+        activeReciter != null && _localPathForOption(activeReciter) != null;
+    final activeIsDownloading =
+        activeReciter != null && _downloadingOptionIds.contains(activeReciter.id);
+    final activeCanDownload = activeReciter != null &&
+        activeReciter.isOnline &&
+        !activeIsDownloaded &&
+        _isDirectDownloadableUrl(activeReciter.source);
     final topAudioKey = 'top_${activeSpec.key}';
     final isTopPlaying = _playingKey == topAudioKey;
 
@@ -2288,7 +2560,13 @@ class _AdhkarTabState extends State<AdhkarTab> {
                 const Divider(height: 14),
                 Row(
                   children: [
-                    Icon(Icons.headphones_rounded, color: gold, size: 20),
+                    Icon(
+                      activeIsDownloaded
+                          ? Icons.download_done_rounded
+                          : Icons.headphones_rounded,
+                      color: activeIsDownloaded ? Colors.green : gold,
+                      size: 20,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Column(
@@ -2305,17 +2583,40 @@ class _AdhkarTabState extends State<AdhkarTab> {
                           ),
                           if (activeReciter != null)
                             Text(
-                              'القارئ: ${activeReciter.reciterName} (${activeReciter.isOnline ? 'بالنت' : 'بدون نت'})',
+                              activeIsDownloaded
+                                  ? 'القارئ: ${activeReciter.reciterName} (محمّل • يعمل بدون نت)'
+                                  : 'القارئ: ${activeReciter.reciterName} (${activeReciter.isOnline ? 'بالنت • يُحفظ عند السماع' : 'بدون نت'})',
                               style: TextStyle(
                                 fontFamily: _activeFont,
                                 fontSize: 11.5 * widget.appFontScale,
-                                color: activeReciter.isOnline ? primary : gold,
+                                color: activeIsDownloaded
+                                    ? Colors.green
+                                    : (activeReciter.isOnline ? primary : gold),
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                         ],
                       ),
                     ),
+                    if (activeReciter != null && activeCanDownload)
+                      IconButton(
+                        tooltip: 'تحميل وحفظ للعمل بدون نت',
+                        icon: activeIsDownloading
+                            ? SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: primary,
+                                ),
+                              )
+                            : Icon(Icons.download_rounded, color: primary),
+                        onPressed: activeIsDownloading
+                            ? null
+                            : () => unawaited(
+                                  _downloadAudioToLocalStorage(activeReciter),
+                                ),
+                      ),
                     IconButton(
                       tooltip: 'تعديل او اضافة رابط صوت',
                       icon: Icon(Icons.edit_note_rounded, color: primary),
