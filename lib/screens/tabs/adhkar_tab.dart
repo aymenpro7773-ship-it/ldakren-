@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/adhkar/adhkar_bundle.dart';
@@ -747,7 +748,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
             text: (cachedSurahText != null && cachedSurahText.trim().isNotEmpty)
                 ? cachedSurahText
                 : item.text,
-            count: item.count,
+            count: item.count < 1 ? 1 : item.count,
             reward: item.reward,
           ),
         );
@@ -761,7 +762,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
               id: dynEntry.id,
               fileKey: dynEntry.categoryKey,
               text: dynEntry.text,
-              count: dynEntry.count,
+              count: dynEntry.count < 1 ? 1 : dynEntry.count,
               reward: dynEntry.reward,
             ),
           );
@@ -780,12 +781,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
               final list = <AdhkarEntryRecord>[];
               for (final item in value) {
                 if (item is Map) {
-                  list.add(
-                    AdhkarEntryRecord.fromJson(
-                      Map<String, dynamic>.from(item),
-                      key.toString(),
-                    ),
+                  final rec = AdhkarEntryRecord.fromJson(
+                    Map<String, dynamic>.from(item),
+                    key.toString(),
                   );
+                  list.add(rec.copyWith(count: rec.count < 1 ? 1 : rec.count));
                 }
               }
               customEntriesByKey[key.toString()] = list;
@@ -1031,6 +1031,22 @@ class _AdhkarTabState extends State<AdhkarTab> {
     if (_playingKey == 'top_${spec.key}' && previousId != option.id) {
       await _playAudioOption(spec, option);
     }
+  }
+
+  Future<void> _copyDhikrText(AdhkarEntryRecord item) async {
+    await Clipboard.setData(ClipboardData(text: item.text));
+    HapticFeedback.selectionClick();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 2),
+        content: Text(
+          'تم نسخ نص الذكر إلى الحافظة.',
+          style: TextStyle(fontFamily: _activeFont),
+        ),
+      ),
+    );
   }
 
   Future<void> _openAddOrEditDhikrDialog(
@@ -1367,6 +1383,24 @@ class _AdhkarTabState extends State<AdhkarTab> {
     }
   }
 
+  Color _warmSoftThemeColor({
+    required Color accent,
+    required Color baseSurface,
+    required bool isDark,
+    double tintStrength = 0.08,
+  }) {
+    const Color warmCream = Color(0xFFF6EFE4);
+    const Color warmUmber = Color(0xFF231C17);
+    final Color warmBase = Color.alphaBlend(
+      (isDark ? warmUmber : warmCream).withOpacity(isDark ? 0.36 : 0.45),
+      baseSurface,
+    );
+    return Color.alphaBlend(
+      accent.withOpacity(tintStrength.clamp(0.02, 0.25)),
+      warmBase,
+    );
+  }
+
   Widget _build3DTopTabCard({
     required String label,
     required IconData icon,
@@ -1378,31 +1412,38 @@ class _AdhkarTabState extends State<AdhkarTab> {
     required bool isDark,
     required VoidCallback onTap,
   }) {
-    final bool useLightInk = accent.computeLuminance() > 0.55;
+    final Color softAccent = Color.alphaBlend(
+      (isDark ? const Color(0xFFE6C79C) : const Color(0xFFF5E6CF))
+          .withOpacity(isDark ? 0.14 : 0.24),
+      accent,
+    );
+    final bool useLightInk = softAccent.computeLuminance() > 0.56;
     final Color onAccent =
-        useLightInk ? const Color(0xFF0B111A) : const Color(0xFFF3F4F6);
+        useLightInk ? const Color(0xFF1E1914) : const Color(0xFFFAF6F0);
+
+    final Color unselectedStart = _warmSoftThemeColor(
+      accent: accent,
+      baseSurface: cardColor,
+      isDark: isDark,
+      tintStrength: isAddAction ? 0.11 : 0.065,
+    );
+    final Color unselectedEnd = Color.alphaBlend(
+      Colors.black.withOpacity(isDark ? 0.18 : 0.05),
+      unselectedStart,
+    );
 
     final List<Color> bgColors = isSelected
         ? [
             Color.alphaBlend(
-              (isDark ? Colors.black : Colors.white).withOpacity(0.10),
-              accent,
+              Colors.white.withOpacity(isDark ? 0.08 : 0.14),
+              softAccent,
             ),
             Color.alphaBlend(
-              Colors.black.withOpacity(isDark ? 0.34 : 0.24),
-              accent,
+              Colors.black.withOpacity(isDark ? 0.24 : 0.16),
+              softAccent,
             ),
           ]
-        : [
-            Color.alphaBlend(
-              accent.withOpacity(isAddAction ? 0.10 : (isDark ? 0.08 : 0.05)),
-              isDark ? const Color(0xFF121A26) : cardColor,
-            ),
-            Color.alphaBlend(
-              Colors.black.withOpacity(isDark ? 0.28 : 0.06),
-              isDark ? const Color(0xFF0E1520) : cardColor,
-            ),
-          ];
+        : [unselectedStart, unselectedEnd];
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
@@ -1416,18 +1457,18 @@ class _AdhkarTabState extends State<AdhkarTab> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isSelected
-              ? accent.withOpacity(0.85)
-              : accent.withOpacity(isAddAction ? 0.42 : 0.24),
-          width: isSelected ? 1.3 : 1.0,
+              ? softAccent.withOpacity(0.75)
+              : accent.withOpacity(isAddAction ? 0.35 : 0.20),
+          width: isSelected ? 1.25 : 1.0,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(isSelected ? 0.36 : 0.20),
+            color: Colors.black.withOpacity(isSelected ? 0.24 : 0.12),
             blurRadius: isSelected ? 7 : 4,
             offset: Offset(0, isSelected ? 3 : 2),
           ),
           BoxShadow(
-            color: accent.withOpacity(isSelected ? 0.22 : 0.06),
+            color: accent.withOpacity(isSelected ? 0.16 : 0.05),
             blurRadius: isSelected ? 8 : 3,
             offset: const Offset(0, 1),
           ),
@@ -1448,7 +1489,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   size: 16,
                   color: isSelected
                       ? onAccent
-                      : Color.alphaBlend(accent.withOpacity(0.75), textColor),
+                      : Color.alphaBlend(accent.withOpacity(0.72), textColor),
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -1470,7 +1511,258 @@ class _AdhkarTabState extends State<AdhkarTab> {
     );
   }
 
-  Widget _build3DDhikrEntryCard({
+  Widget _build3DReciterCard({
+    required AudioReciterOption option,
+    required bool isSelected,
+    required Color primary,
+    required Color gold,
+    required Color cardColor,
+    required Color textColor,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    final Color badgeTint = option.isOnline ? primary : gold;
+    final Color surfaceTop = isSelected
+        ? _warmSoftThemeColor(
+            accent: primary,
+            baseSurface: cardColor,
+            isDark: isDark,
+            tintStrength: 0.18,
+          )
+        : _warmSoftThemeColor(
+            accent: gold,
+            baseSurface: cardColor,
+            isDark: isDark,
+            tintStrength: 0.075,
+          );
+    final Color surfaceBottom = Color.alphaBlend(
+      Colors.black.withOpacity(isDark ? 0.22 : 0.06),
+      surfaceTop,
+    );
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      transform: Matrix4.identity()..translate(0.0, isSelected ? -1.5 : 0.0),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [surfaceTop, surfaceBottom],
+        ),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(
+          color: isSelected
+              ? primary.withOpacity(0.72)
+              : badgeTint.withOpacity(0.28),
+          width: isSelected ? 1.4 : 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(isSelected ? 0.24 : 0.12),
+            blurRadius: isSelected ? 7 : 4,
+            offset: Offset(0, isSelected ? 3.5 : 2),
+          ),
+          BoxShadow(
+            color: Colors.white.withOpacity(isDark ? 0.04 : 0.55),
+            blurRadius: 1,
+            offset: const Offset(0, -1),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(13),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: badgeTint.withOpacity(isSelected ? 0.20 : 0.13),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    option.isOnline
+                        ? Icons.wifi_rounded
+                        : Icons.offline_pin_rounded,
+                    size: 13,
+                    color: badgeTint,
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  '${option.reciterName} • ${option.isOnline ? 'نت' : 'بدون نت'}',
+                  style: TextStyle(
+                    fontFamily: _activeFont,
+                    fontSize: 11.2 * widget.appFontScale,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                    color: isSelected ? primary : textColor,
+                  ),
+                ),
+                if (isSelected) ...[
+                  const SizedBox(width: 5),
+                  Icon(
+                    Icons.check_circle_rounded,
+                    size: 14,
+                    color: primary,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDhikrHeaderBar({
+    required int index,
+    required AdhkarEntryRecord item,
+    required AdhkarTextFileSpec activeSpec,
+    required Color primary,
+    required Color gold,
+    required Color cardColor,
+    required Color textColor,
+    required bool isDark,
+  }) {
+    final int displayNumber = index + 1;
+    final int safeCount = item.count < 1 ? 1 : item.count;
+    final Color barBg = _warmSoftThemeColor(
+      accent: primary,
+      baseSurface: cardColor,
+      isDark: isDark,
+      tintStrength: 0.09,
+    );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: barBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: primary.withOpacity(isDark ? 0.24 : 0.16),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(isDark ? 0.18 : 0.05),
+            blurRadius: 5,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  primary.withOpacity(isDark ? 0.34 : 0.20),
+                  primary.withOpacity(isDark ? 0.20 : 0.10),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: primary.withOpacity(0.42)),
+            ),
+            child: Text(
+              '$displayNumber',
+              style: TextStyle(
+                fontFamily: _activeFont,
+                fontSize: 13 * widget.appFontScale,
+                fontWeight: FontWeight.bold,
+                color: primary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: gold.withOpacity(isDark ? 0.16 : 0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: gold.withOpacity(0.35)),
+            ),
+            child: Text(
+              'التكرار: $safeCount',
+              style: TextStyle(
+                fontFamily: _activeFont,
+                fontSize: 11.5 * widget.appFontScale,
+                fontWeight: FontWeight.bold,
+                color: gold,
+              ),
+            ),
+          ),
+          const Spacer(),
+          InkWell(
+            borderRadius: BorderRadius.circular(9),
+            onTap: () => _openAddOrEditDhikrDialog(activeSpec, existing: item),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.edit_outlined,
+                    size: 16,
+                    color: primary,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    'تعديل',
+                    style: TextStyle(
+                      fontFamily: _activeFont,
+                      fontSize: 11.5 * widget.appFontScale,
+                      fontWeight: FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 2),
+          InkWell(
+            borderRadius: BorderRadius.circular(9),
+            onTap: () => _copyDhikrText(item),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.copy_rounded,
+                    size: 15,
+                    color: gold,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    'نسخ',
+                    style: TextStyle(
+                      fontFamily: _activeFont,
+                      fontSize: 11.5 * widget.appFontScale,
+                      fontWeight: FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDhikrSectionBlock({
+    required int index,
     required AdhkarEntryRecord item,
     required AdhkarTextFileSpec activeSpec,
     required Color primary,
@@ -1480,182 +1772,171 @@ class _AdhkarTabState extends State<AdhkarTab> {
     required Color subColor,
     required bool isDark,
   }) {
-    final Color softTintStart = Color.alphaBlend(
-      primary.withOpacity(isDark ? 0.065 : 0.035),
-      cardColor,
+    final Color softTintStart = _warmSoftThemeColor(
+      accent: primary,
+      baseSurface: cardColor,
+      isDark: isDark,
+      tintStrength: 0.055,
     );
     final Color softTintEnd = Color.alphaBlend(
-      primary.withOpacity(isDark ? 0.03 : 0.015),
-      Color.alphaBlend(
-        Colors.black.withOpacity(isDark ? 0.22 : 0.03),
-        cardColor,
-      ),
+      Colors.black.withOpacity(isDark ? 0.18 : 0.03),
+      softTintStart,
     );
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [softTintStart, softTintEnd],
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: primary.withOpacity(isDark ? 0.24 : 0.16),
-          width: 1.15,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.34 : 0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 5),
+      margin: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildDhikrHeaderBar(
+            index: index,
+            item: item,
+            activeSpec: activeSpec,
+            primary: primary,
+            gold: gold,
+            cardColor: cardColor,
+            textColor: textColor,
+            isDark: isDark,
           ),
-          BoxShadow(
-            color: primary.withOpacity(isDark ? 0.10 : 0.05),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              item.text,
-              style: TextStyle(
-                fontFamily: _activeFont,
-                fontSize: 19.5 * widget.appFontScale,
-                height: 1.75,
-                color: textColor,
+          const SizedBox(height: 6),
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [softTintStart, softTintEnd],
               ),
-            ),
-            if (item.reward.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                item.reward,
-                style: TextStyle(
-                  fontFamily: _activeFont,
-                  fontSize: 12 * widget.appFontScale,
-                  color: subColor,
-                ),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: primary.withOpacity(isDark ? 0.22 : 0.15),
+                width: 1.1,
               ),
-            ],
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'التكرار: ${item.count}',
-                  style: TextStyle(
-                    fontFamily: _activeFont,
-                    fontWeight: FontWeight.bold,
-                    color: primary,
-                  ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(isDark ? 0.26 : 0.07),
+                  blurRadius: 9,
+                  offset: const Offset(0, 4),
                 ),
-                Row(
-                  children: [
-                    if (activeSpec.key == 'friday_kahf' &&
-                        (item.id == 'jf_kahf_full' ||
-                            item.id == 'jf_dukhan_full' ||
-                            item.id == 'jf_mulk')) ...[
-                      IconButton(
-                        tooltip: 'استماع للسورة من الإنترنت',
-                        icon: Icon(
-                          Icons.headphones_rounded,
-                          size: 19,
-                          color: primary,
-                        ),
-                        onPressed: () {
-                          final optId = item.id == 'jf_dukhan_full'
-                              ? 'dukhan_afasy_online'
-                              : item.id == 'jf_mulk'
-                                  ? 'mulk_afasy_online'
-                                  : 'kahf_afasy_online';
-                          final opts = _audioOptionsFor(activeSpec);
-                          AudioReciterOption? match;
-                          for (final o in opts) {
-                            if (o.id == optId) {
-                              match = o;
-                              break;
-                            }
-                          }
-                          if (match != null) {
-                            setState(() {
-                              _selectedReciterIdByFileKey[activeSpec.key] =
-                                  match!.id;
-                            });
-                            unawaited(_persistSelectedReciters());
-                            unawaited(_playAudioOption(activeSpec, match));
-                          }
-                        },
-                      ),
-                      IconButton(
-                        tooltip: 'تحديث آيات السورة من الإنترنت',
-                        icon: Icon(
-                          Icons.cloud_sync_outlined,
-                          size: 19,
-                          color: gold,
-                        ),
-                        onPressed: () {
-                          final surahNum = item.id == 'jf_dukhan_full'
-                              ? 44
-                              : item.id == 'jf_mulk'
-                                  ? 67
-                                  : 18;
-                          final surahTitle = item.id == 'jf_dukhan_full'
-                              ? 'سورة الدخان'
-                              : item.id == 'jf_mulk'
-                                  ? 'سورة تبارك (الملك)'
-                                  : 'سورة الكهف';
-                          unawaited(
-                            _refreshFridaySurahFromNet(
-                              activeSpec,
-                              item,
-                              surahNum,
-                              surahTitle,
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                    TextButton.icon(
-                      onPressed: () => _openAddOrEditDhikrDialog(
-                        activeSpec,
-                        existing: item,
-                      ),
-                      icon: const Icon(
-                        Icons.edit_outlined,
-                        size: 18,
-                      ),
-                      label: Text(
-                        'تعديل',
-                        style: TextStyle(
-                          fontFamily: _activeFont,
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: widget.onDhikrDone,
-                      icon: const Icon(
-                        Icons.check_circle_outline,
-                        size: 18,
-                      ),
-                      label: Text(
-                        'تم',
-                        style: TextStyle(
-                          fontFamily: _activeFont,
-                        ),
-                      ),
-                    ),
-                  ],
+                BoxShadow(
+                  color: primary.withOpacity(isDark ? 0.08 : 0.04),
+                  blurRadius: 5,
+                  offset: const Offset(0, 1),
                 ),
               ],
             ),
-          ],
-        ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    item.text,
+                    style: TextStyle(
+                      fontFamily: _activeFont,
+                      fontSize: 19.5 * widget.appFontScale,
+                      height: 1.75,
+                      color: textColor,
+                    ),
+                  ),
+                  if (item.reward.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      item.reward,
+                      style: TextStyle(
+                        fontFamily: _activeFont,
+                        fontSize: 12 * widget.appFontScale,
+                        color: subColor,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (activeSpec.key == 'friday_kahf' &&
+                          (item.id == 'jf_kahf_full' ||
+                              item.id == 'jf_dukhan_full' ||
+                              item.id == 'jf_mulk')) ...[
+                        IconButton(
+                          tooltip: 'استماع للسورة من الإنترنت',
+                          icon: Icon(
+                            Icons.headphones_rounded,
+                            size: 19,
+                            color: primary,
+                          ),
+                          onPressed: () {
+                            final optId = item.id == 'jf_dukhan_full'
+                                ? 'dukhan_afasy_online'
+                                : item.id == 'jf_mulk'
+                                    ? 'mulk_afasy_online'
+                                    : 'kahf_afasy_online';
+                            final opts = _audioOptionsFor(activeSpec);
+                            AudioReciterOption? match;
+                            for (final o in opts) {
+                              if (o.id == optId) {
+                                match = o;
+                                break;
+                              }
+                            }
+                            if (match != null) {
+                              setState(() {
+                                _selectedReciterIdByFileKey[activeSpec.key] =
+                                    match!.id;
+                              });
+                              unawaited(_persistSelectedReciters());
+                              unawaited(_playAudioOption(activeSpec, match));
+                            }
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'تحديث آيات السورة من الإنترنت',
+                          icon: Icon(
+                            Icons.cloud_sync_outlined,
+                            size: 19,
+                            color: gold,
+                          ),
+                          onPressed: () {
+                            final surahNum = item.id == 'jf_dukhan_full'
+                                ? 44
+                                : item.id == 'jf_mulk'
+                                    ? 67
+                                    : 18;
+                            final surahTitle = item.id == 'jf_dukhan_full'
+                                ? 'سورة الدخان'
+                                : item.id == 'jf_mulk'
+                                    ? 'سورة تبارك (الملك)'
+                                    : 'سورة الكهف';
+                            unawaited(
+                              _refreshFridaySurahFromNet(
+                                activeSpec,
+                                item,
+                                surahNum,
+                                surahTitle,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                      TextButton.icon(
+                        onPressed: widget.onDhikrDone,
+                        icon: const Icon(
+                          Icons.check_circle_outline,
+                          size: 18,
+                        ),
+                        label: Text(
+                          'تم',
+                          style: TextStyle(
+                            fontFamily: _activeFont,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1679,6 +1960,13 @@ class _AdhkarTabState extends State<AdhkarTab> {
     final activeReciter = _activeReciterOption(activeSpec);
     final topAudioKey = 'top_${activeSpec.key}';
     final isTopPlaying = _playingKey == topAudioKey;
+
+    final Color panelSurface = _warmSoftThemeColor(
+      accent: primary,
+      baseSurface: cardColor,
+      isDark: isDark,
+      tintStrength: 0.05,
+    );
 
     return Column(
       children: [
@@ -1724,9 +2012,16 @@ class _AdhkarTabState extends State<AdhkarTab> {
           margin: const EdgeInsets.fromLTRB(12, 4, 12, 6),
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: cardColor,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: primary.withOpacity(0.22)),
+            color: panelSurface,
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: primary.withOpacity(0.20)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(isDark ? 0.22 : 0.06),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1858,32 +2153,25 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   const SizedBox(height: 8),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final opt in audioOptions) ...[
-                          ChoiceChip(
-                            avatar: Icon(
-                              opt.isOnline
-                                  ? Icons.wifi_rounded
-                                  : Icons.offline_pin_rounded,
-                              size: 15,
-                              color: activeReciter?.id == opt.id
-                                  ? Colors.white
-                                  : (opt.isOnline ? primary : gold),
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        children: [
+                          for (final opt in audioOptions) ...[
+                            _build3DReciterCard(
+                              option: opt,
+                              isSelected: activeReciter?.id == opt.id,
+                              primary: primary,
+                              gold: gold,
+                              cardColor: cardColor,
+                              textColor: textColor,
+                              isDark: isDark,
+                              onTap: () => _selectReciter(activeSpec, opt),
                             ),
-                            label: Text(
-                              '${opt.reciterName} • ${opt.isOnline ? 'نت' : 'بدون نت'}',
-                              style: TextStyle(
-                                fontFamily: _activeFont,
-                                fontSize: 11 * widget.appFontScale,
-                              ),
-                            ),
-                            selected: activeReciter?.id == opt.id,
-                            onSelected: (_) => _selectReciter(activeSpec, opt),
-                          ),
-                          const SizedBox(width: 6),
+                            const SizedBox(width: 8),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ],
@@ -1952,7 +2240,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
                       itemCount: entries.length,
                       itemBuilder: (_, idx) {
-                        return _build3DDhikrEntryCard(
+                        return _buildDhikrSectionBlock(
+                          index: idx,
                           item: entries[idx],
                           activeSpec: activeSpec,
                           primary: primary,
