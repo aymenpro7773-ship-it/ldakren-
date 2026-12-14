@@ -1539,7 +1539,7 @@ class _HomeScreenState extends State<HomeScreen> {
               backgroundColor: bgColor,
               appBar: AppBar(
                 elevation: 0,
-                backgroundColor: isDark ? const Color(0xFF141311) : primary,
+                backgroundColor: isDark ? const Color(0xFF0E1626) : primary,
                 foregroundColor: Colors.white,
                 title: Text(
                   'أذكاري',
@@ -1738,7 +1738,7 @@ class _HomeScreenState extends State<HomeScreen> {
               bottomNavigationBar: BottomNavigationBar(
                 currentIndex: safeTabIndex,
                 type: BottomNavigationBarType.fixed,
-                backgroundColor: isDark ? cardColor : cardColor,
+                backgroundColor: isDark ? const Color(0xFF0E1626) : cardColor,
                 selectedItemColor: primary,
                 unselectedItemColor:
                     isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
