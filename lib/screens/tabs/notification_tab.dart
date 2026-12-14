@@ -18,7 +18,7 @@ class NotificationConfigState {
   final int shapeIndex; // 0..4 (دائري، أسطواني، مربع مزخرف، دائرة تفاعلية، نازل بخيط)
   final String placement; // أعلى الشاشة | وسط الشاشة | أسفل الشاشة
   final String sideAlignment; // يمين | وسط | يسار
-  final String colorName; // ذهبي | زمردي | فيروزي | كحلي
+  final String colorName;
   final String iconShapeName; // هلال | نجمة | مسبحة | جرس | مسجد
   final String alertFontFamily; // Amiri | Cairo | Tajawal | Almarai | Readex Pro | Noto Naskh Arabic
   final double notifSizeScale; // 0.55 .. 1.0
@@ -49,7 +49,7 @@ class NotificationConfigState {
     this.shapeIndex = 0,
     this.placement = 'أعلى الشاشة',
     this.sideAlignment = 'وسط',
-    this.colorName = 'ذهبي',
+    this.colorName = 'برتقالي عصري',
     this.iconShapeName = 'هلال',
     this.alertFontFamily = 'Cairo',
     this.notifSizeScale = 0.80,
@@ -218,7 +218,14 @@ class _NotificationTabState extends State<NotificationTab> {
     'خط بارز متوهج',
   ];
 
+  // الألوان الستة العصرية + الألوان الأساسية
   static const List<String> _colorOptions = [
+    'برتقالي عصري',
+    'بنفسجي سوسني',
+    'رمادي ثلجي نيوني',
+    'بني متوهج',
+    'نيون مبيض',
+    'دم الغزال',
     'ذهبي',
     'زمردي',
     'فيروزي',
@@ -278,7 +285,6 @@ class _NotificationTabState extends State<NotificationTab> {
     0xFFE11D48,
   ];
 
-  // 0 يعني تلقائي متناوب من المجموعة
   static const List<int> _highlightSwatches = [
     0,
     0xFFE11D48,
@@ -311,6 +317,32 @@ class _NotificationTabState extends State<NotificationTab> {
   Set<String> _disabledPrayers = <String>{};
   Map<String, TimeOfDay> _prayers = Map<String, TimeOfDay>.from(
       AzkariHubService.defaultPrayerTimesForToday());
+
+  Color _resolveAccentColor(String colorName, bool isDark) {
+    switch (colorName) {
+      case 'برتقالي عصري':
+        return isDark ? const Color(0xFFFB923C) : const Color(0xFFEA580C);
+      case 'بنفسجي سوسني':
+        return isDark ? const Color(0xFFC084FC) : const Color(0xFF7E22CE);
+      case 'رمادي ثلجي نيوني':
+        return isDark ? const Color(0xFFE2E8F0) : const Color(0xFF475569);
+      case 'بني متوهج':
+        return isDark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
+      case 'نيون مبيض':
+        return isDark ? const Color(0xFFF8FAFC) : const Color(0xFF1E293B);
+      case 'دم الغزال':
+        return isDark ? const Color(0xFFFB7185) : const Color(0xFFBE123C);
+      case 'زمردي':
+        return const Color(0xFF10B981);
+      case 'فيروزي':
+        return const Color(0xFF14B8A6);
+      case 'كحلي':
+        return const Color(0xFF3B82F6);
+      case 'ذهبي':
+      default:
+        return isDark ? AppColors.darkGold : AppColors.warmGold;
+    }
+  }
 
   AudioPlayer _ensureAdhanPlayer() {
     final existing = _adhanAudioPlayer;
@@ -348,12 +380,14 @@ class _NotificationTabState extends State<NotificationTab> {
       if (mounted) setState(() => _previewWordCount = 0);
       return;
     }
-    final words = RegExp(r'\S+').allMatches(widget.config.selectedWirdText).toList();
+    final words =
+        RegExp(r'\S+').allMatches(widget.config.selectedWirdText).toList();
     final totalWords = words.length.clamp(1, 120);
     final ms = widget.config.highlightSpeedMs.clamp(100, 450);
 
     int step = 0;
-    _previewHighlightTimer = Timer.periodic(Duration(milliseconds: ms), (timer) {
+    _previewHighlightTimer =
+        Timer.periodic(Duration(milliseconds: ms), (timer) {
       if (!mounted || !widget.config.progressiveHighlightEnabled) {
         timer.cancel();
         return;
@@ -599,6 +633,7 @@ class _NotificationTabState extends State<NotificationTab> {
     final normalized = next.copyWith(
       notifSizeScale: next.notifSizeScale.clamp(0.55, 1.0),
     );
+    if (mounted) setState(() {});
     widget.onConfigChanged(normalized);
 
     final prefs = await SharedPreferences.getInstance();
@@ -849,26 +884,66 @@ class _NotificationTabState extends State<NotificationTab> {
     );
   }
 
+  BoxDecoration _themedSectionDecoration({
+    required Color cardBg,
+    required Color accent,
+    required bool isDark,
+    double radius = 20,
+    bool prominent = false,
+  }) {
+    return BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topRight,
+        end: Alignment.bottomLeft,
+        colors: [
+          cardBg,
+          Color.alphaBlend(
+            accent.withOpacity(isDark ? 0.07 : 0.04),
+            cardBg,
+          ),
+        ],
+      ),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(
+        color: accent.withOpacity(prominent ? 0.65 : (isDark ? 0.34 : 0.28)),
+        width: prominent ? 1.6 : 1.25,
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: accent.withOpacity(isDark ? 0.16 : 0.08),
+          blurRadius: 14,
+          offset: const Offset(0, 5),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    const navyBg = Color(0xFF0E1626);
-    const navyCard = Color(0xFF162136);
-    const navyField = Color(0xFF1D2B45);
-    const textPrimary = Color(0xFFF3F6FB);
-    const textSecondary = Color(0xFF9FB0C9);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    final pageTop = theme.scaffoldBackgroundColor;
+    final pageBottom =
+        isDark ? const Color(0xFF0A1120) : const Color(0xFFEAF0EC);
+    final cardBg = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final fieldBg = isDark ? const Color(0xFF1D2B45) : AppColors.softEmerald;
+    final textPrimary = isDark ? AppColors.darkText : AppColors.lightText;
+    final textSecondary =
+        isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
+    final fieldBorder = isDark
+        ? Colors.white.withOpacity(0.14)
+        : Colors.black.withOpacity(0.10);
 
     final cfg = widget.config;
     final clampedScale = cfg.notifSizeScale.clamp(0.55, 1.0);
     final dynamicScale = clampedScale / 0.72;
     final effectiveFontScale = widget.appFontScale;
 
-    final accent = cfg.colorName == 'زمردي'
-        ? const Color(0xFF10B981)
-        : cfg.colorName == 'فيروزي'
-            ? const Color(0xFF14B8A6)
-            : cfg.colorName == 'كحلي'
-                ? const Color(0xFF3B82F6)
-                : const Color(0xFFF5B014);
+    final accent = _resolveAccentColor(cfg.colorName, isDark);
+    final onAccent = accent.computeLuminance() > 0.45
+        ? const Color(0xFF0B1220)
+        : Colors.white;
 
     final safeInterval = _minuteMultiples.contains(cfg.intervalMinutes)
         ? cfg.intervalMinutes
@@ -948,30 +1023,38 @@ class _NotificationTabState extends State<NotificationTab> {
       _ => BorderRadius.circular(20),
     };
 
-    return Container(
-      color: navyBg,
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 350),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [pageTop, pageBottom],
+        ),
+      ),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
         children: [
           // ==================== معاينة حية للشكل والخط والألوان والتلوين التدريجي ====================
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: navyCard,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: accent.withOpacity(0.55),
-                width: cfg.notifDecoration ? 1.8 : 1.0,
-              ),
+            decoration: _themedSectionDecoration(
+              cardBg: cardBg,
+              accent: accent,
+              isDark: isDark,
+              radius: 18,
+              prominent: true,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
-                    Icon(Icons.tune_rounded,
-                        color: accent,
-                        size: 18 * effectiveFontScale.clamp(0.9, 1.5)),
+                    Icon(
+                      Icons.tune_rounded,
+                      color: accent,
+                      size: 18 * effectiveFontScale.clamp(0.9, 1.5),
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -1044,7 +1127,8 @@ class _NotificationTabState extends State<NotificationTab> {
                         child: isInteractiveCircle
                             ? Container(
                                 width: (126 * dynamicScale).clamp(108.0, 154.0),
-                                height: (126 * dynamicScale).clamp(108.0, 154.0),
+                                height:
+                                    (126 * dynamicScale).clamp(108.0, 154.0),
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
                                   color: templateColor,
@@ -1093,7 +1177,9 @@ class _NotificationTabState extends State<NotificationTab> {
                                           text: TextSpan(
                                             style: _resolveAlertTextStyle(
                                               cfg.alertFontFamily,
-                                              fontSize: 11.5 * dynamicScale.clamp(0.85, 1.15),
+                                              fontSize: 11.5 *
+                                                  dynamicScale.clamp(
+                                                      0.85, 1.15),
                                               color: inkColor,
                                             ),
                                             children: [
@@ -1114,11 +1200,14 @@ class _NotificationTabState extends State<NotificationTab> {
                               )
                             : Container(
                                 constraints: BoxConstraints(
-                                  maxWidth: 320 * dynamicScale.clamp(0.82, 1.15),
+                                  maxWidth:
+                                      320 * dynamicScale.clamp(0.82, 1.15),
                                 ),
                                 padding: EdgeInsets.symmetric(
-                                  horizontal: 13 * dynamicScale.clamp(0.85, 1.15),
-                                  vertical: 7 * dynamicScale.clamp(0.85, 1.15),
+                                  horizontal:
+                                      13 * dynamicScale.clamp(0.85, 1.15),
+                                  vertical:
+                                      7 * dynamicScale.clamp(0.85, 1.15),
                                 ),
                                 decoration: BoxDecoration(
                                   color: templateColor,
@@ -1201,10 +1290,10 @@ class _NotificationTabState extends State<NotificationTab> {
           // ==================== الإشعار الدوري والقالب والألوان ====================
           Container(
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: navyCard,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
+            decoration: _themedSectionDecoration(
+              cardBg: cardBg,
+              accent: accent,
+              isDark: isDark,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1228,14 +1317,16 @@ class _NotificationTabState extends State<NotificationTab> {
                 const SizedBox(height: 8),
                 _labeledBox(
                   label: 'الوقت / التكرار (من 5 دقائق ومضاعفاتها)',
-                  bg: navyField,
-                  borderColor: Colors.white.withOpacity(0.14),
+                  bg: fieldBg,
+                  textColor: textPrimary,
+                  subTextColor: textSecondary,
+                  borderColor: fieldBorder,
                   fontScale: effectiveFontScale,
                   child: DropdownButton<int>(
                     value: safeInterval,
                     isExpanded: true,
                     underline: const SizedBox.shrink(),
-                    dropdownColor: navyField,
+                    dropdownColor: fieldBg,
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
@@ -1264,14 +1355,16 @@ class _NotificationTabState extends State<NotificationTab> {
                       flex: 3,
                       child: _labeledBox(
                         label: 'شكل الإشعار (5 أشكال)',
-                        bg: navyField,
-                        borderColor: Colors.white.withOpacity(0.14),
+                        bg: fieldBg,
+                        textColor: textPrimary,
+                        subTextColor: textSecondary,
+                        borderColor: fieldBorder,
                         fontScale: effectiveFontScale,
                         child: DropdownButton<int>(
                           value: cfg.shapeIndex.clamp(0, 4),
                           isExpanded: true,
                           underline: const SizedBox.shrink(),
-                          dropdownColor: navyField,
+                          dropdownColor: fieldBg,
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.bold,
@@ -1298,14 +1391,16 @@ class _NotificationTabState extends State<NotificationTab> {
                       flex: 2,
                       child: _labeledBox(
                         label: 'خطوط الإطار',
-                        bg: navyField,
-                        borderColor: Colors.white.withOpacity(0.14),
+                        bg: fieldBg,
+                        textColor: textPrimary,
+                        subTextColor: textSecondary,
+                        borderColor: fieldBorder,
                         fontScale: effectiveFontScale,
                         child: DropdownButton<int>(
                           value: cfg.borderLineStyle.clamp(0, 2),
                           isExpanded: true,
                           underline: const SizedBox.shrink(),
-                          dropdownColor: navyField,
+                          dropdownColor: fieldBg,
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.bold,
@@ -1335,8 +1430,10 @@ class _NotificationTabState extends State<NotificationTab> {
                     Expanded(
                       child: _labeledBox(
                         label: 'الموضع العمودي',
-                        bg: navyField,
-                        borderColor: Colors.white.withOpacity(0.14),
+                        bg: fieldBg,
+                        textColor: textPrimary,
+                        subTextColor: textSecondary,
+                        borderColor: fieldBorder,
                         fontScale: effectiveFontScale,
                         child: DropdownButton<String>(
                           value: _placementOptions.contains(cfg.placement)
@@ -1344,7 +1441,7 @@ class _NotificationTabState extends State<NotificationTab> {
                               : _placementOptions.first,
                           isExpanded: true,
                           underline: const SizedBox.shrink(),
-                          dropdownColor: navyField,
+                          dropdownColor: fieldBg,
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.bold,
@@ -1371,8 +1468,10 @@ class _NotificationTabState extends State<NotificationTab> {
                     Expanded(
                       child: _labeledBox(
                         label: 'الموضع الجانبي',
-                        bg: navyField,
-                        borderColor: Colors.white.withOpacity(0.14),
+                        bg: fieldBg,
+                        textColor: textPrimary,
+                        subTextColor: textSecondary,
+                        borderColor: fieldBorder,
                         fontScale: effectiveFontScale,
                         child: DropdownButton<String>(
                           value: _sideOptions.contains(cfg.sideAlignment)
@@ -1380,7 +1479,7 @@ class _NotificationTabState extends State<NotificationTab> {
                               : 'وسط',
                           isExpanded: true,
                           underline: const SizedBox.shrink(),
-                          dropdownColor: navyField,
+                          dropdownColor: fieldBg,
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.bold,
@@ -1408,8 +1507,10 @@ class _NotificationTabState extends State<NotificationTab> {
                 const SizedBox(height: 10),
                 _labeledBox(
                   label: 'لون الإطار والسمة',
-                  bg: navyField,
-                  borderColor: accent.withOpacity(0.75),
+                  bg: fieldBg,
+                  textColor: textPrimary,
+                  subTextColor: textSecondary,
+                  borderColor: accent.withOpacity(0.80),
                   fontScale: effectiveFontScale,
                   child: DropdownButton<String>(
                     value: _colorOptions.contains(cfg.colorName)
@@ -1417,7 +1518,7 @@ class _NotificationTabState extends State<NotificationTab> {
                         : _colorOptions.first,
                     isExpanded: true,
                     underline: const SizedBox.shrink(),
-                    dropdownColor: navyField,
+                    dropdownColor: fieldBg,
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
@@ -1428,7 +1529,23 @@ class _NotificationTabState extends State<NotificationTab> {
                         .map(
                           (c) => DropdownMenuItem<String>(
                             value: c,
-                            child: Text(c),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 14,
+                                  height: 14,
+                                  decoration: BoxDecoration(
+                                    color: _resolveAccentColor(c, isDark),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: textPrimary.withOpacity(0.35),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(c),
+                              ],
+                            ),
                           ),
                         )
                         .toList(),
@@ -1445,8 +1562,10 @@ class _NotificationTabState extends State<NotificationTab> {
                     Expanded(
                       child: _labeledBox(
                         label: 'شكل الأيقونة',
-                        bg: navyField,
-                        borderColor: Colors.white.withOpacity(0.14),
+                        bg: fieldBg,
+                        textColor: textPrimary,
+                        subTextColor: textSecondary,
+                        borderColor: fieldBorder,
                         fontScale: effectiveFontScale,
                         child: DropdownButton<String>(
                           value: _iconShapeOptions.contains(cfg.iconShapeName)
@@ -1454,7 +1573,7 @@ class _NotificationTabState extends State<NotificationTab> {
                               : _iconShapeOptions.first,
                           isExpanded: true,
                           underline: const SizedBox.shrink(),
-                          dropdownColor: navyField,
+                          dropdownColor: fieldBg,
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.bold,
@@ -1481,8 +1600,10 @@ class _NotificationTabState extends State<NotificationTab> {
                     Expanded(
                       child: _labeledBox(
                         label: 'الخط في الإشعار',
-                        bg: navyField,
-                        borderColor: Colors.white.withOpacity(0.14),
+                        bg: fieldBg,
+                        textColor: textPrimary,
+                        subTextColor: textSecondary,
+                        borderColor: fieldBorder,
                         fontScale: effectiveFontScale,
                         child: DropdownButton<String>(
                           value: _alertFontOptions.contains(cfg.alertFontFamily)
@@ -1490,7 +1611,7 @@ class _NotificationTabState extends State<NotificationTab> {
                               : _alertFontOptions.first,
                           isExpanded: true,
                           underline: const SizedBox.shrink(),
-                          dropdownColor: navyField,
+                          dropdownColor: fieldBg,
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.bold,
@@ -1528,6 +1649,9 @@ class _NotificationTabState extends State<NotificationTab> {
                   swatches: _templateSwatches,
                   selected: cfg.templateColorValue,
                   accent: accent,
+                  bg: fieldBg,
+                  textColor: textPrimary,
+                  borderColor: fieldBorder,
                   fontScale: effectiveFontScale,
                   onPick: (c) =>
                       _updateConfig(cfg.copyWith(templateColorValue: c)),
@@ -1538,6 +1662,9 @@ class _NotificationTabState extends State<NotificationTab> {
                   swatches: _textSwatches,
                   selected: cfg.textColorValue,
                   accent: accent,
+                  bg: fieldBg,
+                  textColor: textPrimary,
+                  borderColor: fieldBorder,
                   fontScale: effectiveFontScale,
                   onPick: (c) => _updateConfig(cfg.copyWith(textColorValue: c)),
                 ),
@@ -1547,6 +1674,9 @@ class _NotificationTabState extends State<NotificationTab> {
                   swatches: _iconSwatches,
                   selected: cfg.iconColorValue,
                   accent: accent,
+                  bg: fieldBg,
+                  textColor: textPrimary,
+                  borderColor: fieldBorder,
                   fontScale: effectiveFontScale,
                   onPick: (c) => _updateConfig(cfg.copyWith(iconColorValue: c)),
                 ),
@@ -1600,6 +1730,9 @@ class _NotificationTabState extends State<NotificationTab> {
                     swatches: _highlightSwatches,
                     selected: cfg.highlightColorValue,
                     accent: accent,
+                    bg: fieldBg,
+                    textColor: textPrimary,
+                    borderColor: fieldBorder,
                     fontScale: effectiveFontScale,
                     onPick: (c) =>
                         _updateConfig(cfg.copyWith(highlightColorValue: c)),
@@ -1616,7 +1749,7 @@ class _NotificationTabState extends State<NotificationTab> {
                   ),
                   Slider(
                     activeColor: accent,
-                    inactiveColor: Colors.white.withOpacity(0.16),
+                    inactiveColor: accent.withOpacity(0.18),
                     value: cfg.highlightSpeedMs.clamp(100, 450).toDouble(),
                     min: 100,
                     max: 450,
@@ -1638,7 +1771,7 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 Slider(
                   activeColor: accent,
-                  inactiveColor: Colors.white.withOpacity(0.16),
+                  inactiveColor: accent.withOpacity(0.18),
                   value: cfg.wirdDisplaySeconds.clamp(4, 60).toDouble(),
                   min: 4,
                   max: 60,
@@ -1658,7 +1791,7 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 Slider(
                   activeColor: accent,
-                  inactiveColor: Colors.white.withOpacity(0.16),
+                  inactiveColor: accent.withOpacity(0.18),
                   value: clampedScale,
                   min: 0.55,
                   max: 1.0,
@@ -1668,12 +1801,11 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: navyField,
-                    foregroundColor: textPrimary,
+                    backgroundColor: accent,
+                    foregroundColor: onAccent,
                     padding: const EdgeInsets.symmetric(vertical: 13),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(28),
-                      side: BorderSide(color: accent.withOpacity(0.45)),
                     ),
                   ),
                   onPressed: () => widget.onTriggerPrimarySimulation(
@@ -1682,7 +1814,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     isWird: false,
                     durationSeconds: cfg.wirdDisplaySeconds,
                   ),
-                  icon: Icon(Icons.remove_red_eye_rounded, color: accent),
+                  icon: const Icon(Icons.remove_red_eye_rounded),
                   label: Text(
                     'محاكاة ظهور الإشعار',
                     style: TextStyle(
@@ -1700,7 +1832,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(28),
                     ),
-                    side: BorderSide(color: Colors.white.withOpacity(0.18)),
+                    side: BorderSide(color: accent.withOpacity(0.45)),
                   ),
                   onPressed: widget.onRequestOverlayPermission,
                   icon: Icon(Icons.layers_rounded, color: accent),
@@ -1721,10 +1853,10 @@ class _NotificationTabState extends State<NotificationTab> {
           // ==================== إشعار الورد ====================
           Container(
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: navyCard,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
+            decoration: _themedSectionDecoration(
+              cardBg: cardBg,
+              accent: accent,
+              isDark: isDark,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1755,11 +1887,12 @@ class _NotificationTabState extends State<NotificationTab> {
                       _updateConfig(cfg.copyWith(wirdAlertEnabled: v)),
                 ),
                 const SizedBox(height: 6),
-
                 _labeledBox(
                   label: 'العدد المختار للورد',
-                  bg: navyField,
-                  borderColor: Colors.white.withOpacity(0.14),
+                  bg: fieldBg,
+                  textColor: textPrimary,
+                  subTextColor: textSecondary,
+                  borderColor: fieldBorder,
                   fontScale: effectiveFontScale,
                   child: DropdownButton<int>(
                     value: _wirdCountOptions.contains(cfg.wirdTargetCount)
@@ -1767,7 +1900,7 @@ class _NotificationTabState extends State<NotificationTab> {
                         : _wirdCountOptions[2],
                     isExpanded: true,
                     underline: const SizedBox.shrink(),
-                    dropdownColor: navyField,
+                    dropdownColor: fieldBg,
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
@@ -1790,11 +1923,12 @@ class _NotificationTabState extends State<NotificationTab> {
                   ),
                 ),
                 const SizedBox(height: 10),
-
                 _labeledBox(
                   label: 'مهلة زر "لاحقاً" في إشعار الورد',
-                  bg: navyField,
-                  borderColor: Colors.white.withOpacity(0.14),
+                  bg: fieldBg,
+                  textColor: textPrimary,
+                  subTextColor: textSecondary,
+                  borderColor: fieldBorder,
                   fontScale: effectiveFontScale,
                   child: DropdownButton<int>(
                     value: _snoozeOptions.contains(cfg.wirdSnoozeMinutes)
@@ -1802,7 +1936,7 @@ class _NotificationTabState extends State<NotificationTab> {
                         : 60,
                     isExpanded: true,
                     underline: const SizedBox.shrink(),
-                    dropdownColor: navyField,
+                    dropdownColor: fieldBg,
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
@@ -1829,16 +1963,15 @@ class _NotificationTabState extends State<NotificationTab> {
                   ),
                 ),
                 const SizedBox(height: 10),
-
                 InkWell(
                   onTap: () => _onWirdTapDecrement(cfg),
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: navyField,
+                      color: fieldBg,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: accent.withOpacity(0.45)),
+                      border: Border.all(color: accent.withOpacity(0.50)),
                     ),
                     child: Row(
                       children: [
@@ -1905,11 +2038,10 @@ class _NotificationTabState extends State<NotificationTab> {
                   ),
                 ),
                 const SizedBox(height: 10),
-
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: textPrimary,
-                    side: BorderSide(color: Colors.white.withOpacity(0.18)),
+                    side: BorderSide(color: accent.withOpacity(0.45)),
                   ),
                   onPressed: () => _pickTime(
                     initial: cfg.wirdStartTime,
@@ -1923,7 +2055,6 @@ class _NotificationTabState extends State<NotificationTab> {
                   ),
                 ),
                 const SizedBox(height: 8),
-
                 Text(
                   'مهلة بقاء الورد عند ظهوره: ${cfg.wirdDisplaySeconds} ثانية',
                   style: TextStyle(
@@ -1935,7 +2066,7 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 Slider(
                   activeColor: accent,
-                  inactiveColor: Colors.white.withOpacity(0.16),
+                  inactiveColor: accent.withOpacity(0.18),
                   value: cfg.wirdDisplaySeconds.clamp(5, 60).toDouble(),
                   min: 5,
                   max: 60,
@@ -1945,7 +2076,6 @@ class _NotificationTabState extends State<NotificationTab> {
                   ),
                 ),
                 const SizedBox(height: 4),
-
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -1975,14 +2105,16 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 _labeledBox(
                   label: 'الورد المختار',
-                  bg: navyField,
-                  borderColor: Colors.white.withOpacity(0.14),
+                  bg: fieldBg,
+                  textColor: textPrimary,
+                  subTextColor: textSecondary,
+                  borderColor: fieldBorder,
                   fontScale: effectiveFontScale,
                   child: DropdownButton<String>(
                     value: safeWird,
                     isExpanded: true,
                     underline: const SizedBox.shrink(),
-                    dropdownColor: navyField,
+                    dropdownColor: fieldBg,
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontSize: 13 * effectiveFontScale,
@@ -2030,8 +2162,9 @@ class _NotificationTabState extends State<NotificationTab> {
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: navyField,
+                          color: fieldBg,
                           borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: accent.withOpacity(0.22)),
                         ),
                         child: Row(
                           children: [
@@ -2064,7 +2197,9 @@ class _NotificationTabState extends State<NotificationTab> {
                               icon: Icon(
                                 Icons.arrow_upward_rounded,
                                 size: 17,
-                                color: i > 0 ? accent : Colors.white24,
+                                color: i > 0
+                                    ? accent
+                                    : textSecondary.withOpacity(0.3),
                               ),
                               onPressed: i > 0
                                   ? () {
@@ -2089,7 +2224,7 @@ class _NotificationTabState extends State<NotificationTab> {
                                 size: 17,
                                 color: i < allWirds.length - 1
                                     ? accent
-                                    : Colors.white24,
+                                    : textSecondary.withOpacity(0.3),
                               ),
                               onPressed: i < allWirds.length - 1
                                   ? () {
@@ -2109,11 +2244,10 @@ class _NotificationTabState extends State<NotificationTab> {
                   ],
                 ),
                 const SizedBox(height: 8),
-
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: accent,
-                    foregroundColor: const Color(0xFF0B1220),
+                    foregroundColor: onAccent,
                     padding: const EdgeInsets.symmetric(vertical: 11),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
@@ -2143,10 +2277,10 @@ class _NotificationTabState extends State<NotificationTab> {
           // ==================== التحكم بالأذان ====================
           Container(
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: navyCard,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
+            decoration: _themedSectionDecoration(
+              cardBg: cardBg,
+              accent: accent,
+              isDark: isDark,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2196,9 +2330,9 @@ class _NotificationTabState extends State<NotificationTab> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: navyField,
+                    color: fieldBg,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: accent.withOpacity(0.45)),
+                    border: Border.all(color: accent.withOpacity(0.50)),
                   ),
                   child: Row(
                     children: [
@@ -2250,13 +2384,13 @@ class _NotificationTabState extends State<NotificationTab> {
                         p,
                         style: TextStyle(
                           fontFamily: widget.fontFamily,
-                          color: activePrayer ? navyBg : textSecondary,
+                          color: activePrayer ? onAccent : textSecondary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       selected: activePrayer,
                       selectedColor: accent,
-                      backgroundColor: navyField,
+                      backgroundColor: fieldBg,
                       onSelected: (sel) async {
                         await AdhanNotificationController.setPrayerEnabled(
                           p,
@@ -2273,8 +2407,9 @@ class _NotificationTabState extends State<NotificationTab> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: navyField,
+                    color: fieldBg,
                     borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: accent.withOpacity(0.28)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2307,10 +2442,10 @@ class _NotificationTabState extends State<NotificationTab> {
                                   : accent,
                               foregroundColor: _playingAdhanAudio
                                   ? Colors.white
-                                  : const Color(0xFF0B1220),
+                                  : onAccent,
                             ),
-                            onPressed: () => _toggleAdhanAudioFromAssets(
-                                simulateAlert: false),
+                            onPressed: () =>
+                                _toggleAdhanAudioFromAssets(simulateAlert: false),
                             icon: Icon(
                               _playingAdhanAudio
                                   ? Icons.stop_rounded
@@ -2351,6 +2486,8 @@ class _NotificationTabState extends State<NotificationTab> {
   Widget _labeledBox({
     required String label,
     required Color bg,
+    required Color textColor,
+    required Color subTextColor,
     required Color borderColor,
     required double fontScale,
     required Widget child,
@@ -2370,7 +2507,7 @@ class _NotificationTabState extends State<NotificationTab> {
             style: TextStyle(
               fontFamily: widget.fontFamily,
               fontSize: 11.5 * fontScale,
-              color: const Color(0xFF9FB0C9),
+              color: subTextColor,
             ),
           ),
           child,
@@ -2384,15 +2521,18 @@ class _NotificationTabState extends State<NotificationTab> {
     required List<int> swatches,
     required int selected,
     required Color accent,
+    required Color bg,
+    required Color textColor,
+    required Color borderColor,
     required double fontScale,
     required ValueChanged<int> onPick,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF1D2B45),
+        color: bg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withOpacity(0.14)),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
         children: [
@@ -2402,7 +2542,7 @@ class _NotificationTabState extends State<NotificationTab> {
               fontFamily: widget.fontFamily,
               fontSize: 12.5 * fontScale,
               fontWeight: FontWeight.bold,
-              color: const Color(0xFFF3F6FB),
+              color: textColor,
             ),
           ),
           const Spacer(),
@@ -2426,7 +2566,7 @@ class _NotificationTabState extends State<NotificationTab> {
                       : null,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: selected == hex ? accent : Colors.white54,
+                    color: selected == hex ? accent : textColor.withOpacity(0.35),
                     width: selected == hex ? 2.4 : 1.0,
                   ),
                 ),
