@@ -235,7 +235,7 @@ class AdhkarTab extends StatefulWidget {
   State<AdhkarTab> createState() => _AdhkarTabState();
 }
 
-class _AdhkarTabState extends State<AdhkarTab> {
+class _AdhkarTabState extends State<_AdhkarTab> {
   static const String _customEntriesKey = 'azkari_custom_adhkar_entries_v1';
   static const String _customAudiosKey = 'azkari_custom_adhkar_audios_v1';
   static const String _replacedEntriesKey = 'azkari_replaced_adhkar_entries_v1';
@@ -243,7 +243,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
   static const String _downloadedAudiosKey = 'azkari_downloaded_adhkar_audios_v1';
   static const String _cachedSurahPrefix = 'azkari_cached_surah_v1_';
 
-  // مكتبة قرّاء ومقاطع صوتية إضافية جاهزة للاختيار أو التحميل
+  static const MethodChannel _deviceAudioChannel =
+      MethodChannel('azkari/device_audio_picker');
+
   static const List<AudioReciterOption> _sharedReciterLibrary = [
     AudioReciterOption(
       id: 'lib_afasy_morning',
@@ -319,19 +321,19 @@ class _AdhkarTabState extends State<AdhkarTab> {
     ),
     AudioReciterOption(
       id: 'lib_hisn_istighfar',
-      reciterName: 'حصن المسلم — سيد الاستغفار',
+      reciterName: 'سيد الاستغفار',
       title: 'سيد الاستغفار',
       source: 'https://www.hisnmuslim.com/audio/ar/79.mp3',
     ),
     AudioReciterOption(
       id: 'lib_hisn_kursi',
-      reciterName: 'حصن المسلم — آية الكرسي',
+      reciterName: 'آية الكرسي',
       title: 'آية الكرسي',
       source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
     ),
     AudioReciterOption(
       id: 'lib_hisn_hamm',
-      reciterName: 'حصن المسلم — دعاء الهم',
+      reciterName: 'دعاء الهم',
       title: 'دعاء الهم والحزن',
       source: 'https://www.hisnmuslim.com/audio/ar/121.mp3',
     ),
@@ -752,8 +754,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
   DynamicCatalogData _dynamicCatalog = DynamicCatalogData.empty();
   List<AdhkarTextFileSpec> _allSpecs = _defaultAdhkarFiles;
 
-  Map<String, bool> _fileLinkedStatus = {};
-  Map<String, String> _resolvedFilePaths = {};
   Map<String, List<AdhkarEntryRecord>> _entriesByFileKey = {};
   Map<String, String> _customAudioUrlsByFileKey = {};
   Map<String, String> _selectedReciterIdByFileKey = {};
@@ -788,8 +788,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   String? _localPathForOption(AudioReciterOption option) {
     final saved = _downloadedPathsByOptionId[option.id];
-    if (saved != null && saved.isNotEmpty && File(saved).existsSync()) {
-      return saved;
+    if (saved != null && saved.isNotEmpty) {
+      final f = File(saved);
+      if (f.existsSync() && f.lengthSync() >= 1024) {
+        return saved;
+      }
     }
     return null;
   }
@@ -820,9 +823,12 @@ class _AdhkarTabState extends State<AdhkarTab> {
   Future<String?> _downloadAudioToLocalStorage(
     AudioReciterOption option, {
     bool silentAutoCache = false,
+    bool forceRedownload = false,
   }) async {
-    final existing = _localPathForOption(option);
-    if (existing != null) return existing;
+    if (!forceRedownload) {
+      final existing = _localPathForOption(option);
+      if (existing != null) return existing;
+    }
 
     if (!_isDirectDownloadableUrl(option.source)) {
       if (!silentAutoCache && mounted) {
@@ -856,7 +862,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
       final uri = Uri.parse(option.source.trim());
       final req = await client.getUrl(uri);
-      final resp = await req.close().timeout(const Duration(seconds: 35));
+      final resp = await req.close().timeout(const Duration(seconds: 40));
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         throw HttpException('HTTP ${resp.statusCode}');
       }
@@ -960,6 +966,38 @@ class _AdhkarTabState extends State<AdhkarTab> {
     }
   }
 
+  Future<List<FileSystemEntity>> _listLocalAudioFiles() async {
+    final results = <FileSystemEntity>[];
+    try {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final appAudioDir = Directory('${docsDir.path}/azkari_downloaded_audio');
+      if (await appAudioDir.exists()) {
+        for (final entity in appAudioDir.listSync()) {
+          if (entity is File && !entity.path.endsWith('.part')) {
+            results.add(entity);
+          }
+        }
+      }
+    } catch (_) {}
+    return results;
+  }
+
+  Future?> _pickAudioFromDevice() async {
+    try {
+      final res = await _deviceAudioChannel.invokeMethod<dynamic>('pickAudio');
+      if (res is Map) {
+        final path = (res['path'] ?? res['uri'] ?? '').toString().trim();
+        final name = (res['name'] ?? '').toString().trim();
+        if (path.isNotEmpty) {
+          return {'path': path, 'name': name};
+        }
+      } else if (res is String && res.trim().isNotEmpty) {
+        return {'path': res.trim(), 'name': ''};
+      }
+    } catch (_) {}
+    return null;
+  }
+
   void _resetSessionProgress({bool notify = false}) {
     _remainingCounts.clear();
     _poppingEntryIds.clear();
@@ -1021,7 +1059,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
       }
     }
 
-    // إثراء قائمة القراء بقرّاء إضافيين من المكتبة المشتركة
     for (final libOpt in _sharedReciterLibrary) {
       if (options.length >= 12) break;
       if (!existingSources.contains(libOpt.source) &&
@@ -1337,22 +1374,15 @@ class _AdhkarTabState extends State<AdhkarTab> {
           if (decoded is Map) {
             decoded.forEach((key, value) {
               final pathStr = value?.toString().trim() ?? '';
-              if (pathStr.isNotEmpty && File(pathStr).existsSync()) {
-                downloadedAudios[key.toString()] = pathStr;
+              if (pathStr.isNotEmpty) {
+                final f = File(pathStr);
+                if (f.existsSync() && f.lengthSync() >= 1024) {
+                  downloadedAudios[key.toString()] = pathStr;
+                }
               }
             });
           }
         } catch (_) {}
-      }
-
-      final statusMap = <String, bool>{};
-      final pathMap = <String, String>{};
-
-      for (final spec in combinedSpecs) {
-        statusMap[spec.key] = true;
-        pathMap[spec.key] = spec.isDynamic
-            ? 'قسم مفتوح (${spec.title})'
-            : 'lib/data/adhkar/${spec.fileName}';
       }
 
       if (!mounted) return;
@@ -1370,8 +1400,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         _downloadedPathsByOptionId = downloadedAudios;
         _unmappedLegacyEntries = unmapped;
         _replacedBaseIds = replaced;
-        _fileLinkedStatus = statusMap;
-        _resolvedFilePaths = pathMap;
         _loading = false;
       });
     } catch (e) {
@@ -1380,7 +1408,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'تعذر تحميل الاذكار: $e',
+            'تعذر تحميل الأذكار: $e',
             style: TextStyle(fontFamily: _activeFont),
           ),
         ),
@@ -1439,6 +1467,25 @@ class _AdhkarTabState extends State<AdhkarTab> {
     });
   }
 
+  Future<bool> _tryPlaySingleCandidate({
+    required String sessionKey,
+    required String title,
+    required String assetPath,
+    required String url,
+  }) async {
+    try {
+      await NotificationService.playAudioTrack(
+        id: sessionKey,
+        title: title,
+        assetPath: assetPath,
+        url: url,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _playAudioSource({
     required String sessionKey,
     required String displayTitle,
@@ -1447,9 +1494,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
     AudioReciterOption? cacheableOption,
   }) async {
     final int reqToken = ++_audioPlayReqToken;
-    final String? localPath =
+    String? localPath =
         cacheableOption != null ? _localPathForOption(cacheableOption) : null;
-    final bool hasLocalFile = localPath != null && localPath.isNotEmpty;
 
     if (mounted) {
       setState(() {
@@ -1460,22 +1506,62 @@ class _AdhkarTabState extends State<AdhkarTab> {
       });
     }
 
-    try {
-      // تمرير الملف المحلي أو الرابط بوضوح لتفادي فشل التشغيل المحلي
-      final String effectiveUrl = hasLocalFile
-          ? Uri.file(localPath).toString()
-          : (isOnlineSource ? rawSource.trim() : '');
-      final String effectiveAsset =
-          hasLocalFile ? '' : (isOnlineSource ? '' : rawSource.trim());
+    bool played = false;
 
-      await NotificationService.playAudioTrack(
-        id: sessionKey,
-        title: hasLocalFile ? '$displayTitle • محفوظ' : displayTitle,
-        assetPath: effectiveAsset,
-        url: effectiveUrl,
+    if (localPath != null && localPath.isNotEmpty) {
+      played = await _tryPlaySingleCandidate(
+        sessionKey: sessionKey,
+        title: '$displayTitle • محفوظ',
+        assetPath: '',
+        url: localPath,
       );
+      if (!played && reqToken == _audioPlayReqToken) {
+        played = await _tryPlaySingleCandidate(
+          sessionKey: sessionKey,
+          title: '$displayTitle • محفوظ',
+          assetPath: '',
+          url: Uri.file(localPath).toString(),
+        );
+      }
+    }
 
-      if (!mounted || reqToken != _audioPlayReqToken) return;
+    if (!played && reqToken == _audioPlayReqToken) {
+      final trimmed = rawSource.trim();
+      final isDirectFile = !isOnlineSource &&
+          (trimmed.startsWith('/') ||
+              trimmed.startsWith('file://') ||
+              trimmed.contains(':\\'));
+      played = await _tryPlaySingleCandidate(
+        sessionKey: sessionKey,
+        title: displayTitle,
+        assetPath: (isOnlineSource || isDirectFile) ? '' : trimmed,
+        url: (isOnlineSource || isDirectFile) ? trimmed : '',
+      );
+    }
+
+    if (!played &&
+        localPath != null &&
+        isOnlineSource &&
+        cacheableOption != null &&
+        reqToken == _audioPlayReqToken) {
+      final freshLocal = await _downloadAudioToLocalStorage(
+        cacheableOption,
+        silentAutoCache: true,
+        forceRedownload: true,
+      );
+      if (freshLocal != null && reqToken == _audioPlayReqToken) {
+        played = await _tryPlaySingleCandidate(
+          sessionKey: sessionKey,
+          title: '$displayTitle • محفوظ',
+          assetPath: '',
+          url: freshLocal,
+        );
+      }
+    }
+
+    if (!mounted || reqToken != _audioPlayReqToken) return;
+
+    if (played) {
       setState(() {
         _playingKey = sessionKey;
         _isPaused = false;
@@ -1483,33 +1569,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
       });
       _startAudioProgressPolling();
 
-      if (!hasLocalFile && isOnlineSource && cacheableOption != null) {
+      if ((localPath == null || localPath.isEmpty) &&
+          isOnlineSource &&
+          cacheableOption != null) {
         unawaited(
           _downloadAudioToLocalStorage(cacheableOption, silentAutoCache: true),
         );
       }
-    } catch (_) {
-      // محاولة احتياطية بتمرير المسار المحلي الخام مباشرة إذا فشل Uri.file
-      if (hasLocalFile) {
-        try {
-          await NotificationService.playAudioTrack(
-            id: sessionKey,
-            title: '$displayTitle • محفوظ',
-            assetPath: '',
-            url: localPath,
-          );
-          if (!mounted || reqToken != _audioPlayReqToken) return;
-          setState(() {
-            _playingKey = sessionKey;
-            _isPaused = false;
-            _audioLoading = false;
-          });
-          _startAudioProgressPolling();
-          return;
-        } catch (_) {}
-      }
-
-      if (!mounted || reqToken != _audioPlayReqToken) return;
+    } else {
       setState(() {
         _playingKey = null;
         _isPaused = false;
@@ -1517,6 +1584,17 @@ class _AdhkarTabState extends State<AdhkarTab> {
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+          action: (cacheableOption != null && isOnlineSource)
+              ? SnackBarAction(
+                  label: 'إعادة تحميل',
+                  onPressed: () => unawaited(
+                    _downloadAudioToLocalStorage(
+                      cacheableOption,
+                      forceRedownload: true,
+                    ),
+                  ),
+                )
+              : null,
           content: Text(
             'تعذر تشغيل ($displayTitle). تأكد من توفر الملف أو اتصال الإنترنت.',
             style: TextStyle(fontFamily: _activeFont),
@@ -1666,8 +1744,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
                         return ListTile(
                           leading: CircleAvatar(
-                            backgroundColor: (selected ? primary : gold)
-                                .withOpacity(0.16),
+                            backgroundColor:
+                                (selected ? primary : gold).withOpacity(0.16),
                             child: Text(
                               _initialsForReciter(opt.reciterName),
                               style: TextStyle(
@@ -1773,6 +1851,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
         if (!_audioOptionsFor(spec).any((e) => e.source == lib.source)) lib,
     ];
 
+    final localFiles = await _listLocalAudioFiles();
+
+    if (!mounted) return;
+
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -1834,18 +1916,111 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    'مقطع صوتي خاص بهذا الذكر (اختياري):',
-                    style: TextStyle(
-                      fontFamily: _activeFont,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12.5 * widget.appFontScale,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'مقطع صوتي للذكر (اختياري):',
+                          style: TextStyle(
+                            fontFamily: _activeFont,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12.2 * widget.appFontScale,
+                          ),
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () async {
+                          final picked = await _pickAudioFromDevice();
+                          if (picked != null && picked['path']!.isNotEmpty) {
+                            setDialogState(() {
+                              audioUrlCtrl.text = picked['path']!;
+                              if (audioTitleCtrl.text.trim().isEmpty) {
+                                final rawName = picked['name']!.isNotEmpty
+                                    ? picked['name']!
+                                    : picked['path']!
+                                        .split(RegExp(r'[/\\]'))
+                                        .last;
+                                audioTitleCtrl.text = rawName;
+                              }
+                            });
+                          } else if (localFiles.isNotEmpty && ctx.mounted) {
+                            await showModalBottomSheet<void>(
+                              context: ctx,
+                              builder: (sheetCtx) => Directionality(
+                                textDirection: TextDirection.rtl,
+                                child: ListView.builder(
+                                  shrinkWrap: true,
+                                  itemCount: localFiles.length,
+                                  itemBuilder: (_, i) {
+                                    final f = localFiles[i];
+                                    final fileName =
+                                        f.path.split(RegExp(r'[/\\]')).last;
+                                    return ListTile(
+                                      leading: const Icon(
+                                        Icons.audiotrack_rounded,
+                                      ),
+                                      title: Text(
+                                        fileName,
+                                        style: TextStyle(
+                                          fontFamily: _activeFont,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        f.path,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 10.5),
+                                      ),
+                                      onTap: () {
+                                        setDialogState(() {
+                                          audioUrlCtrl.text = f.path;
+                                          if (audioTitleCtrl.text
+                                              .trim()
+                                              .isEmpty) {
+                                            audioTitleCtrl.text = fileName;
+                                          }
+                                        });
+                                        Navigator.pop(sheetCtx);
+                                      },
+                                    );
+                                  },
+                                ),
+                              ),
+                            );
+                          } else if (ctx.mounted) {
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'أدخل مسار أو رابط الصوت مباشرة أو فعّل قناة اختيار الصوت في MainActivity.',
+                                  style: TextStyle(fontFamily: _activeFont),
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.folder_open_rounded, size: 16),
+                        label: Text(
+                          'صوت من الهاتف',
+                          style: TextStyle(
+                            fontFamily: _activeFont,
+                            fontSize: 11 * widget.appFontScale,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
-                    value: null,
+                    initialValue: null,
                     decoration: InputDecoration(
                       labelText: 'اختيار مقطع جاهز من القرّاء',
                       labelStyle: TextStyle(fontFamily: _activeFont),
@@ -1905,9 +2080,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     keyboardType: TextInputType.url,
                     style: TextStyle(fontFamily: _activeFont),
                     decoration: InputDecoration(
-                      labelText: 'رابط الصوت (MP3 / مسار)',
+                      labelText: 'رابط الصوت / مسار ملف من الهاتف',
                       labelStyle: TextStyle(fontFamily: _activeFont),
-                      hintText: 'https://example.com/dhikr.mp3',
+                      hintText: 'https://example.com/dhikr.mp3 أو /storage/...',
                       hintStyle: TextStyle(fontFamily: _activeFont),
                       border: const OutlineInputBorder(),
                     ),
@@ -2203,7 +2378,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         cleaned.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty) return 'ق';
     if (parts.length == 1) {
-      return parts.first.characters.take(2).toString();
+      return parts.first.characters.first;
     }
     return '${parts.first.characters.first}${parts[1].characters.first}';
   }
@@ -2211,7 +2386,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
   String _shortReciterLabel(String name) {
     final primaryPart = name.split(RegExp(r'[—•-]')).first.trim();
     final source = primaryPart.isEmpty ? name.trim() : primaryPart;
-    final words = source.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final words =
+        source.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
     if (words.length >= 2) {
       return '${words[words.length - 2]} ${words.last}';
     }
@@ -2282,7 +2458,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
-      transform: Matrix4.identity()..translate(0.0, isSelected ? -1.5 : 0.0),
+      transform: Matrix4.translationValues(0.0, isSelected ? -1.5 : 0.0, 0.0),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -2346,7 +2522,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
     );
   }
 
-  // قائمة القرّاء الأنيقة على شكل دوائر متناسقة مع سمة التطبيق
   Widget _buildCircularReciterItem({
     required AudioReciterOption option,
     required bool isSelected,
@@ -2787,8 +2962,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                               ),
                             ),
                             TextButton.icon(
-                              onPressed: () =>
-                                  unawaited(_toggleDhikrEntryAudio(activeSpec, item)),
+                              onPressed: () => unawaited(
+                                  _toggleDhikrEntryAudio(activeSpec, item)),
                               icon: Icon(
                                 isEntryPlaying && !_isPaused
                                     ? Icons.pause_rounded
@@ -2954,7 +3129,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
     return Column(
       children: [
-        // 1. شريط الأقسام العلوي
         SizedBox(
           height: 50,
           child: ListView.separated(
@@ -2998,8 +3172,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
             },
           ),
         ),
-
-        // 2. لوحة تحكم مضغوطة ومنظمة (لا تأخذ نصف الشاشة) + قائمة قرّاء دائرية أنيقة
         Container(
           margin: const EdgeInsets.fromLTRB(12, 2, 12, 6),
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -3019,7 +3191,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // صف التشغيل وإضافة ذكر بمقطع صوتي
               Row(
                 children: [
                   Expanded(
@@ -3169,8 +3340,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   ),
                 ],
               ),
-
-              // صف القرّاء الأنيق (دوائر متناسقة مع السمة)
               if (audioOptions.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 SizedBox(
@@ -3240,8 +3409,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   ),
                 ),
               ],
-
-              // شريط الصوت والتقدم (يظهر عند التشغيل أو عند فتح التفاصيل)
               if (anyAudioActive || _showFullAudioBar) ...[
                 const SizedBox(height: 4),
                 Row(
@@ -3301,8 +3468,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
             ],
           ),
         ),
-
-        // 3. قائمة الأذكار الرئيسية (تأخذ المساحة الكبرى من الشاشة)
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
