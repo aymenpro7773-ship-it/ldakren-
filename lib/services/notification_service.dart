@@ -1419,7 +1419,8 @@ class NotificationService {
     await _hideAudioShadeNotification();
   }
 
-  static Future? getAudioProgress() async {
+  static Future getAudioProgress() async {
+
     try {
       if (_currentAudioSession == null) return null;
       if (_nativeAudioSession) {
