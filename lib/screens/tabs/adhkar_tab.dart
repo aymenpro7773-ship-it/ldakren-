@@ -2020,7 +2020,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
-                    initialValue: null,
+                    value: null,
                     decoration: InputDecoration(
                       labelText: 'اختيار مقطع جاهز من القرّاء',
                       labelStyle: TextStyle(fontFamily: _activeFont),
