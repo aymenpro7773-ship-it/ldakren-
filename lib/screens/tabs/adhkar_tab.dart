@@ -819,7 +819,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         lowerPath.endsWith('.wav') ||
         !lowerPath.contains('.');
   }
-
   Future<String?> _downloadAudioToLocalStorage(
     AudioReciterOption option, {
     bool silentAutoCache = false,
@@ -982,7 +981,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     return results;
   }
 
-  Future?> _pickAudioFromDevice() async {
+  Future<Map<String, String>?> _pickAudioFromDevice() async {
     try {
       final res = await _deviceAudioChannel.invokeMethod<dynamic>('pickAudio');
       if (res is Map) {
@@ -1453,7 +1452,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
       jsonEncode(_selectedReciterIdByFileKey),
     );
   }
-
   Future<void> _stopAudio() async {
     _audioPlayReqToken++;
     await NotificationService.stopAudioTrack();
@@ -2269,7 +2267,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
       activeCategoryKey: activeSpec.key,
     );
   }
-
   Future<String> _fetchSurahTextFromApis(
     int surahNumber,
     String surahTitle,
@@ -3550,3 +3547,4 @@ class _AdhkarTabState extends State<AdhkarTab> {
     );
   }
 }
+  
