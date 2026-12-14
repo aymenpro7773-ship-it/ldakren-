@@ -1044,7 +1044,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
     });
   }
 
-  // قائمة الأصوات الخاصة بكل قسم فقط + أي أصوات مضافة له أو رابط مخصص له
   List<AudioReciterOption> _audioOptionsFor(AdhkarTextFileSpec spec) {
     final options = <AudioReciterOption>[...spec.audioOptions];
     final extra = _dynamicCatalog.extraRecitersByKey[spec.key] ?? const [];
