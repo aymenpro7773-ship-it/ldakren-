@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -315,31 +316,33 @@ class _SettingsTabState extends State<SettingsTab> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: primary.withOpacity(0.14),
-                    child: Icon(Icons.android_rounded, color: primary),
-                  ),
-                  title: Text(
-                    'إرسال ملف التطبيق (APK)',
-                    style: TextStyle(
-                      fontFamily: st.fontFamily,
-                      fontWeight: FontWeight.bold,
+                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                  ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: primary.withOpacity(0.14),
+                      child: Icon(Icons.android_rounded, color: primary),
                     ),
-                  ),
-                  subtitle: Text(
-                    'إرسال ملف التثبيت مباشرة عبر واتساب أو تيليجرام',
-                    style: TextStyle(
-                      fontFamily: st.fontFamily,
-                      fontSize: 12 * st.appFontScale,
+                    title: Text(
+                      'إرسال ملف التطبيق (APK)',
+                      style: TextStyle(
+                        fontFamily: st.fontFamily,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
+                    subtitle: Text(
+                      'إرسال ملف التثبيت مباشرة عبر واتساب أو تيليجرام',
+                      style: TextStyle(
+                        fontFamily: st.fontFamily,
+                        fontSize: 12 * st.appFontScale,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _shareApkFile(tileCtx, st.fontFamily);
+                    },
                   ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _shareApkFile(tileCtx, st.fontFamily);
-                  },
-                ),
-                const Divider(height: 1),
+                  const Divider(height: 1),
+                ],
                 ListTile(
                   leading: CircleAvatar(
                     backgroundColor: gold.withOpacity(0.14),
