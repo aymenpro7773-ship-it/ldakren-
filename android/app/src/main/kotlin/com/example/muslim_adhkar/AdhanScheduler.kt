@@ -1,3 +1,4 @@
+
 package com.example.muslim_adhkar
 
 import android.app.AlarmManager
@@ -5,282 +6,487 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import java.util.Calendar
 import java.util.Locale
 
+data class PrayerAlarmEntry(
+    val name: String,
+    val hour: Int,
+    val minute: Int
+)
+
 object AdhanScheduler {
 
-    data class Prayer(
-        val name: String,
-        val hour: Int,
-        val minute: Int
+    private const val TAG = "AdhanScheduler"
+
+    const val PREFS_NAME = "azkari_native_adhan_prefs"
+    const val PRAYERS_JSON_KEY = "scheduled_prayers_json"
+    const val MASTER_ENABLED_KEY = "adhan_master_enabled"
+    const val DISABLED_PRAYERS_KEY = "adhan_disabled_prayers"
+
+    const val EXTRA_PRAYER_NAME = "extra_prayer_name"
+    const val EXTRA_PRAYER_HOUR = "extra_prayer_hour"
+    const val EXTRA_PRAYER_MINUTE = "extra_prayer_minute"
+    const val EXTRA_IS_NEXT_DAY = "extra_is_next_day"
+
+    private const val ACTION_PREFIX =
+        "com.example.muslim_adhkar.ACTION_TRIGGER_ADHAN_"
+
+    val FIVE_PRAYERS = listOf(
+        "الفجر",
+        "الظهر",
+        "العصر",
+        "المغرب",
+        "العشاء"
     )
 
-    private const val PREFS = "adhan_schedule"
-    private const val KEY_PRAYERS = "prayers"
-    private const val REQUEST_CODE_BASE = 8500
-    private const val FLUTTER_PREFS = "FlutterSharedPreferences"
-    private const val VOLUMES_PREF_PREFIX = "flutter.azkari_adhan_volumes_v1_"
+    private fun prayerIndex(name: String): Int {
+        val idx = FIVE_PRAYERS.indexOf(name)
+        return if (idx >= 0) idx else 99
+    }
 
-    fun scheduleAll(context: Context, prayers: List<Prayer>) {
-        val validPrayers = prayers.filter {
-            it.name.isNotBlank() && it.hour in 0..23 && it.minute in 0..59
-        }
-        if (validPrayers.size != 5) return
+    fun isMasterEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+        return prefs.getBoolean(MASTER_ENABLED_KEY, true)
+    }
 
-        savePrayers(context, validPrayers)
+    fun setMasterEnabled(context: Context, enabled: Boolean) {
+        val prefs = context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
 
-        validPrayers.forEachIndexed { index, prayer ->
-            schedulePrayer(context, index, prayer)
+        prefs.edit()
+            .putBoolean(MASTER_ENABLED_KEY, enabled)
+            .apply()
+
+        if (!enabled) {
+            cancelAll(context)
+        } else {
+            rescheduleSaved(context)
         }
     }
 
-    fun restoreSavedPrayers(context: Context): Boolean {
-        val saved = loadSavedPrayers(context)
-        if (saved.size != 5) return false
-        saved.forEachIndexed { index, prayer ->
-            schedulePrayer(context, index, prayer)
-        }
-        return true
+    fun getDisabledPrayers(context: Context): Set<String> {
+        val prefs = context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+
+        val raw = prefs.getString(DISABLED_PRAYERS_KEY, "") ?: ""
+
+        if (raw.isBlank()) return emptySet()
+
+        return raw.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
     }
 
-    private fun schedulePrayer(
+    fun setPrayerEnabled(
         context: Context,
-        index: Int,
-        prayer: Prayer
+        prayerName: String,
+        enabled: Boolean
     ) {
-        if (prayer.hour !in 0..23 || prayer.minute !in 0..59) return
+        val prefs = context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
 
-        val alarmManager =
-            context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val current = getDisabledPrayers(context).toMutableSet()
 
-        val calendar = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, prayer.hour)
-            set(Calendar.MINUTE, prayer.minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+        if (enabled) {
+            current.remove(prayerName)
+        } else {
+            current.add(prayerName)
+        }
 
-            if (timeInMillis <= System.currentTimeMillis()) {
-                add(Calendar.DAY_OF_YEAR, 1)
+        prefs.edit()
+            .putString(DISABLED_PRAYERS_KEY, current.joinToString(","))
+            .apply()
+
+        if (enabled) {
+            val prayer = loadPrayers(context)
+                .firstOrNull { it.name == prayerName }
+
+            if (prayer != null) {
+                schedulePrayer(context, prayer, false)
             }
-        }
-
-        val pendingIntent = createPendingIntent(
-            context,
-            index,
-            prayer
-        )
-
-        setAlarm(
-            context,
-            alarmManager,
-            calendar.timeInMillis,
-            pendingIntent,
-            8550 + index
-        )
-    }
-
-    fun scheduleNextDay(context: Context, prayerIndex: Int) {
-        if (prayerIndex !in 0..4) return
-
-        val prayers = loadSavedPrayers(context)
-        if (prayers.size != 5) return
-
-        val prayer = prayers[prayerIndex]
-
-        val calendar = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, 1)
-            set(Calendar.HOUR_OF_DAY, prayer.hour)
-            set(Calendar.MINUTE, prayer.minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-
-        val alarmManager =
-            context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-
-        val pendingIntent = createPendingIntent(
-            context,
-            prayerIndex,
-            prayer
-        )
-
-        setAlarm(
-            context,
-            alarmManager,
-            calendar.timeInMillis,
-            pendingIntent,
-            8550 + prayerIndex
-        )
-    }
-
-    private fun resolveSavedVolume(context: Context, prayerName: String): Double {
-        return try {
-            val prefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
-            val raw = prefs.all["$VOLUMES_PREF_PREFIX$prayerName"]
-            val value = when (raw) {
-                is Double -> raw
-                is Float -> raw.toDouble()
-                is Number -> raw.toDouble()
-                is String -> raw.toDoubleOrNull()
-                else -> 0.85
-            }
-            (value ?: 0.85).coerceIn(0.0, 1.0)
-        } catch (_: Exception) {
-            0.85
+        } else {
+            cancelPrayer(context, prayerName)
         }
     }
 
-    private fun createPendingIntent(
+    fun isPrayerEnabled(
         context: Context,
-        index: Int,
-        prayer: Prayer
-    ): PendingIntent {
-        val volume = resolveSavedVolume(context, prayer.name)
-        val intent = Intent(
-            context,
-            AdhanAlarmReceiver::class.java
-        ).apply {
-            putExtra("prayer_name", prayer.name)
-            putExtra(
-                "prayer_time",
-                String.format(Locale.US, "%02d:%02d", prayer.hour, prayer.minute)
-            )
-            putExtra("prayer_index", index)
-            putExtra("volume", volume)
+        prayerName: String
+    ): Boolean {
+        if (!isMasterEnabled(context)) return false
+
+        return !getDisabledPrayers(context).contains(prayerName)
+    }
+
+    fun savePrayers(
+        context: Context,
+        prayers: List<PrayerAlarmEntry>
+    ) {
+        val jsonArray = org.json.JSONArray()
+
+        for (prayer in prayers) {
+            val obj = org.json.JSONObject()
+
+            obj.put("name", prayer.name)
+            obj.put("hour", prayer.hour)
+            obj.put("minute", prayer.minute)
+
+            jsonArray.put(obj)
         }
 
-        return PendingIntent.getBroadcast(
+        context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).edit()
+            .putString(PRAYERS_JSON_KEY, jsonArray.toString())
+            .apply()
+    }
+
+    fun loadPrayers(context: Context): List<PrayerAlarmEntry> {
+        val prefs = context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+
+        val raw = prefs.getString(PRAYERS_JSON_KEY, null)
+            ?: return emptyList()
+
+        return try {
+            val arr = org.json.JSONArray(raw)
+            val result = mutableListOf<PrayerAlarmEntry>()
+
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+
+                val name = obj.optString("name", "")
+                val hour = obj.optInt("hour", -1)
+                val minute = obj.optInt("minute", -1)
+
+                if (
+                    name in FIVE_PRAYERS &&
+                    hour in 0..23 &&
+                    minute in 0..59
+                ) {
+                    result.add(
+                        PrayerAlarmEntry(
+                            name,
+                            hour,
+                            minute
+                        )
+                    )
+                }
+            }
+
+            result
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load saved prayers", e)
+            emptyList()
+        }
+    }
+
+    fun scheduleAll(
+        context: Context,
+        prayers: List<PrayerAlarmEntry>
+    ) {
+        val validFive = FIVE_PRAYERS.mapNotNull { name ->
+            prayers.firstOrNull {
+                it.name == name &&
+                    it.hour in 0..23 &&
+                    it.minute in 0..59
+            }
+        }
+
+        if (validFive.size != FIVE_PRAYERS.size) {
+            Log.w(
+                TAG,
+                "Skipping scheduleAll: expected 5 prayers, got ${validFive.size}"
+            )
+            return
+        }
+
+        cancelAll(context)
+
+        savePrayers(context, validFive)
+
+        if (!isMasterEnabled(context)) {
+            Log.i(TAG, "Adhan disabled; alarms cancelled")
+            return
+        }
+
+        for (prayer in validFive) {
+            schedulePrayer(
+                context,
+                prayer,
+                isNextDay = false
+            )
+        }
+    }
+
+    fun rescheduleSaved(context: Context) {
+        val saved = loadPrayers(context)
+
+        if (saved.size != FIVE_PRAYERS.size) {
+            Log.w(TAG, "Cannot reschedule: saved prayer times incomplete")
+            return
+        }
+
+        scheduleAll(context, saved)
+    }
+
+    fun schedulePrayer(
+        context: Context,
+        prayer: PrayerAlarmEntry,
+        isNextDay: Boolean
+    ) {
+        if (prayer.name !in FIVE_PRAYERS) return
+
+        if (prayer.hour !in 0..23 || prayer.minute !in 0..59) {
+            return
+        }
+
+        if (!isMasterEnabled(context)) return
+
+        if (!isPrayerEnabled(context, prayer.name)) {
+            cancelPrayer(context, prayer.name)
+            return
+        }
+
+        val now = Calendar.getInstance()
+
+        val target = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, prayer.hour)
+            set(Calendar.MINUTE, prayer.minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        if (isNextDay || target.timeInMillis <= now.timeInMillis + 1500L) {
+            target.add(Calendar.DAY_OF_YEAR, 1)
+        }
+
+        setAlarm(
             context,
-            REQUEST_CODE_BASE + index,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
+            prayer,
+            target.timeInMillis
+        )
+    }
+
+    fun scheduleNextDay(
+        context: Context,
+        prayerName: String,
+        hour: Int,
+        minute: Int
+    ) {
+        if (prayerName !in FIVE_PRAYERS) return
+        if (hour !in 0..23 || minute !in 0..59) return
+
+        val entry = PrayerAlarmEntry(
+            prayerName,
+            hour,
+            minute
+        )
+
+        val saved = loadPrayers(context).toMutableList()
+
+        val index = saved.indexOfFirst {
+            it.name == prayerName
+        }
+
+        if (index >= 0) {
+            saved[index] = entry
+        } else {
+            saved.add(entry)
+        }
+
+        savePrayers(context, saved)
+
+        schedulePrayer(
+            context,
+            entry,
+            isNextDay = true
         )
     }
 
     private fun setAlarm(
         context: Context,
-        alarmManager: AlarmManager,
-        time: Long,
-        pendingIntent: PendingIntent,
-        showRequestCode: Int
+        prayer: PrayerAlarmEntry,
+        triggerAtMillis: Long
     ) {
-        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+        val alarmManager =
+            context.getSystemService(Context.ALARM_SERVICE)
+                as? AlarmManager ?: return
+
+        val pendingIntent = buildPendingIntent(
+            context,
+            prayer
+        )
+
+        alarmManager.cancel(pendingIntent)
+
         try {
-            if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                val showIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-                    PendingIntent.getActivity(
-                        context,
-                        showRequestCode,
-                        it,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (alarmManager.canScheduleExactAlarms()) {
+                    alarmManager.setExactAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        triggerAtMillis,
+                        pendingIntent
+                    )
+                } else {
+                    alarmManager.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        triggerAtMillis,
+                        pendingIntent
                     )
                 }
-                alarmManager.setAlarmClock(
-                    AlarmManager.AlarmClockInfo(time, showIntent),
-                    pendingIntent
-                )
-            } else if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
-                    time,
-                    pendingIntent
-                )
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    time,
+                    triggerAtMillis,
                     pendingIntent
                 )
             } else {
                 alarmManager.setExact(
                     AlarmManager.RTC_WAKEUP,
-                    time,
+                    triggerAtMillis,
                     pendingIntent
                 )
             }
-        } catch (_: SecurityException) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+
+            val formattedTime = String.format(
+                Locale.US,
+                "%02d:%02d",
+                prayer.hour,
+                prayer.minute
+            )
+
+            Log.d(
+                TAG,
+                "Scheduled ${prayer.name} at $formattedTime -> $triggerAtMillis"
+            )
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Exact alarm permission unavailable", e)
+
+            try {
                 alarmManager.setAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
-                    time,
+                    triggerAtMillis,
                     pendingIntent
                 )
+            } catch (inner: Exception) {
+                Log.e(TAG, "Fallback alarm failed", inner)
             }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to schedule ${prayer.name}", e)
+        }
+    }
+
+    fun cancelPrayer(
+        context: Context,
+        prayerName: String
+    ) {
+        if (prayerName !in FIVE_PRAYERS) return
+
+        val alarmManager =
+            context.getSystemService(Context.ALARM_SERVICE)
+                as? AlarmManager ?: return
+
+        val pendingIntent = buildCancellationPendingIntent(
+            context,
+            prayerName
+        ) ?: return
+
+        try {
+            alarmManager.cancel(pendingIntent)
+            pendingIntent.cancel()
+
+            Log.d(TAG, "Cancelled alarm for $prayerName")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to cancel $prayerName", e)
         }
     }
 
     fun cancelAll(context: Context) {
-        val alarmManager =
-            context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-
-        val savedPrayers = loadSavedPrayers(context)
-        for (index in 0..4) {
-            val prayer = savedPrayers.getOrNull(index) ?: Prayer("", 0, 0)
-            val intent = Intent(
-                context,
-                AdhanAlarmReceiver::class.java
-            ).apply {
-                putExtra("prayer_name", prayer.name)
-                putExtra("prayer_index", index)
-            }
-
-            val pendingIntent = PendingIntent.getBroadcast(
-                context,
-                REQUEST_CODE_BASE + index,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
-            )
-
-            alarmManager.cancel(pendingIntent)
-            pendingIntent.cancel()
+        for (name in FIVE_PRAYERS) {
+            cancelPrayer(context, name)
         }
+
+        Log.d(TAG, "All prayer alarms cancelled")
     }
 
-    private fun savePrayers(
+    private fun buildPendingIntent(
         context: Context,
-        prayers: List<Prayer>
-    ) {
-        val data = prayers.joinToString(";") {
-            "${it.name.replace(";", "").replace(",", "")},${it.hour},${it.minute}"
-        }
+        prayer: PrayerAlarmEntry
+    ): PendingIntent {
+        val index = prayerIndex(prayer.name)
 
-        context.getSharedPreferences(
-            PREFS,
-            Context.MODE_PRIVATE
-        ).edit()
-            .putString(KEY_PRAYERS, data)
-            .commit()
-    }
+        val intent = Intent(
+            context,
+            AdhanAlarmReceiver::class.java
+        ).apply {
+            action = ACTION_PREFIX + index
 
-    fun loadSavedPrayers(context: Context): List<Prayer> {
-        val data = context.getSharedPreferences(
-            PREFS,
-            Context.MODE_PRIVATE
-        ).getString(KEY_PRAYERS, "") ?: ""
+            putExtra(
+                EXTRA_PRAYER_NAME,
+                prayer.name
+            )
 
-        if (data.isEmpty()) return emptyList()
+            putExtra(
+                EXTRA_PRAYER_HOUR,
+                prayer.hour
+            )
 
-        return data.split(";").mapNotNull { item ->
-            val parts = item.split(",")
-            if (parts.size != 3) return@mapNotNull null
-
-            val name = parts[0].trim()
-            if (name.isEmpty()) return@mapNotNull null
-            val hour = parts[1].toIntOrNull() ?: return@mapNotNull null
-            val minute = parts[2].toIntOrNull() ?: return@mapNotNull null
-
-            if (hour !in 0..23 || minute !in 0..59) {
-                return@mapNotNull null
-            }
-
-            Prayer(
-                name = name,
-                hour = hour,
-                minute = minute
+            putExtra(
+                EXTRA_PRAYER_MINUTE,
+                prayer.minute
             )
         }
+
+        val flags =
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                PendingIntent.FLAG_IMMUTABLE
+
+        return PendingIntent.getBroadcast(
+            context,
+            7100 + index,
+            intent,
+            flags
+        )
+    }
+
+    private fun buildCancellationPendingIntent(
+        context: Context,
+        prayerName: String
+    ): PendingIntent? {
+        val index = prayerIndex(prayerName)
+
+        val intent = Intent(
+            context,
+            AdhanAlarmReceiver::class.java
+        ).apply {
+            action = ACTION_PREFIX + index
+        }
+
+        val flags =
+            PendingIntent.FLAG_NO_CREATE or
+                PendingIntent.FLAG_IMMUTABLE
+
+        return PendingIntent.getBroadcast(
+            context,
+            7100 + index,
+            intent,
+            flags
+        )
     }
 }
