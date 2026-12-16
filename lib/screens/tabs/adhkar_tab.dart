@@ -241,6 +241,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
   static const String _replacedEntriesKey = 'azkari_replaced_adhkar_entries_v1';
   static const String _selectedRecitersKey = 'azkari_selected_reciters_v1';
   static const String _downloadedAudiosKey = 'azkari_downloaded_adhkar_audios_v1';
+  static const String _officialCatalogCacheKey = 'azkari_cached_official_audio_v1';
   static const String _cachedSurahPrefix = 'azkari_cached_surah_v1_';
 
   static const MethodChannel _deviceAudioChannel =
@@ -268,39 +269,40 @@ class _AdhkarTabState extends State<AdhkarTab> {
         ),
         AudioReciterOption(
           id: 'my_notif_kursi',
-          reciterName: 'آية الكرسي',
+          reciterName: 'آية الكرسي • العفاسي',
+          title: 'آية الكرسي - مشاري العفاسي',
+          source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
+        ),
+        AudioReciterOption(
+          id: 'my_notif_kursi_hisn',
+          reciterName: 'آية الكرسي • حصن المسلم',
           title: 'آية الكرسي - حصن المسلم',
           source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
         ),
         AudioReciterOption(
-          id: 'my_notif_ghamdi_dhakirin',
-          reciterName: 'سعد الغامدي',
-          title: 'الذاكرون الله كثيراً - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr58.mp3',
+          id: 'my_notif_karb',
+          reciterName: 'دعاء الكرب والهم',
+          title: 'دعاء الكرب - حصن المسلم',
+          source:
+              'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_036.mp3',
         ),
         AudioReciterOption(
-          id: 'my_notif_qatami_adhkar',
-          reciterName: 'ناصر القطامي',
-          title: 'أذكار اليوم والليلة - ناصر القطامي',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_02.mp3',
+          id: 'my_notif_baqarah_end',
+          reciterName: 'خواتيم البقرة',
+          title: 'آخر آيتين من سورة البقرة - حصن المسلم',
+          source: 'https://www.hisnmuslim.com/audio/ar/101.mp3',
         ),
         AudioReciterOption(
-          id: 'my_notif_maher_adhkar',
-          reciterName: 'ماهر المعيقلي',
-          title: 'أذكار الصباح والمساء - ماهر المعيقلي',
-          source: 'https://archive.org/download/Islamic_Tape-657_uP_bY_mUSLEm/azkarasabah.mp3',
+          id: 'my_notif_ikhlas_afasy',
+          reciterName: 'الإخلاص • العفاسي',
+          title: 'سورة الإخلاص - مشاري العفاسي',
+          source: 'https://server8.mp3quran.net/afs/112.mp3',
         ),
         AudioReciterOption(
-          id: 'my_notif_fares_adhkar',
-          reciterName: 'فارس عباد',
-          title: 'أذكار الصباح والمساء - فارس عباد',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_14.mp3',
-        ),
-        AudioReciterOption(
-          id: 'my_notif_minshawi_ruqyah',
-          reciterName: 'محمد صديق المنشاوي',
-          title: 'الرقية والتحصين - المنشاوي',
-          source: 'https://archive.org/download/roqya-shar2ya/43_Minshawe.mp3',
+          id: 'my_notif_mulk_minshawi',
+          reciterName: 'الملك • المنشاوي',
+          title: 'سورة الملك - محمد صديق المنشاوي',
+          source: 'https://server10.mp3quran.net/minsh/067.mp3',
         ),
       ],
     ),
@@ -318,52 +320,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'audio/morning_adhkar.mp3',
         ),
         AudioReciterOption(
-          id: 'morning_qatami_full',
-          reciterName: 'ناصر القطامي',
-          title: 'أذكار الصباح والمساء - ناصر القطامي',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_20.mp3',
-        ),
-        AudioReciterOption(
-          id: 'morning_maher_full',
-          reciterName: 'ماهر المعيقلي',
-          title: 'أذكار الصباح والمساء - ماهر المعيقلي',
-          source: 'https://archive.org/download/Islamic_Tape-657_uP_bY_mUSLEm/azkarasabah.mp3',
-        ),
-        AudioReciterOption(
-          id: 'morning_fares_full',
-          reciterName: 'فارس عباد',
-          title: 'أذكار الصباح كاملة - فارس عباد',
-          source: 'https://archive.org/download/fares-athkar/9ba7.mp3',
-        ),
-        AudioReciterOption(
-          id: 'morning_ghamdi_hisn',
-          reciterName: 'سعد الغامدي',
-          title: 'أذكار الصباح والمساء - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr86.mp3',
-        ),
-        AudioReciterOption(
-          id: 'morning_afasy_full_online',
-          reciterName: 'العفاسي • أونلاين',
-          title: 'أذكار الصباح كاملة - مشاري العفاسي',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_03.mp3',
-        ),
-        AudioReciterOption(
-          id: 'morning_jibril_full',
-          reciterName: 'محمد جبريل',
-          title: 'أذكار الصباح كاملة - محمد جبريل',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_07.mp3',
-        ),
-        AudioReciterOption(
-          id: 'morning_otaibi_full',
-          reciterName: 'سلمان العتيبي',
-          title: 'أذكار الصباح كاملة - سلمان العتيبي',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_22.mp3',
-        ),
-        AudioReciterOption(
           id: 'morning_hisn_full',
           reciterName: 'حصن المسلم',
           title: 'أذكار الصباح والمساء - حصن المسلم',
-          source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_028.mp3',
+          source:
+              'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_028.mp3',
         ),
         AudioReciterOption(
           id: 'morning_istighfar_online',
@@ -372,8 +333,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://www.hisnmuslim.com/audio/ar/79.mp3',
         ),
         AudioReciterOption(
+          id: 'morning_kursi_afasy',
+          reciterName: 'آية الكرسي • العفاسي',
+          title: 'آية الكرسي - مشاري العفاسي',
+          source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
+        ),
+        AudioReciterOption(
           id: 'morning_kursi_online',
-          reciterName: 'آية الكرسي',
+          reciterName: 'آية الكرسي • حصن المسلم',
           title: 'آية الكرسي - أذكار الصباح',
           source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
         ),
@@ -382,6 +349,18 @@ class _AdhkarTabState extends State<AdhkarTab> {
           reciterName: 'الإخلاص • العفاسي',
           title: 'سورة الإخلاص - مشاري العفاسي',
           source: 'https://server8.mp3quran.net/afs/112.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_falaq_online',
+          reciterName: 'الفلق • العفاسي',
+          title: 'سورة الفلق - مشاري العفاسي',
+          source: 'https://server8.mp3quran.net/afs/113.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_nas_online',
+          reciterName: 'الناس • العفاسي',
+          title: 'سورة الناس - مشاري العفاسي',
+          source: 'https://server8.mp3quran.net/afs/114.mp3',
         ),
       ],
     ),
@@ -399,58 +378,35 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'audio/evening_adhkar.mp3',
         ),
         AudioReciterOption(
-          id: 'evening_fares_full',
-          reciterName: 'فارس عباد',
-          title: 'أذكار المساء كاملة - فارس عباد',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_06.mp3',
-        ),
-        AudioReciterOption(
-          id: 'evening_ghamdi_full',
-          reciterName: 'سعد الغامدي',
-          title: 'أذكار المساء والصباح - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr86.mp3',
-        ),
-        AudioReciterOption(
-          id: 'evening_qatami_full',
-          reciterName: 'ناصر القطامي',
-          title: 'أذكار المساء والصباح - ناصر القطامي',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_20.mp3',
-        ),
-        AudioReciterOption(
-          id: 'evening_maher_full',
-          reciterName: 'ماهر المعيقلي',
-          title: 'أذكار المساء والصباح - ماهر المعيقلي',
-          source: 'https://archive.org/download/Islamic_Tape-657_uP_bY_mUSLEm/azkarasabah.mp3',
-        ),
-        AudioReciterOption(
-          id: 'evening_afasy_full_online',
-          reciterName: 'العفاسي • أونلاين',
-          title: 'أذكار المساء كاملة - مشاري العفاسي',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_04.mp3',
-        ),
-        AudioReciterOption(
-          id: 'evening_jibril_full',
-          reciterName: 'محمد جبريل',
-          title: 'أذكار المساء كاملة - محمد جبريل',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_08.mp3',
-        ),
-        AudioReciterOption(
-          id: 'evening_otaibi_full',
-          reciterName: 'سلمان العتيبي',
-          title: 'أذكار المساء كاملة - سلمان العتيبي',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_21.mp3',
-        ),
-        AudioReciterOption(
           id: 'evening_hisn_full',
           reciterName: 'حصن المسلم',
           title: 'أذكار المساء والصباح - حصن المسلم',
-          source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_028.mp3',
+          source:
+              'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_028.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_kursi_afasy',
+          reciterName: 'آية الكرسي • العفاسي',
+          title: 'آية الكرسي - مشاري العفاسي',
+          source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_baqarah_end',
+          reciterName: 'خواتيم البقرة',
+          title: 'آخر آيتين من سورة البقرة - حصن المسلم',
+          source: 'https://www.hisnmuslim.com/audio/ar/101.mp3',
         ),
         AudioReciterOption(
           id: 'evening_kursi_online',
-          reciterName: 'آية الكرسي',
+          reciterName: 'آية الكرسي • حصن المسلم',
           title: 'آية الكرسي - أذكار المساء',
           source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_ikhlas_online',
+          reciterName: 'الإخلاص • العفاسي',
+          title: 'سورة الإخلاص - مشاري العفاسي',
+          source: 'https://server8.mp3quran.net/afs/112.mp3',
         ),
         AudioReciterOption(
           id: 'evening_falaq_online',
@@ -480,40 +436,16 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'audio/ruqyah.mp3',
         ),
         AudioReciterOption(
-          id: 'ruqyah_maher_full',
-          reciterName: 'ماهر المعيقلي',
-          title: 'الرقية الشرعية كاملة - ماهر المعيقلي',
-          source: 'https://archive.org/download/roqya-shar2ya/02-maher.mp3',
+          id: 'ruqyah_fatiha_afasy',
+          reciterName: 'الفاتحة • العفاسي',
+          title: 'سورة الفاتحة - مشاري العفاسي',
+          source: 'https://server8.mp3quran.net/afs/001.mp3',
         ),
         AudioReciterOption(
-          id: 'ruqyah_fares_full',
-          reciterName: 'فارس عباد',
-          title: 'الرقية الشرعية كاملة - فارس عباد',
-          source: 'https://archive.org/download/roqya-shar2ya/01-Fares.mp3',
-        ),
-        AudioReciterOption(
-          id: 'ruqyah_ghamdi_full',
-          reciterName: 'سعد الغامدي',
-          title: 'الرقية الشرعية كاملة - سعد الغامدي',
-          source: 'https://archive.org/download/roqya-shar2ya/08-saad.mp3',
-        ),
-        AudioReciterOption(
-          id: 'ruqyah_qatami_full',
-          reciterName: 'ناصر القطامي',
-          title: 'الرقية الشرعية كاملة - ناصر القطامي',
-          source: 'https://archive.org/download/roqya-shar2ya/07-NassrQatami.mp3',
-        ),
-        AudioReciterOption(
-          id: 'ruqyah_minshawi_full',
-          reciterName: 'محمد صديق المنشاوي',
-          title: 'الرقية الشرعية كاملة - محمد صديق المنشاوي',
-          source: 'https://archive.org/download/roqya-shar2ya/43_Minshawe.mp3',
-        ),
-        AudioReciterOption(
-          id: 'ruqyah_afasy_full',
-          reciterName: 'مشاري العفاسي',
-          title: 'الرقية الشرعية كاملة - مشاري العفاسي',
-          source: 'https://archive.org/download/roqya-shar2ya/04-afasy.mp3',
+          id: 'ruqyah_kursi_afasy',
+          reciterName: 'آية الكرسي • العفاسي',
+          title: 'آية الكرسي - مشاري العفاسي',
+          source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_baqarah_afasy',
@@ -533,6 +465,24 @@ class _AdhkarTabState extends State<AdhkarTab> {
           title: 'سورة البقرة كاملة - ياسر الدوسري',
           source: 'https://server11.mp3quran.net/yasser/002.mp3',
         ),
+        AudioReciterOption(
+          id: 'ruqyah_ikhlas_afasy',
+          reciterName: 'الإخلاص • العفاسي',
+          title: 'سورة الإخلاص - مشاري العفاسي',
+          source: 'https://server8.mp3quran.net/afs/112.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_falaq_afasy',
+          reciterName: 'الفلق • العفاسي',
+          title: 'سورة الفلق - مشاري العفاسي',
+          source: 'https://server8.mp3quran.net/afs/113.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_nas_afasy',
+          reciterName: 'الناس • العفاسي',
+          title: 'سورة الناس - مشاري العفاسي',
+          source: 'https://server8.mp3quran.net/afs/114.mp3',
+        ),
       ],
     ),
     AdhkarTextFileSpec(
@@ -543,10 +493,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
       audioTitle: 'أدعية مأثورة مختارة',
       audioOptions: [
         AudioReciterOption(
-          id: 'maathura_hamm_online',
-          reciterName: 'دعاء الهم والحزن',
-          title: 'دعاء الهم والحزن - حصن المسلم',
-          source: 'https://www.hisnmuslim.com/audio/ar/121.mp3',
+          id: 'maathura_karb_online',
+          reciterName: 'دعاء الكرب والهم',
+          title: 'دعاء الكرب - حصن المسلم',
+          source:
+              'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_036.mp3',
         ),
         AudioReciterOption(
           id: 'maathura_istighfar_online',
@@ -561,28 +512,28 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://server8.mp3quran.net/afs/001.mp3',
         ),
         AudioReciterOption(
-          id: 'maathura_ghamdi_hamm',
-          reciterName: 'سعد الغامدي',
-          title: 'دعاء الهم والحزن - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr42.mp3',
+          id: 'maathura_fatiha_maher',
+          reciterName: 'الفاتحة • المعيقلي',
+          title: 'سورة الفاتحة - ماهر المعيقلي',
+          source: 'https://server12.mp3quran.net/maher/001.mp3',
         ),
         AudioReciterOption(
-          id: 'maathura_maher_khashi',
-          reciterName: 'ماهر المعيقلي',
-          title: 'دعاء خاشع - ماهر المعيقلي',
-          source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/089-.mp3',
+          id: 'maathura_fatiha_ghamdi',
+          reciterName: 'الفاتحة • الغامدي',
+          title: 'سورة الفاتحة - سعد الغامدي',
+          source: 'https://server7.mp3quran.net/s_gmd/001.mp3',
         ),
         AudioReciterOption(
-          id: 'maathura_abkar_dua',
-          reciterName: 'إدريس أبكر',
-          title: 'دعاء خاشع كامل - إدريس أبكر',
-          source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/057-.mp3',
+          id: 'maathura_fatiha_qatami',
+          reciterName: 'الفاتحة • القطامي',
+          title: 'سورة الفاتحة - ناصر القطامي',
+          source: 'https://server6.mp3quran.net/qtm/001.mp3',
         ),
         AudioReciterOption(
-          id: 'maathura_jaleel_dua',
-          reciterName: 'خالد الجليل',
-          title: 'دعاء مؤثر - خالد الجليل',
-          source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/068-.mp3',
+          id: 'maathura_fatiha_husary',
+          reciterName: 'الفاتحة • الحصري',
+          title: 'سورة الفاتحة - محمود خليل الحصري',
+          source: 'https://server13.mp3quran.net/husr/001.mp3',
         ),
       ],
     ),
@@ -654,6 +605,18 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://server6.mp3quran.net/abkr/018.mp3',
         ),
         AudioReciterOption(
+          id: 'kahf_basit_online',
+          reciterName: 'الكهف • عبد الباسط',
+          title: 'سورة الكهف كاملة - عبد الباسط عبد الصمد',
+          source: 'https://server7.mp3quran.net/basit/018.mp3',
+        ),
+        AudioReciterOption(
+          id: 'kahf_sudais_online',
+          reciterName: 'الكهف • السديس',
+          title: 'سورة الكهف كاملة - عبد الرحمن السديس',
+          source: 'https://server11.mp3quran.net/sds/018.mp3',
+        ),
+        AudioReciterOption(
           id: 'dukhan_afasy_online',
           reciterName: 'الدخان • العفاسي',
           title: 'سورة الدخان كاملة - مشاري العفاسي',
@@ -720,30 +683,19 @@ class _AdhkarTabState extends State<AdhkarTab> {
           id: 'after_prayer_hisn_full',
           reciterName: 'حصن المسلم',
           title: 'الأذكار بعد السلام من الصلاة - حصن المسلم',
-          source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_026.mp3',
+          source:
+              'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_026.mp3',
         ),
         AudioReciterOption(
-          id: 'after_prayer_ghamdi_1',
-          reciterName: 'سعد الغامدي',
-          title: 'أذكار بعد السلام من الصلاة - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr82.mp3',
-        ),
-        AudioReciterOption(
-          id: 'after_prayer_ghamdi_kursi',
-          reciterName: 'الغامدي • الكرسي',
-          title: 'آية الكرسي بعد الصلاة - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr80.mp3',
-        ),
-        AudioReciterOption(
-          id: 'after_prayer_afasy_dua',
-          reciterName: 'مشاري العفاسي',
-          title: 'الدعاء المعلّم وأذكار الصلاة - العفاسي',
-          source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/064.mp3',
+          id: 'after_prayer_kursi_afasy',
+          reciterName: 'آية الكرسي • العفاسي',
+          title: 'آية الكرسي بعد الصلاة - مشاري العفاسي',
+          source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
         ),
         AudioReciterOption(
           id: 'after_prayer_kursi',
-          reciterName: 'آية الكرسي',
-          title: 'آية الكرسي بعد الصلاة',
+          reciterName: 'آية الكرسي • حصن المسلم',
+          title: 'آية الكرسي بعد الصلاة - حصن المسلم',
           source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
         ),
         AudioReciterOption(
@@ -777,25 +729,21 @@ class _AdhkarTabState extends State<AdhkarTab> {
           id: 'istikhara_hisn_full',
           reciterName: 'حصن المسلم',
           title: 'دعاء صلاة الاستخارة - حصن المسلم',
-          source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_027.mp3',
+          source:
+              'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_027.mp3',
         ),
         AudioReciterOption(
-          id: 'istikhara_ghamdi_dua',
-          reciterName: 'سعد الغامدي',
-          title: 'دعاء الاستخارة كاملاً - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr53.mp3',
-        ),
-        AudioReciterOption(
-          id: 'istikhara_hani_dua',
-          reciterName: 'هاني محمد نصر',
-          title: 'دعاء صلاة الاستخارة - هاني محمد نصر',
-          source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/059-.mp3',
+          id: 'istikhara_dua_only',
+          reciterName: 'دعاء الاستخارة (مختصر)',
+          title: 'دعاء الاستخارة - حصن المسلم',
+          source: 'https://www.hisnmuslim.com/audio/ar/121.mp3',
         ),
         AudioReciterOption(
           id: 'istikhara_hamm',
           reciterName: 'دعاء الكرب والهم',
           title: 'دعاء الكرب والهم - حصن المسلم',
-          source: 'https://www.hisnmuslim.com/audio/ar/121.mp3',
+          source:
+              'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_036.mp3',
         ),
         AudioReciterOption(
           id: 'istikhara_istighfar',
@@ -816,25 +764,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
           id: 'travel_hisn_full',
           reciterName: 'حصن المسلم',
           title: 'دعاء السفر كاملاً - حصن المسلم',
-          source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_097.mp3',
-        ),
-        AudioReciterOption(
-          id: 'travel_ghamdi_dua',
-          reciterName: 'سعد الغامدي',
-          title: 'دعاء ركوب الدابة والسفر - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr44.mp3',
-        ),
-        AudioReciterOption(
-          id: 'travel_ghamdi_exit',
-          reciterName: 'الغامدي • الخروج',
-          title: 'أذكار الخروج من المنزل - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr2.mp3',
-        ),
-        AudioReciterOption(
-          id: 'travel_ghamdi_return',
-          reciterName: 'الغامدي • الرجوع',
-          title: 'دعاء الرجوع من السفر - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr51.mp3',
+          source:
+              'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_097.mp3',
         ),
         AudioReciterOption(
           id: 'travel_exit',
@@ -843,8 +774,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://www.hisnmuslim.com/audio/ar/16.mp3',
         ),
         AudioReciterOption(
+          id: 'travel_kursi_afasy',
+          reciterName: 'آية الكرسي • العفاسي',
+          title: 'آية الكرسي للحفظ - مشاري العفاسي',
+          source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
+        ),
+        AudioReciterOption(
           id: 'travel_kursi',
-          reciterName: 'آية الكرسي',
+          reciterName: 'آية الكرسي • حصن المسلم',
           title: 'آية الكرسي للحفظ - حصن المسلم',
           source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
         ),
@@ -886,12 +823,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
           reciterName: 'الملك • المنشاوي',
           title: 'سورة الملك كاملة - المنشاوي',
           source: 'https://server10.mp3quran.net/minsh/067.mp3',
-        ),
-        AudioReciterOption(
-          id: 'wird_ghamdi_dhakirin',
-          reciterName: 'الغامدي • الذاكرون',
-          title: 'الذاكرون الله كثيراً - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr58.mp3',
         ),
       ],
     ),
@@ -951,7 +882,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       setState(() => _selectedIndex = clamped);
     }
     if (animatePage && _pageController.hasClients) {
-      final currentPage = _pageController.page?.round() ?? _pageController.initialPage;
+      final currentPage =
+          _pageController.page?.round() ?? _pageController.initialPage;
       if (currentPage != clamped) {
         unawaited(
           _pageController.animateToPage(
@@ -994,6 +926,97 @@ class _AdhkarTabState extends State<AdhkarTab> {
         trimmed.startsWith('file://') ||
         trimmed.contains(':\\') ||
         trimmed.contains(':/');
+  }
+
+  List<String> _buildCandidateSources(String rawSource, String? optionId) {
+    final primary = rawSource.trim();
+    final candidates = <String>[];
+
+    void addUnique(String src) {
+      final clean = src.trim();
+      if (clean.isNotEmpty && !candidates.contains(clean)) {
+        candidates.add(clean);
+      }
+    }
+
+    addUnique(primary);
+
+    const hisnPrefix = 'https://www.hisnmuslim.com/audio/ar/';
+    if (primary.startsWith(hisnPrefix)) {
+      final file = primary.substring(hisnPrefix.length);
+      addUnique('https://cdn.jsdelivr.net/gh/rn0x/Adhkar-json@main/audio/$file');
+      addUnique(
+        'https://raw.githubusercontent.com/rn0x/Adhkar-json/main/audio/$file',
+      );
+    }
+
+    if (primary == 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3') {
+      addUnique(
+        'https://download.quranicaudio.com/verses/Alafasy/mp3/002255.mp3',
+      );
+      addUnique('https://www.hisnmuslim.com/audio/ar/75.mp3');
+      addUnique('https://cdn.jsdelivr.net/gh/rn0x/Adhkar-json@main/audio/75.mp3');
+    }
+
+    if (primary == 'https://server10.mp3quran.net/ajm/128/018.mp3') {
+      addUnique('https://server10.mp3quran.net/ajm/64/018.mp3');
+    }
+
+    if (primary == 'https://server8.mp3quran.net/afs/001.mp3') {
+      addUnique(
+        'https://github.com/The-Quran-Project/Quran-Audio-Chapters/raw/refs/heads/main/Data/1/1.mp3',
+      );
+    }
+
+    if (optionId == 'morning_hisn_full' || optionId == 'my_notif_istighfar') {
+      addUnique('audio/morning_adhkar.mp3');
+    } else if (optionId == 'evening_hisn_full') {
+      addUnique('audio/evening_adhkar.mp3');
+    } else if (optionId == 'ruqyah_kursi_afasy') {
+      addUnique('audio/ruqyah.mp3');
+    } else if (optionId == 'kahf_afasy_online') {
+      addUnique('audio/kahf_dibrov.mp3');
+    }
+
+    return candidates;
+  }
+
+  Future<String> _resolveFinalAudioUrl(String rawUrl) async {
+    final normalized = _normalizeRemoteUrl(rawUrl);
+    final uri = Uri.tryParse(normalized);
+    if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
+      return normalized;
+    }
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      Uri current = uri;
+      for (int i = 0; i < 6; i++) {
+        final req = await client.openUrl('HEAD', current);
+        req.followRedirects = false;
+        req.headers.set(
+          HttpHeaders.userAgentHeader,
+          'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36',
+        );
+        final resp = await req.close().timeout(const Duration(seconds: 8));
+        await resp.drain<void>();
+
+        if (resp.isRedirect) {
+          final loc = resp.headers.value(HttpHeaders.locationHeader);
+          if (loc == null || loc.isEmpty) break;
+          current = current.resolve(loc);
+          continue;
+        }
+        if (resp.statusCode >= 200 && resp.statusCode < 300) {
+          return current.toString();
+        }
+        break;
+      }
+    } catch (_) {
+    } finally {
+      client.close(force: true);
+    }
+    return normalized;
   }
 
   bool _isAvailableOffline(AudioReciterOption option) {
@@ -1116,7 +1139,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       return await inFlight;
     }
 
-    final future = _performAudioDownload(
+    final future = _performAudioDownloadWithFallbacks(
       option,
       silentAutoCache: silentAutoCache,
     );
@@ -1128,10 +1151,16 @@ class _AdhkarTabState extends State<AdhkarTab> {
     }
   }
 
-  Future<String?> _performAudioDownload(
+  Future<String?> _performAudioDownloadWithFallbacks(
     AudioReciterOption option, {
     required bool silentAutoCache,
   }) async {
+    final candidates = _buildCandidateSources(option.source, option.id)
+        .where((s) => s.startsWith('http://') || s.startsWith('https://'))
+        .toList();
+
+    if (candidates.isEmpty) return null;
+
     if (silentAutoCache) {
       if (mounted) {
         setState(() {
@@ -1155,120 +1184,46 @@ class _AdhkarTabState extends State<AdhkarTab> {
     }
     _notifyDownloadUi();
 
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    File? tmpFile;
     try {
-      final docsDir = await getApplicationDocumentsDirectory();
-      final audioDir = Directory('${docsDir.path}/azkari_downloaded_audio');
-      if (!await audioDir.exists()) {
-        await audioDir.create(recursive: true);
-      }
-
-      final uri = Uri.parse(_normalizeRemoteUrl(option.source));
-      final req = await client.getUrl(uri);
-      req.headers.set(
-        HttpHeaders.userAgentHeader,
-        'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36',
-      );
-      final resp = await req.close().timeout(const Duration(seconds: 40));
-      if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        throw HttpException('HTTP ${resp.statusCode}');
-      }
-
-      final contentType =
-          (resp.headers.contentType?.mimeType ?? '').toLowerCase();
-      if (contentType.startsWith('text/html')) {
-        throw const FormatException('الرابط ليس ملفاً صوتياً مباشراً');
-      }
-
-      final ext = uri.path.toLowerCase().endsWith('.m4a')
-          ? 'm4a'
-          : uri.path.toLowerCase().endsWith('.ogg')
-              ? 'ogg'
-              : 'mp3';
-      final fileName =
-          '${_sanitizeFileSlug(option.id)}_${uri.path.hashCode.abs()}.$ext';
-      final outFile = File('${audioDir.path}/$fileName');
-      tmpFile = File('${outFile.path}.part');
-
-      final int totalBytes = resp.contentLength;
-      if (mounted && totalBytes > 0) {
-        setState(() {
-          _downloadTotalBytesByOptionId[option.id] = totalBytes;
-        });
-        _notifyDownloadUi();
-      }
-
-      int receivedBytes = 0;
-      DateTime lastUiUpdate = DateTime.now();
-      final sink = tmpFile.openWrite();
-      try {
-        await for (final chunk in resp.timeout(const Duration(seconds: 45))) {
-          sink.add(chunk);
-          receivedBytes += chunk.length;
-          final now = DateTime.now();
-          if (mounted && now.difference(lastUiUpdate).inMilliseconds >= 150) {
-            lastUiUpdate = now;
+      for (final candidateUrl in candidates) {
+        final path = await _downloadSingleUrlToLocal(option.id, candidateUrl);
+        if (path != null && path.isNotEmpty) {
+          final int finalSize = File(path).lengthSync();
+          if (mounted) {
             setState(() {
-              _downloadReceivedBytesByOptionId[option.id] = receivedBytes;
+              _downloadedPathsByOptionId[option.id] = path;
+              _downloadedFileSizeByOptionId[option.id] = finalSize;
             });
-            _notifyDownloadUi();
+          } else {
+            _downloadedPathsByOptionId[option.id] = path;
+            _downloadedFileSizeByOptionId[option.id] = finalSize;
           }
+          _notifyDownloadUi();
+          await _persistDownloadedAudios();
+
+          final bool notifyUser =
+              !silentAutoCache || _downloadingOptionIds.contains(option.id);
+          if (notifyUser && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'تم تحميل (${option.reciterName}) بحجم ${_formatBytes(finalSize)} للعمل بدون نت.',
+                  style: TextStyle(fontFamily: _activeFont),
+                ),
+              ),
+            );
+          }
+          return path;
         }
-        await sink.flush();
-      } finally {
-        await sink.close();
       }
 
-      if (!await tmpFile.exists() || await tmpFile.length() < 1024) {
-        if (await tmpFile.exists()) await tmpFile.delete();
-        throw const FormatException('الملف المحمّل غير مكتمل');
-      }
-
-      if (await outFile.exists()) {
-        await outFile.delete();
-      }
-      await tmpFile.rename(outFile.path);
-      final int finalSize = await outFile.length();
-
-      if (mounted) {
-        setState(() {
-          _downloadedPathsByOptionId[option.id] = outFile.path;
-          _downloadedFileSizeByOptionId[option.id] = finalSize;
-        });
-      } else {
-        _downloadedPathsByOptionId[option.id] = outFile.path;
-        _downloadedFileSizeByOptionId[option.id] = finalSize;
-      }
-      _notifyDownloadUi();
-      await _persistDownloadedAudios();
-
-      final bool notifyUser =
-          !silentAutoCache || _downloadingOptionIds.contains(option.id);
-      if (notifyUser && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'تم تحميل (${option.reciterName}) بحجم ${_formatBytes(finalSize)} للعمل بدون نت.',
-              style: TextStyle(fontFamily: _activeFont),
-            ),
-          ),
-        );
-      }
-      return outFile.path;
-    } catch (_) {
-      try {
-        if (tmpFile != null && await tmpFile.exists()) {
-          await tmpFile.delete();
-        }
-      } catch (_) {}
       final bool notifyError =
           !silentAutoCache || _downloadingOptionIds.contains(option.id);
       if (notifyError && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'تعذر حفظ النسخة المحلية الآن، جاري التشغيل المباشر من المصدر.',
+              'تعذر حفظ النسخة المحلية الآن، تحقق من الإنترنت.',
               style: TextStyle(fontFamily: _activeFont),
             ),
           ),
@@ -1276,7 +1231,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
       }
       return null;
     } finally {
-      client.close(force: true);
       if (mounted) {
         setState(() {
           _autoCachingOptionIds.remove(option.id);
@@ -1291,6 +1245,122 @@ class _AdhkarTabState extends State<AdhkarTab> {
         _downloadTotalBytesByOptionId.remove(option.id);
       }
       _notifyDownloadUi();
+    }
+  }
+
+  Future<String?> _downloadSingleUrlToLocal(
+    String optionId,
+    String candidateUrl,
+  ) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+    File? tmpFile;
+    try {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final audioDir = Directory('${docsDir.path}/azkari_downloaded_audio');
+      if (!await audioDir.exists()) {
+        await audioDir.create(recursive: true);
+      }
+
+      final resolvedUrl = await _resolveFinalAudioUrl(candidateUrl);
+      final uri = Uri.parse(resolvedUrl);
+      final req = await client.getUrl(uri);
+      req.followRedirects = true;
+      req.maxRedirects = 8;
+      req.headers.set(
+        HttpHeaders.userAgentHeader,
+        'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36',
+      );
+      req.headers.set(
+        HttpHeaders.acceptHeader,
+        'audio/mpeg, audio/*;q=0.9, application/octet-stream;q=0.8',
+      );
+
+      final resp = await req.close().timeout(const Duration(seconds: 60));
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        await resp.drain<void>();
+        return null;
+      }
+
+      final contentType =
+          (resp.headers.contentType?.mimeType ?? '').toLowerCase();
+      if (contentType.startsWith('text/html') ||
+          contentType.contains('xml')) {
+        await resp.drain<void>();
+        return null;
+      }
+
+      final ext = uri.path.toLowerCase().endsWith('.m4a')
+          ? 'm4a'
+          : uri.path.toLowerCase().endsWith('.ogg')
+              ? 'ogg'
+              : 'mp3';
+      final fileName = '${_sanitizeFileSlug(optionId)}.$ext';
+      final outFile = File('${audioDir.path}/$fileName');
+      tmpFile = File('${outFile.path}.part');
+
+      final int totalBytes = resp.contentLength;
+      if (mounted && totalBytes > 0) {
+        setState(() {
+          _downloadTotalBytesByOptionId[optionId] = totalBytes;
+          _downloadReceivedBytesByOptionId[optionId] = 0;
+        });
+        _notifyDownloadUi();
+      }
+
+      int receivedBytes = 0;
+      bool checkedHeader = false;
+      DateTime lastUiUpdate = DateTime.now();
+      final sink = tmpFile.openWrite();
+      try {
+        await for (final chunk in resp.timeout(const Duration(seconds: 90))) {
+          if (!checkedHeader && chunk.isNotEmpty) {
+            checkedHeader = true;
+            final headSample = utf8
+                .decode(chunk.take(64).toList(), allowMalformed: true)
+                .trimLeft()
+                .toLowerCase();
+            if (headSample.startsWith('<!doctype') ||
+                headSample.startsWith('<html') ||
+                headSample.startsWith('<?xml')) {
+              return null;
+            }
+          }
+          sink.add(chunk);
+          receivedBytes += chunk.length;
+          final now = DateTime.now();
+          if (mounted && now.difference(lastUiUpdate).inMilliseconds >= 150) {
+            lastUiUpdate = now;
+            setState(() {
+              _downloadReceivedBytesByOptionId[optionId] = receivedBytes;
+            });
+            _notifyDownloadUi();
+          }
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+
+      if (!await tmpFile.exists() || await tmpFile.length() < 1024) {
+        if (await tmpFile.exists()) await tmpFile.delete();
+        return null;
+      }
+
+      if (await outFile.exists()) {
+        await outFile.delete();
+      }
+      await tmpFile.rename(outFile.path);
+      return outFile.path;
+    } catch (_) {
+      try {
+        if (tmpFile != null && await tmpFile.exists()) {
+          await tmpFile.delete();
+        }
+      } catch (_) {}
+      return null;
+    } finally {
+      client.close(force: true);
     }
   }
 
@@ -1398,24 +1468,25 @@ class _AdhkarTabState extends State<AdhkarTab> {
     });
   }
 
-  /// تحميل روابط التلاوات من واجهة MP3Quran الرسمية.
   Future<void> _loadOfficialAudioCatalog() async {
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10);
+      ..connectionTimeout = const Duration(seconds: 12);
 
     try {
       final request = await client
-          .getUrl(Uri.parse('https://mp3quran.net/api/v3/reciters?language=ar'))
-          .timeout(const Duration(seconds: 12));
+          .getUrl(
+            Uri.parse('https://www.mp3quran.net/api/v3/reciters?language=ar'),
+          )
+          .timeout(const Duration(seconds: 15));
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
 
       final response = await request.close().timeout(
-            const Duration(seconds: 15),
+            const Duration(seconds: 18),
           );
       if (response.statusCode != HttpStatus.ok) return;
 
       final body = await response.transform(utf8.decoder).join().timeout(
-            const Duration(seconds: 15),
+            const Duration(seconds: 18),
           );
       final decoded = jsonDecode(body);
       if (decoded is! Map || decoded['reciters'] is! List) return;
@@ -1492,7 +1563,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
           if (rawServer.isEmpty) continue;
 
           final serverUri = Uri.tryParse(
-            _normalizeRemoteUrl(rawServer.endsWith('/') ? rawServer : '$rawServer/'),
+            _normalizeRemoteUrl(
+              rawServer.endsWith('/') ? rawServer : '$rawServer/',
+            ),
           );
           if (serverUri == null ||
               (serverUri.scheme != 'https' && serverUri.scheme != 'http')) {
@@ -1532,12 +1605,31 @@ class _AdhkarTabState extends State<AdhkarTab> {
         }
       }
 
-      if (!mounted || result.isEmpty) return;
+      if (result.isEmpty) return;
       for (final entry in result.entries) {
         final seen = <String>{};
         entry.value.removeWhere((option) => !seen.add(option.source));
       }
 
+      final prefs = await SharedPreferences.getInstance();
+      final serializable = <String, dynamic>{};
+      result.forEach((key, list) {
+        serializable[key] = [
+          for (final opt in list)
+            {
+              'id': opt.id,
+              'reciterName': opt.reciterName,
+              'title': opt.title,
+              'source': opt.source,
+            },
+        ];
+      });
+      await prefs.setString(
+        _officialCatalogCacheKey,
+        jsonEncode(serializable),
+      );
+
+      if (!mounted) return;
       setState(() {
         _officialAudioOptionsByKey = result;
       });
@@ -1717,6 +1809,42 @@ class _AdhkarTabState extends State<AdhkarTab> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final dynamicCatalog = await DynamicCatalogService.loadCatalog();
+
+      final cachedOfficial = <String, List<AudioReciterOption>>{};
+      final cachedOfficialRaw = prefs.getString(_officialCatalogCacheKey);
+      if (cachedOfficialRaw != null && cachedOfficialRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(cachedOfficialRaw);
+          if (decoded is Map) {
+            decoded.forEach((key, value) {
+              if (value is List) {
+                final list = <AudioReciterOption>[];
+                for (final item in value) {
+                  if (item is Map) {
+                    final id = (item['id'] ?? '').toString();
+                    final reciterName = (item['reciterName'] ?? '').toString();
+                    final title = (item['title'] ?? '').toString();
+                    final source = (item['source'] ?? '').toString();
+                    if (id.isNotEmpty && source.isNotEmpty) {
+                      list.add(
+                        AudioReciterOption(
+                          id: id,
+                          reciterName: reciterName,
+                          title: title,
+                          source: source,
+                        ),
+                      );
+                    }
+                  }
+                }
+                if (list.isNotEmpty) {
+                  cachedOfficial[key.toString()] = list;
+                }
+              }
+            });
+          }
+        } catch (_) {}
+      }
 
       final combinedSpecs = <AdhkarTextFileSpec>[
         ..._defaultAdhkarFiles,
@@ -1921,6 +2049,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
       setState(() {
         _dynamicCatalog = dynamicCatalog;
+        if (_officialAudioOptionsByKey.isEmpty && cachedOfficial.isNotEmpty) {
+          _officialAudioOptionsByKey = cachedOfficial;
+        }
         _allSpecs = combinedSpecs;
         _selectedIndex = nextIdx;
         _entriesByFileKey = entriesMap;
@@ -1983,7 +2114,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
   Future<void> _persistCustomAudios() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-        _customAudiosKey, jsonEncode(_customAudioUrlsByFileKey));
+      _customAudiosKey,
+      jsonEncode(_customAudioUrlsByFileKey),
+    );
   }
 
   Future<void> _persistSelectedReciters() async {
@@ -2066,15 +2199,74 @@ class _AdhkarTabState extends State<AdhkarTab> {
     }
 
     if (!played && reqToken == _audioPlayReqToken) {
-      final trimmed = rawSource.trim();
-      final isDirectFile = !isOnlineSource && _isLocalFileSource(trimmed);
-      final normalizedUrl = isOnlineSource ? _normalizeRemoteUrl(trimmed) : trimmed;
-      played = await _tryPlaySingleCandidate(
-        sessionKey: sessionKey,
-        title: displayTitle,
-        assetPath: (isOnlineSource || isDirectFile) ? '' : trimmed,
-        url: (isOnlineSource || isDirectFile) ? normalizedUrl : '',
-      );
+      final candidates = _buildCandidateSources(rawSource, cacheableOption?.id);
+
+      for (final candidate in candidates) {
+        if (reqToken != _audioPlayReqToken) return;
+
+        final bool candOnline =
+            candidate.startsWith('http://') || candidate.startsWith('https://');
+        final bool candLocalFile = !candOnline && _isLocalFileSource(candidate);
+
+        if (!candOnline) {
+          played = await _tryPlaySingleCandidate(
+            sessionKey: sessionKey,
+            title: displayTitle,
+            assetPath: candLocalFile ? '' : candidate,
+            url: candLocalFile ? candidate : '',
+          );
+          if (played) break;
+          continue;
+        }
+
+        final resolvedUrl = await _resolveFinalAudioUrl(candidate);
+        if (reqToken != _audioPlayReqToken) return;
+
+        played = await _tryPlaySingleCandidate(
+          sessionKey: sessionKey,
+          title: displayTitle,
+          assetPath: '',
+          url: resolvedUrl,
+        );
+
+        if (played) {
+          if (cacheableOption != null) {
+            final optForCache = AudioReciterOption(
+              id: cacheableOption.id,
+              reciterName: cacheableOption.reciterName,
+              title: cacheableOption.title,
+              source: resolvedUrl,
+            );
+            unawaited(
+              _downloadAudioToLocalStorage(optForCache, silentAutoCache: true),
+            );
+          }
+          break;
+        }
+
+        if (cacheableOption != null && _isDirectDownloadableUrl(resolvedUrl)) {
+          final optForDl = AudioReciterOption(
+            id: cacheableOption.id,
+            reciterName: cacheableOption.reciterName,
+            title: cacheableOption.title,
+            source: resolvedUrl,
+          );
+          final downloadedPath = await _downloadAudioToLocalStorage(
+            optForDl,
+            silentAutoCache: true,
+          );
+          if (reqToken != _audioPlayReqToken) return;
+          if (downloadedPath != null && downloadedPath.isNotEmpty) {
+            played = await _tryPlaySingleCandidate(
+              sessionKey: sessionKey,
+              title: '$displayTitle • محفوظ',
+              assetPath: '',
+              url: downloadedPath,
+            );
+            if (played) break;
+          }
+        }
+      }
     }
 
     if (!mounted || reqToken != _audioPlayReqToken) {
@@ -2088,14 +2280,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         _audioLoading = false;
       });
       _startAudioProgressPolling();
-
-      if ((localPath == null || localPath.isEmpty) &&
-          isOnlineSource &&
-          cacheableOption != null) {
-        unawaited(
-          _downloadAudioToLocalStorage(cacheableOption, silentAutoCache: true),
-        );
-      }
     } else {
       setState(() {
         _playingKey = null;
@@ -2116,7 +2300,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                 )
               : null,
           content: Text(
-            'تعذر تشغيل ($displayTitle). تحقق من الرابط أو توفر الملف.',
+            'تعذر تشغيل ($displayTitle). تحقق من اتصال الإنترنت.',
             style: TextStyle(fontFamily: _activeFont),
           ),
         ),
@@ -2962,7 +3146,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
     int surahNumber,
     String surahTitle,
   ) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
     try {
       try {
         final uri = Uri.parse(
@@ -3290,7 +3475,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                ] else if (option.isOnline && _localPathForOption(option) != null) ...[
+                ] else if (option.isOnline &&
+                    _localPathForOption(option) != null) ...[
                   InkWell(
                     customBorder: const CircleBorder(),
                     onTap: () => unawaited(_deleteDownloadedAudio(option)),
