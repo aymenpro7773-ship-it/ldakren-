@@ -69,7 +69,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         val prayerName = intent.getStringExtra(
             AdhanScheduler.EXTRA_PRAYER_NAME
         ) ?: intent.getStringExtra("prayer_name")
-        ?: "الصلاة"
+            ?: "الصلاة"
 
         val hour = intent.getIntExtra(
             AdhanScheduler.EXTRA_PRAYER_HOUR,
@@ -91,10 +91,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         } else {
             intent.getStringExtra("prayer_time") ?: ""
         }
-
-        val prayerIndex = AdhanScheduler.FIVE_PRAYERS.indexOf(
-            prayerName
-        )
 
         val pendingResult = goAsync()
 
@@ -119,21 +115,26 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     Context.MODE_PRIVATE
                 )
 
+                // التحقق من تفعيل الأذان العام
                 if (!prefs.getBoolean(MASTER_KEY, true)) {
                     Log.d(TAG, "Adhan master disabled")
                     return@Thread
                 }
 
-                if (isPrayerDisabled(
+                // التحقق من أن الصلاة غير معطّلة من Flutter
+                if (
+                    isPrayerDisabled(
                         prefs.getString(DISABLED_KEY, null),
                         prayerName
                     )
                 ) {
-                    Log.d(TAG, "$prayerName disabled")
+                    Log.d(TAG, "$prayerName disabled in Flutter")
                     return@Thread
                 }
 
-                if (!AdhanScheduler.isPrayerEnabled(
+                // التحقق من إعدادات الجدولة الأصلية في Android
+                if (
+                    !AdhanScheduler.isPrayerEnabled(
                         context,
                         prayerName
                     )
@@ -142,13 +143,53 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     return@Thread
                 }
 
-                if (!AdhanPlaybackService.claimPrayerSlotIfFresh(
+                /*
+                 * إعادة جدولة الصلاة لليوم التالي قبل فحص التكرار.
+                 *
+                 * هذا مهم حتى لو كان التنبيه الحالي مكررًا،
+                 * لأن المنبّه الحالي قد يكون آخر Alarm مجدول.
+                 *
+                 * يشترط توفر الساعة والدقيقة الصحيحتين.
+                 */
+                if (hour in 0..23 && minute in 0..59) {
+                    try {
+                        AdhanScheduler.scheduleNextDay(
+                            context,
+                            prayerName,
+                            hour,
+                            minute
+                        )
+
+                        Log.d(
+                            TAG,
+                            "Next day alarm scheduled for $prayerName"
+                        )
+                    } catch (e: Exception) {
+                        Log.e(
+                            TAG,
+                            "Failed to schedule next day for $prayerName",
+                            e
+                        )
+                    }
+                } else {
+                    Log.w(
+                        TAG,
+                        "Invalid prayer time; cannot schedule next day"
+                    )
+                }
+
+                // منع تكرار نفس الأذان خلال فترة الحماية
+                if (
+                    !AdhanPlaybackService.claimPrayerSlotIfFresh(
                         context,
                         prayerName,
                         prayerTime
                     )
                 ) {
-                    Log.d(TAG, "Duplicate adhan ignored: $prayerName")
+                    Log.d(
+                        TAG,
+                        "Duplicate adhan ignored: $prayerName"
+                    )
                     return@Thread
                 }
 
@@ -172,6 +213,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     )
                 }
 
+                // عرض التنبيه العائم إذا كانت الصلاحية متاحة
                 showOverlayIfAllowed(
                     context,
                     prayerName,
@@ -184,7 +226,11 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 )
 
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to process adhan alarm", e)
+                Log.e(
+                    TAG,
+                    "Failed to process adhan alarm",
+                    e
+                )
 
                 showSilentPrayerNotification(
                     context,
@@ -234,7 +280,11 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 serviceIntent
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Unable to start adhan playback service", e)
+            Log.e(
+                TAG,
+                "Unable to start adhan playback service",
+                e
+            )
 
             showSilentPrayerNotification(
                 context,
@@ -296,19 +346,30 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 context.startService(overlayIntent)
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Unable to show adhan overlay", e)
+            Log.e(
+                TAG,
+                "Unable to show adhan overlay",
+                e
+            )
         }
     }
 
     private fun dismissAlert(context: Context) {
-        val manager = context.getSystemService(
-            Context.NOTIFICATION_SERVICE
-        ) as NotificationManager
+        try {
+            val manager = context.getSystemService(
+                Context.NOTIFICATION_SERVICE
+            ) as NotificationManager
 
-        manager.cancel(ALERT_NOTIFICATION_ID)
+            manager.cancel(ALERT_NOTIFICATION_ID)
+        } catch (_: Exception) {
+        }
 
         AdhanPlaybackService.stopActiveInstance()
-        DhikrOverlayService.hideActiveOverlay()
+
+        try {
+            DhikrOverlayService.hideActiveOverlay()
+        } catch (_: Exception) {
+        }
     }
 
     private fun isPrayerDisabled(
@@ -323,7 +384,13 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             (0 until array.length()).any {
                 array.optString(it) == prayerName
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(
+                TAG,
+                "Failed to read disabled prayers list",
+                e
+            )
+
             false
         }
     }
