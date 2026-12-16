@@ -1176,7 +1176,7 @@ class NotificationService {
             'dhikr',
             'content',
             'arabic',
-            'title'
+            'title',
           ]) {
             if (node[key] is String) {
               addItem(node[key]);
@@ -1590,7 +1590,7 @@ class NotificationService {
     await _hideAudioShadeNotification();
   }
 
-  static Future<Map<String, int>?> getAudioProgress() async {
+  static Future?> getAudioProgress() async {
     try {
       if (_currentAudioSession == null) return null;
       if (_nativeAudioSession) {
@@ -1796,6 +1796,21 @@ class NotificationService {
     } catch (_) {}
   }
 
+  static Future<void> requestIgnoreBatteryOptimizationsIfNeeded() async {
+    if (!_isAndroid) return;
+    try {
+      final bool alreadyIgnored = await _overlayChannel.invokeMethod<bool>(
+            'isIgnoringBatteryOptimizations',
+          ) ??
+          false;
+      if (!alreadyIgnored) {
+        await _overlayChannel.invokeMethod<bool>(
+          'requestIgnoreBatteryOptimizations',
+        );
+      }
+    } catch (_) {}
+  }
+
   static Future<void> requestOverlayPermission() async {
     if (!_isAndroid) return;
     await hideBlackOverlayCompletely();
@@ -1881,6 +1896,7 @@ class NotificationService {
         try {
           await androidPlugin.requestNotificationsPermission();
         } catch (_) {}
+        await requestIgnoreBatteryOptimizationsIfNeeded();
         await androidPlugin.createNotificationChannel(
           const AndroidNotificationChannel(
             _audioChannelId,
@@ -2870,7 +2886,7 @@ class NotificationService {
         return;
       }
 
-      final List<Map<String, dynamic>> nativePrayers = [];
+      final List> nativePrayers = [];
       final Set<String> seenPrayers = {};
 
       for (final entry in prayerTimes.entries) {
@@ -2929,7 +2945,7 @@ class NotificationService {
     }
   }
 
-  static Future<Map<String, dynamic>> _loadNotificationTabOptions() async {
+  static Future> _loadNotificationTabOptions() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('azkari_notif_tab_state_v1');
     if (raw == null || raw.isEmpty) return <String, dynamic>{};
