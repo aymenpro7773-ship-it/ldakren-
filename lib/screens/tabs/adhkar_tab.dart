@@ -665,7 +665,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       setState(() => _selectedIndex = clamped);
     }
     if (animatePage && _pageController.hasClients) {
-      final currentPage = _pageController.page?.round() ?? _pageController.initialPage;
+      final currentPage =
+          _pageController.page?.round() ?? _pageController.initialPage;
       if (currentPage != clamped) {
         unawaited(
           _pageController.animateToPage(
