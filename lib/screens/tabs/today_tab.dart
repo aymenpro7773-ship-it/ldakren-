@@ -88,6 +88,7 @@ class _TodayTabState extends State<TodayTab> {
   bool _isRefreshingPrayers = false;
   bool _isManualPrayerMode = false;
   int _hijriDayOffset = 0;
+  int _animSessionId = 0;
   Map<String, int> _liveStats = <String, int>{};
   StreamSubscription<dynamic>? _historySub;
 
@@ -133,11 +134,12 @@ class _TodayTabState extends State<TodayTab> {
   void initState() {
     super.initState();
     _liveStats = Map<String, int>.from(widget.stats);
+    _animSessionId++;
     _loadHijriOffset();
     _loadAdhanVolumes();
-    _refreshTasbihFromHub();
+    _refreshTasbihFromHub(triggerAnim: true);
     _historySub = AzkariHubService.historyStream.listen((_) {
-      _refreshTasbihFromHub();
+      _refreshTasbihFromHub(triggerAnim: true);
     });
     _loadPrayersAndLocation(forceAutoCompute: false);
   }
@@ -150,6 +152,7 @@ class _TodayTabState extends State<TodayTab> {
         ..._liveStats,
         ...widget.stats,
       };
+      _animSessionId++;
     }
   }
 
@@ -159,19 +162,23 @@ class _TodayTabState extends State<TodayTab> {
     super.dispose();
   }
 
-  Future<void> _refreshTasbihFromHub() async {
+  Future<void> _refreshTasbihFromHub({bool triggerAnim = false}) async {
     try {
       final rawTotal = await AzkariHubService.getTasbihCount();
       final int tasbihTotal = rawTotal is int ? rawTotal : 0;
       if (!mounted) return;
       final current =
           _liveStats['tasbihCount'] ?? widget.stats['tasbihCount'] ?? 0;
+      final nextTasbih = tasbihTotal > current ? tasbihTotal : current;
       setState(() {
         _liveStats = {
           ..._liveStats,
           ...widget.stats,
-          'tasbihCount': tasbihTotal > current ? tasbihTotal : current,
+          'tasbihCount': nextTasbih,
         };
+        if (triggerAnim) {
+          _animSessionId++;
+        }
       });
     } catch (_) {}
   }
@@ -764,7 +771,7 @@ class _TodayTabState extends State<TodayTab> {
     Color textColor,
     Color subColor,
   ) {
-    _refreshTasbihFromHub();
+    _refreshTasbihFromHub(triggerAnim: true);
     final dhikrCount =
         _statValue(['adhkarCompleted', 'adhkar', 'dhikr', 'totalAdhkar']);
     final tasbihCount = _statValue(['tasbihCount', 'tasbih', 'subhanallah']);
@@ -932,8 +939,9 @@ class _TodayTabState extends State<TodayTab> {
               color: color.withOpacity(0.15),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Text(
-              '$value',
+            child: _AnimatedNumberLabel(
+              value: value,
+              animKey: '$_animSessionId-$label-$value',
               style: TextStyle(
                 fontFamily: widget.fontFamily,
                 fontWeight: FontWeight.bold,
@@ -953,7 +961,7 @@ class _TodayTabState extends State<TodayTab> {
     Color cardColor,
   ) async {
     await widget.onStoryRead();
-    await _refreshTasbihFromHub();
+    await _refreshTasbihFromHub(triggerAnim: true);
     if (!mounted) return;
 
     showModalBottomSheet<void>(
@@ -1374,9 +1382,106 @@ class _TodayTabState extends State<TodayTab> {
               );
             }).toList(),
           ),
+          const SizedBox(height: 16),
+
+          // ==================== 3. إحصائيات الذكر والتسبيح (مباشرة أسفل المواقيت) ====================
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: borderColor),
+              boxShadow: [
+                BoxShadow(
+                  color: isDark
+                      ? Colors.black.withOpacity(0.32)
+                      : Colors.black.withOpacity(0.06),
+                  blurRadius: 12,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.insights_rounded, color: accent, size: 19),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'إحصائيات الذكر والتسبيح',
+                        style: TextStyle(
+                          fontFamily: widget.fontFamily,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14 * widget.appFontScale,
+                          color: textColor,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _openStatsSheet(
+                        accent,
+                        secondaryAccent,
+                        cardBg,
+                        textColor,
+                        subColor,
+                      ),
+                      child: Text(
+                        'تفاصيل',
+                        style: TextStyle(
+                          fontFamily: widget.fontFamily,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12 * widget.appFontScale,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        label: 'الأذكار',
+                        count: dhikrCount,
+                        icon: Icons.auto_awesome_rounded,
+                        color: accent,
+                        bg: innerBg,
+                        isDark: isDark,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        label: 'تسبيح',
+                        count: tasbihCount,
+                        icon: Icons.fingerprint_rounded,
+                        color: secondaryAccent,
+                        bg: innerBg,
+                        isDark: isDark,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        label: 'ورد وقصص',
+                        count: wirdCount + storiesCount,
+                        icon: Icons.spa_rounded,
+                        color: const Color(0xFF10B981),
+                        bg: innerBg,
+                        isDark: isDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 18),
 
-          // ==================== 3. خدمات المسلم (شبكة أنيقة 3 أعمدة) ====================
+          // ==================== 4. خدمات المسلم (شبكة أنيقة 3 أعمدة) ====================
           Row(
             children: [
               Icon(Icons.grid_view_rounded, color: accent, size: 18),
@@ -1459,88 +1564,6 @@ class _TodayTabState extends State<TodayTab> {
             },
           ),
           const SizedBox(height: 16),
-
-          // ==================== 4. إحصائيات الذكر والتسبيح ====================
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: borderColor),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.insights_rounded, color: accent, size: 19),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'إحصائيات الذكر والتسبيح',
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14 * widget.appFontScale,
-                          color: textColor,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => _openStatsSheet(
-                        accent,
-                        secondaryAccent,
-                        cardBg,
-                        textColor,
-                        subColor,
-                      ),
-                      child: Text(
-                        'تفاصيل',
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12 * widget.appFontScale,
-                          color: accent,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildMiniStatCard(
-                        label: 'الأذكار',
-                        count: dhikrCount,
-                        color: accent,
-                        bg: innerBg,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildMiniStatCard(
-                        label: 'تسبيح',
-                        count: tasbihCount,
-                        color: secondaryAccent,
-                        bg: innerBg,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildMiniStatCard(
-                        label: 'ورد وقصص',
-                        count: wirdCount + storiesCount,
-                        color: const Color(0xFF10B981),
-                        bg: innerBg,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
 
           // ==================== 5. التاريخ الهجري + في مثل هذا اليوم ====================
           Container(
@@ -1802,39 +1825,116 @@ class _TodayTabState extends State<TodayTab> {
   Widget _buildMiniStatCard({
     required String label,
     required int count,
+    required IconData icon,
     required Color color,
     required Color bg,
+    required bool isDark,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.25)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color.withOpacity(isDark ? 0.22 : 0.14),
+            bg,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border(
+          top: BorderSide(color: color.withOpacity(0.55), width: 1.5),
+          left: BorderSide(color: color.withOpacity(0.25), width: 1.0),
+          right: BorderSide(color: color.withOpacity(0.25), width: 1.0),
+          bottom: BorderSide(color: color.withOpacity(0.65), width: 3.0),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(isDark ? 0.24 : 0.14),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+          if (!isDark)
+            BoxShadow(
+              color: Colors.white.withOpacity(0.75),
+              blurRadius: 4,
+              offset: const Offset(0, -1),
+            ),
+        ],
       ),
       child: Column(
         children: [
-          Text(
-            '$count',
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.16),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 17, color: color),
+          ),
+          const SizedBox(height: 7),
+          _AnimatedNumberLabel(
+            value: count,
+            animKey: '$_animSessionId-$label-$count',
             style: TextStyle(
               fontFamily: widget.fontFamily,
               fontWeight: FontWeight.bold,
-              fontSize: 15.5 * widget.appFontScale,
+              fontSize: 16.5 * widget.appFontScale,
               color: color,
             ),
           ),
           const SizedBox(height: 2),
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: widget.fontFamily,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               fontSize: 11 * widget.appFontScale,
-              color: color.withOpacity(0.9),
+              color: color.withOpacity(0.92),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AnimatedNumberLabel extends StatelessWidget {
+  final int value;
+  final String animKey;
+  final TextStyle style;
+
+  const _AnimatedNumberLabel({
+    required this.value,
+    required this.animKey,
+    required this.style,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final safeTarget = value < 0 ? 0 : value;
+    final durationMs = safeTarget == 0
+        ? 250
+        : (safeTarget * 22).clamp(550, 1400);
+
+    return TweenAnimationBuilder<double>(
+      key: ValueKey<String>(animKey),
+      tween: Tween<double>(begin: 0, end: safeTarget.toDouble()),
+      duration: Duration(milliseconds: durationMs),
+      curve: Curves.easeOutCubic,
+      builder: (context, animatedVal, _) {
+        final displayInt = animatedVal.round();
+        return Text(
+          '$displayInt',
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.fade,
+          style: style,
+        );
+      },
     );
   }
 }
