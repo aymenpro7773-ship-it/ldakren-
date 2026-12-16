@@ -1,9 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/notification_service.dart';
@@ -101,10 +98,6 @@ class SettingsTab extends StatefulWidget {
 
 class _SettingsTabState extends State<SettingsTab> {
   static const String _prefsKey = 'azkari_settings_tab_state_v1';
-  static const MethodChannel _overlayChannel =
-      MethodChannel('muslim_adhkar/overlay_channel');
-  static const String _appDownloadUrl =
-      'https://github.com/aymenpro7773-ship-it/adkar/releases';
 
   static const List<String> _fonts = [
     'Amiri',
@@ -112,8 +105,6 @@ class _SettingsTabState extends State<SettingsTab> {
     'Tajawal',
     'Almarai',
   ];
-
-  bool _exportingApk = false;
 
   @override
   void initState() {
@@ -219,160 +210,6 @@ class _SettingsTabState extends State<SettingsTab> {
       }),
     );
     await _syncToNotificationService(next);
-  }
-
-  Future<void> _shareApkFile(BuildContext tileCtx, String fontFamily) async {
-    if (_exportingApk) return;
-    setState(() => _exportingApk = true);
-    const shareText =
-        'تطبيق أذكاري — للأذكار اليومية، أذكار الصباح والمساء، المسبحة الذكية، القبلة، ومواقيت الصلاة والأذان.';
-    try {
-      final apkPath = await _overlayChannel.invokeMethod<String>('exportOwnApk');
-      if (apkPath == null || apkPath.isEmpty) {
-        throw StateError('APK path empty');
-      }
-      final box = tileCtx.findRenderObject() as RenderBox?;
-      final origin =
-          box != null ? (box.localToGlobal(Offset.zero) & box.size) : null;
-      await Share.shareXFiles(
-        [
-          XFile(
-            apkPath,
-            mimeType: 'application/vnd.android.package-archive',
-            name: 'Azkari.apk',
-          ),
-        ],
-        text: shareText,
-        subject: 'تطبيق أذكاري (APK)',
-        sharePositionOrigin: origin,
-      );
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'تعذر تصدير ملف APK، تأكد من تحديث MainActivity.kt أو استخدم مشاركة الرابط.',
-            style: TextStyle(fontFamily: fontFamily),
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _exportingApk = false);
-    }
-  }
-
-  Future<void> _shareAppLink(BuildContext tileCtx, String fontFamily) async {
-    const shareText =
-        'تطبيق أذكاري — للأذكار اليومية، أذكار الصباح والمساء، المسبحة الذكية، القبلة، ومواقيت الصلاة والأذان.\n\nرابط التحميل:\n$_appDownloadUrl';
-    try {
-      final box = tileCtx.findRenderObject() as RenderBox?;
-      final origin =
-          box != null ? (box.localToGlobal(Offset.zero) & box.size) : null;
-      await Share.share(
-        shareText,
-        subject: 'تطبيق أذكاري',
-        sharePositionOrigin: origin,
-      );
-    } catch (_) {
-      await Clipboard.setData(const ClipboardData(text: shareText));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'تم نسخ رابط ووصف التطبيق إلى الحافظة.',
-            style: TextStyle(fontFamily: fontFamily),
-          ),
-        ),
-      );
-    }
-  }
-
-  void _openShareSheet(BuildContext tileCtx, AppSettingsState st) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primary = Theme.of(context).colorScheme.primary;
-    final gold = isDark ? AppColors.darkGold : AppColors.warmGold;
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Theme.of(context).cardColor,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'مشاركة تطبيق أذكاري',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16 * st.appFontScale,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
-                  ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: primary.withOpacity(0.14),
-                      child: Icon(Icons.android_rounded, color: primary),
-                    ),
-                    title: Text(
-                      'إرسال ملف التطبيق (APK)',
-                      style: TextStyle(
-                        fontFamily: st.fontFamily,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    subtitle: Text(
-                      'إرسال ملف التثبيت مباشرة عبر واتساب أو تيليجرام',
-                      style: TextStyle(
-                        fontFamily: st.fontFamily,
-                        fontSize: 12 * st.appFontScale,
-                      ),
-                    ),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _shareApkFile(tileCtx, st.fontFamily);
-                    },
-                  ),
-                  const Divider(height: 1),
-                ],
-                ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: gold.withOpacity(0.14),
-                    child: Icon(Icons.link_rounded, color: gold),
-                  ),
-                  title: Text(
-                    'مشاركة نص ورابط التحميل',
-                    style: TextStyle(
-                      fontFamily: st.fontFamily,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'مشاركة وصف التطبيق مع رابط التحميل',
-                    style: TextStyle(
-                      fontFamily: st.fontFamily,
-                      fontSize: 12 * st.appFontScale,
-                    ),
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _shareAppLink(tileCtx, st.fontFamily);
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> _pickClock({
@@ -779,39 +616,6 @@ class _SettingsTabState extends State<SettingsTab> {
                   onChanged: widget.onToggleFastingTab,
                 ),
               ],
-              const Divider(height: 1),
-              Builder(
-                builder: (tileCtx) => ListTile(
-                  leading: _exportingApk
-                      ? SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: primary,
-                          ),
-                        )
-                      : Icon(Icons.share_rounded, color: primary),
-                  title: Text(
-                    'شارك التطبيق',
-                    style: TextStyle(
-                      fontFamily: st.fontFamily,
-                      fontWeight: FontWeight.bold,
-                      fontSize: bodySize,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'إرسال ملف APK أو رابط التحميل',
-                    style: TextStyle(
-                      fontFamily: st.fontFamily,
-                      fontSize: smallSize,
-                      color: subColor,
-                    ),
-                  ),
-                  trailing: const Icon(Icons.chevron_left_rounded),
-                  onTap: () => _openShareSheet(tileCtx, st),
-                ),
-              ),
             ],
           ),
         ),
