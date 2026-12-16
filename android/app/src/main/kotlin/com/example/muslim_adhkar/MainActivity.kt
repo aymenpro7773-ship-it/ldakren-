@@ -1,5 +1,7 @@
+
 package com.example.muslim_adhkar
 
+import android.app.Activity
 import android.app.AlarmManager
 import android.content.Intent
 import android.graphics.Color
@@ -8,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.PowerManager
 import android.provider.Settings
+import android.provider.OpenableColumns
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -19,6 +22,11 @@ import kotlin.math.abs
 class MainActivity : FlutterActivity() {
     private val overlayChannel = "muslim_adhkar/overlay_channel"
     private val adhanChannel = "muslim_adhkar/adhan_channel"
+    private val deviceAudioChannel = "azkari/device_audio_picker"
+
+    private val AUDIO_PICKER_REQUEST = 7582
+    private var pendingAudioResult: MethodChannel.Result? = null
+
     private var overlayMethodChannel: MethodChannel? = null
 
     private var pendingOverlay: Map<*, *>? = null
@@ -28,6 +36,51 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        // اختيار ملف صوتي من الهاتف
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            deviceAudioChannel
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "pickAudio" -> {
+                    if (pendingAudioResult != null) {
+                        result.error(
+                            "PICKER_BUSY",
+                            "يوجد طلب اختيار صوت قيد التنفيذ",
+                            null
+                        )
+                        return@setMethodCallHandler
+                    }
+
+                    try {
+                        pendingAudioResult = result
+
+                        val pickerIntent = Intent(
+                            Intent.ACTION_OPEN_DOCUMENT
+                        ).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "audio/*"
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+
+                        startActivityForResult(
+                            pickerIntent,
+                            AUDIO_PICKER_REQUEST
+                        )
+                    } catch (e: Exception) {
+                        pendingAudioResult = null
+                        result.error(
+                            "AUDIO_PICKER_ERROR",
+                            e.message,
+                            null
+                        )
+                    }
+                }
+
+                else -> result.notImplemented()
+            }
+        }
 
         val overlayMethod = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -470,7 +523,99 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
         dispatchOpenSection(intent)
+    }
+
+    // استيراد الصوت المختار إلى مساحة التطبيق الخاصة
+    private fun importSelectedAudio(uri: Uri): Map<String, String> {
+        var originalName = "audio_${System.currentTimeMillis()}.mp3"
+
+        try {
+            contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(
+                        OpenableColumns.DISPLAY_NAME
+                    )
+                    if (index >= 0) {
+                        originalName =
+                            cursor.getString(index) ?: originalName
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        val safeName = originalName
+            .replace(Regex("[^\\p{L}\\p{N}._ -]"), "_")
+            .trim()
+            .ifEmpty { "audio.mp3" }
+
+        val extension = safeName
+            .substringAfterLast(".", "mp3")
+            .lowercase()
+            .takeIf { it.matches(Regex("[a-z0-9]{1,10}")) }
+            ?: "mp3"
+
+        val audioDirectory = File(filesDir, "imported_audio")
+
+        if (!audioDirectory.exists() && !audioDirectory.mkdirs()) {
+            throw Exception("تعذر إنشاء مجلد الملفات الصوتية")
+        }
+
+        val destination = File(
+            audioDirectory,
+            "audio_${System.currentTimeMillis()}.$extension"
+        )
+
+        contentResolver.openInputStream(uri)?.use { input ->
+            destination.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        } ?: throw Exception("تعذر قراءة الملف الصوتي")
+
+        return mapOf(
+            "path" to destination.absolutePath,
+            "name" to safeName
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode != AUDIO_PICKER_REQUEST) return
+
+        val callback = pendingAudioResult
+        pendingAudioResult = null
+
+        if (callback == null) return
+
+        if (resultCode != Activity.RESULT_OK || data?.data == null) {
+            callback.success(null)
+            return
+        }
+
+        try {
+            val importedAudio = importSelectedAudio(data.data!!)
+            callback.success(importedAudio)
+        } catch (e: Exception) {
+            callback.error(
+                "AUDIO_IMPORT_ERROR",
+                e.message ?: "تعذر استيراد الملف الصوتي",
+                null
+            )
+        }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
