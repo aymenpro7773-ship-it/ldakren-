@@ -1,3 +1,4 @@
+
 package com.example.muslim_adhkar
 
 import android.Manifest
@@ -16,142 +17,312 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
+import java.util.Locale
 
 class AdhanAlarmReceiver : BroadcastReceiver() {
 
     companion object {
-        const val ACTION_DISMISS_ALERT = "com.example.muslim_adhkar.DISMISS_ADHAN_ALERT"
-        const val ACTION_TRIGGER_PLAY_ADHAN = "com.example.muslim_adhkar.TRIGGER_PLAY_ADHAN_FROM_NOTIF"
-        private const val ALERT_CHANNEL_ID = "adhan_alert_actions_v2"
+        const val ACTION_DISMISS_ALERT =
+            "com.example.muslim_adhkar.DISMISS_ADHAN_ALERT"
+
+        const val ACTION_TRIGGER_PLAY_ADHAN =
+            "com.example.muslim_adhkar.TRIGGER_PLAY_ADHAN_FROM_NOTIF"
+
+        private const val TAG = "AdhanAlarmReceiver"
+
+        private const val ALERT_CHANNEL_ID =
+            "adhan_alert_actions_v2"
+
         private const val ALERT_NOTIFICATION_ID = 7302
-        private const val MASTER_KEY = "flutter.azkari_adhan_master_enabled_v1"
-        private const val AUDIO_KEY = "flutter.azkari_adhan_audio_enabled_v1"
-        private const val DISABLED_KEY = "flutter.azkari_adhan_disabled_prayers_v1"
+
+        private const val MASTER_KEY =
+            "flutter.azkari_adhan_master_enabled_v1"
+
+        private const val AUDIO_KEY =
+            "flutter.azkari_adhan_audio_enabled_v1"
+
+        private const val DISABLED_KEY =
+            "flutter.azkari_adhan_disabled_prayers_v1"
+
+        private const val FLUTTER_PREFS =
+            "FlutterSharedPreferences"
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent
+    ) {
         if (intent.action == ACTION_DISMISS_ALERT) {
-            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                .cancel(ALERT_NOTIFICATION_ID)
-            AdhanPlaybackService.stopActiveInstance()
-            DhikrOverlayService.hideActiveOverlay()
+            dismissAlert(context)
             return
         }
-
-        val prayerName = intent.getStringExtra("prayer_name") ?: "الصلاة"
-        val prayerTime = intent.getStringExtra("prayer_time") ?: ""
-        val prayerIndex = intent.getIntExtra("prayer_index", -1)
 
         if (intent.action == ACTION_TRIGGER_PLAY_ADHAN) {
-            val serviceIntent = Intent(context, AdhanPlaybackService::class.java).apply {
-                action = AdhanPlaybackService.ACTION_PLAY
-                putExtra(AdhanPlaybackService.EXTRA_PRAYER_NAME, prayerName)
-                putExtra(AdhanPlaybackService.EXTRA_PRAYER_TIME, prayerTime)
-            }
-            try {
-                ContextCompat.startForegroundService(context, serviceIntent)
-            } catch (_: Exception) {
-                try { context.startService(serviceIntent) } catch (_: Exception) {}
-            }
+            startAdhanPlayback(
+                context,
+                intent.getStringExtra("prayer_name") ?: "الصلاة",
+                intent.getStringExtra("prayer_time") ?: ""
+            )
             return
         }
 
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val wakeLock = try {
-            pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "azkari:adhan_receiver")?.apply {
-                setReferenceCounted(false)
-                acquire(10_000L)
-            }
-        } catch (_: Exception) {
-            null
+        val prayerName = intent.getStringExtra(
+            AdhanScheduler.EXTRA_PRAYER_NAME
+        ) ?: intent.getStringExtra("prayer_name")
+        ?: "الصلاة"
+
+        val hour = intent.getIntExtra(
+            AdhanScheduler.EXTRA_PRAYER_HOUR,
+            -1
+        )
+
+        val minute = intent.getIntExtra(
+            AdhanScheduler.EXTRA_PRAYER_MINUTE,
+            -1
+        )
+
+        val prayerTime = if (hour in 0..23 && minute in 0..59) {
+            String.format(
+                Locale.US,
+                "%02d:%02d",
+                hour,
+                minute
+            )
+        } else {
+            intent.getStringExtra("prayer_time") ?: ""
         }
 
-        try {
-            val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            if (!prefs.getBoolean(MASTER_KEY, true)) return
-            if (isPrayerDisabled(prefs.getString(DISABLED_KEY, null), prayerName)) {
-                if (prayerIndex in 0..4) AdhanScheduler.scheduleNextDay(context, prayerIndex)
-                return
-            }
+        val prayerIndex = AdhanScheduler.FIVE_PRAYERS.indexOf(
+            prayerName
+        )
 
-            if (!AdhanPlaybackService.claimPrayerSlotIfFresh(context, prayerName, prayerTime)) {
-                if (prayerIndex in 0..4) AdhanScheduler.scheduleNextDay(context, prayerIndex)
-                return
-            }
+        val pendingResult = goAsync()
 
-            val soundEnabled = prefs.getBoolean(AUDIO_KEY, true)
-            if (soundEnabled) {
-                val serviceIntent = Intent(context, AdhanPlaybackService::class.java).apply {
-                    action = AdhanPlaybackService.ACTION_PLAY
-                    putExtra(AdhanPlaybackService.EXTRA_PRAYER_NAME, prayerName)
-                    putExtra(AdhanPlaybackService.EXTRA_PRAYER_TIME, prayerTime)
+        Thread {
+            var wakeLock: PowerManager.WakeLock? = null
+
+            try {
+                val pm = context.getSystemService(
+                    Context.POWER_SERVICE
+                ) as? PowerManager
+
+                wakeLock = pm?.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK,
+                    "azkari:adhan_receiver"
+                )?.apply {
+                    setReferenceCounted(false)
+                    acquire(15000L)
                 }
-                try {
-                    ContextCompat.startForegroundService(context, serviceIntent)
-                } catch (_: Exception) {
-                    showSilentPrayerNotification(context, prayerName, prayerTime, offerPlayButton = true)
-                }
-            } else {
-                showSilentPrayerNotification(context, prayerName, prayerTime, offerPlayButton = false)
-            }
 
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)) {
-                val overlayIntent = Intent(
+                val prefs = context.getSharedPreferences(
+                    FLUTTER_PREFS,
+                    Context.MODE_PRIVATE
+                )
+
+                if (!prefs.getBoolean(MASTER_KEY, true)) {
+                    Log.d(TAG, "Adhan master disabled")
+                    return@Thread
+                }
+
+                if (isPrayerDisabled(
+                        prefs.getString(DISABLED_KEY, null),
+                        prayerName
+                    )
+                ) {
+                    Log.d(TAG, "$prayerName disabled")
+                    return@Thread
+                }
+
+                if (!AdhanScheduler.isPrayerEnabled(
+                        context,
+                        prayerName
+                    )
+                ) {
+                    Log.d(TAG, "$prayerName native disabled")
+                    return@Thread
+                }
+
+                if (!AdhanPlaybackService.claimPrayerSlotIfFresh(
+                        context,
+                        prayerName,
+                        prayerTime
+                    )
+                ) {
+                    Log.d(TAG, "Duplicate adhan ignored: $prayerName")
+                    return@Thread
+                }
+
+                val soundEnabled = prefs.getBoolean(
+                    AUDIO_KEY,
+                    true
+                )
+
+                if (soundEnabled) {
+                    startAdhanPlayback(
+                        context,
+                        prayerName,
+                        prayerTime
+                    )
+                } else {
+                    showSilentPrayerNotification(
+                        context,
+                        prayerName,
+                        prayerTime,
+                        offerPlayButton = false
+                    )
+                }
+
+                showOverlayIfAllowed(
                     context,
-                    DhikrOverlayService::class.java
-                ).apply {
-                    action = DhikrOverlayService.ACTION_SHOW
-                    putExtra(
-                        "title",
-                        if (prayerTime.isNotEmpty()) "أذان $prayerName ($prayerTime)" else "أذان $prayerName"
-                    )
-                    putExtra(
-                        "body",
-                        "حَيَّ عَلَى الصَّلَاةِ • حَيَّ عَلَى الْفَلَاحِ\nاستعد للصلاة واغتنم أجر الوقت والذكر."
-                    )
-                    putExtra("isAdhan", true)
-                    putExtra("prayerName", prayerName)
-                    putExtra("prayerTime", prayerTime)
-                    putExtra("iconShapeName", "مسجد")
-                    putExtra("placement", "أعلى الشاشة")
-                    putExtra("shapeIndex", 1)
-                }
+                    prayerName,
+                    prayerTime
+                )
+
+                Log.d(
+                    TAG,
+                    "Adhan triggered for $prayerName at $prayerTime"
+                )
+
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to process adhan alarm", e)
+
+                showSilentPrayerNotification(
+                    context,
+                    prayerName,
+                    prayerTime,
+                    offerPlayButton = true
+                )
+
+            } finally {
                 try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        context.startForegroundService(overlayIntent)
-                    } else {
-                        context.startService(overlayIntent)
+                    if (wakeLock?.isHeld == true) {
+                        wakeLock.release()
                     }
                 } catch (_: Exception) {
                 }
-            }
 
-            if (prayerIndex in 0..4) {
-                AdhanScheduler.scheduleNextDay(
-                    context,
-                    prayerIndex
-                )
+                pendingResult.finish()
             }
-        } catch (e: Exception) {
-            Log.e(
-                "AdhanAlarmReceiver",
-                "Failed to start Adhan",
-                e
+        }.start()
+    }
+
+    private fun startAdhanPlayback(
+        context: Context,
+        prayerName: String,
+        prayerTime: String
+    ) {
+        val serviceIntent = Intent(
+            context,
+            AdhanPlaybackService::class.java
+        ).apply {
+            action = AdhanPlaybackService.ACTION_PLAY
+
+            putExtra(
+                AdhanPlaybackService.EXTRA_PRAYER_NAME,
+                prayerName
             )
-            showSilentPrayerNotification(context, prayerName, prayerTime, offerPlayButton = true)
-        } finally {
-            try {
-                if (wakeLock?.isHeld == true) wakeLock.release()
-            } catch (_: Exception) {
-            }
+
+            putExtra(
+                AdhanPlaybackService.EXTRA_PRAYER_TIME,
+                prayerTime
+            )
+        }
+
+        try {
+            ContextCompat.startForegroundService(
+                context,
+                serviceIntent
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Unable to start adhan playback service", e)
+
+            showSilentPrayerNotification(
+                context,
+                prayerName,
+                prayerTime,
+                offerPlayButton = true
+            )
         }
     }
 
-    private fun isPrayerDisabled(raw: String?, prayerName: String): Boolean {
+    private fun showOverlayIfAllowed(
+        context: Context,
+        prayerName: String,
+        prayerTime: String
+    ) {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !Settings.canDrawOverlays(context)
+        ) {
+            return
+        }
+
+        val overlayIntent = Intent(
+            context,
+            DhikrOverlayService::class.java
+        ).apply {
+            action = DhikrOverlayService.ACTION_SHOW
+
+            putExtra(
+                "title",
+                if (prayerTime.isNotEmpty()) {
+                    "أذان $prayerName ($prayerTime)"
+                } else {
+                    "أذان $prayerName"
+                }
+            )
+
+            putExtra(
+                "body",
+                "حَيَّ عَلَى الصَّلَاةِ • حَيَّ عَلَى الْفَلَاحِ\n" +
+                    "استعد للصلاة واغتنم أجر الوقت والذكر."
+            )
+
+            putExtra("isAdhan", true)
+            putExtra("prayerName", prayerName)
+            putExtra("prayerTime", prayerTime)
+            putExtra("iconShapeName", "مسجد")
+            putExtra("placement", "أعلى الشاشة")
+            putExtra("shapeIndex", 1)
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ContextCompat.startForegroundService(
+                    context,
+                    overlayIntent
+                )
+            } else {
+                context.startService(overlayIntent)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Unable to show adhan overlay", e)
+        }
+    }
+
+    private fun dismissAlert(context: Context) {
+        val manager = context.getSystemService(
+            Context.NOTIFICATION_SERVICE
+        ) as NotificationManager
+
+        manager.cancel(ALERT_NOTIFICATION_ID)
+
+        AdhanPlaybackService.stopActiveInstance()
+        DhikrOverlayService.hideActiveOverlay()
+    }
+
+    private fun isPrayerDisabled(
+        raw: String?,
+        prayerName: String
+    ): Boolean {
         if (raw.isNullOrBlank()) return false
+
         return try {
             val array = JSONArray(raw)
-            (0 until array.length()).any { array.optString(it) == prayerName }
+
+            (0 until array.length()).any {
+                array.optString(it) == prayerName
+            }
         } catch (_: Exception) {
             false
         }
@@ -163,12 +334,20 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         prayerTime: String,
         offerPlayButton: Boolean
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) return
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
 
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val manager = context.getSystemService(
+            Context.NOTIFICATION_SERVICE
+        ) as NotificationManager
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 ALERT_CHANNEL_ID,
@@ -176,51 +355,103 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 enableVibration(true)
+
                 setSound(
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    RingtoneManager.getDefaultUri(
+                        RingtoneManager.TYPE_NOTIFICATION
+                    ),
                     audioAttributes
                 )
             }
+
             manager.createNotificationChannel(channel)
         }
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            PendingIntent.getActivity(
-                context, 7304, it,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        }
-        val dismissIntent = Intent(context, AdhanAlarmReceiver::class.java).apply {
+
+        val launchIntent =
+            context.packageManager.getLaunchIntentForPackage(
+                context.packageName
+            )?.let {
+                PendingIntent.getActivity(
+                    context,
+                    7304,
+                    it,
+                    PendingIntent.FLAG_UPDATE_CURRENT or
+                        PendingIntent.FLAG_IMMUTABLE
+                )
+            }
+
+        val dismissIntent = Intent(
+            context,
+            AdhanAlarmReceiver::class.java
+        ).apply {
             action = ACTION_DISMISS_ALERT
         }
-        val dismiss = PendingIntent.getBroadcast(
-            context, 7305, dismissIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
+        val dismissPending = PendingIntent.getBroadcast(
+            context,
+            7305,
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                PendingIntent.FLAG_IMMUTABLE
         )
-        val builder = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+
+        val builder = NotificationCompat.Builder(
+            context,
+            ALERT_CHANNEL_ID
+        )
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("حان الآن موعد أذان $prayerName")
-            .setContentText(if (prayerTime.isNotEmpty()) "وقت الصلاة: $prayerTime" else "حان وقت الصلاة")
+            .setContentText(
+                if (prayerTime.isNotEmpty()) {
+                    "وقت الصلاة: $prayerTime"
+                } else {
+                    "حان وقت الصلاة"
+                }
+            )
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(false)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إغلاق التنبيه", dismiss)
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "إغلاق التنبيه",
+                dismissPending
+            )
 
         if (offerPlayButton) {
-            val playIntent = Intent(context, AdhanAlarmReceiver::class.java).apply {
+            val playIntent = Intent(
+                context,
+                AdhanAlarmReceiver::class.java
+            ).apply {
                 action = ACTION_TRIGGER_PLAY_ADHAN
+
                 putExtra("prayer_name", prayerName)
                 putExtra("prayer_time", prayerTime)
             }
+
             val playPending = PendingIntent.getBroadcast(
-                context, 7306, playIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                context,
+                7306,
+                playIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
             )
-            builder.addAction(android.R.drawable.ic_media_play, "تشغيل الأذان", playPending)
+
+            builder.addAction(
+                android.R.drawable.ic_media_play,
+                "تشغيل الأذان",
+                playPending
+            )
         }
 
-        if (launch != null) builder.setContentIntent(launch)
-        manager.notify(ALERT_NOTIFICATION_ID, builder.build())
+        if (launchIntent != null) {
+            builder.setContentIntent(launchIntent)
+        }
+
+        manager.notify(
+            ALERT_NOTIFICATION_ID,
+            builder.build()
+        )
     }
 }
