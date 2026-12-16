@@ -1073,6 +1073,17 @@ class NotificationService {
     'notificationDurationSeconds',
   ];
 
+  static Future> _loadNotificationTabOptions() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_notifTabStateKey);
+    if (raw == null || raw.isEmpty) return <String, dynamic>{};
+    try {
+      final decoded = json.decode(raw);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
   static Future<int> getNotificationDisplayDurationSeconds({
     int fallbackSeconds = 10,
   }) async {
@@ -2886,15 +2897,15 @@ class NotificationService {
         return;
       }
 
-      final List> nativePrayers = [];
-      final Set<String> seenPrayers = {};
+      final List> nativePrayers = >[];
+      final Set<String> seenPrayers = <String>{};
 
       for (final entry in prayerTimes.entries) {
         final String prayerName = entry.key.trim();
         if (prayerName.isEmpty || !seenPrayers.add(prayerName)) continue;
         final TimeOfDay tod = entry.value;
 
-        nativePrayers.add({
+        nativePrayers.add(<String, dynamic>{
           'name': prayerName,
           'hour': tod.hour,
           'minute': tod.minute,
@@ -2906,9 +2917,12 @@ class NotificationService {
         if (_isAndroid) {
           try {
             await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
-            await _adhanChannel.invokeMethod<void>('schedulePrayerTimes', {
-              'prayers': nativePrayers,
-            });
+            await _adhanChannel.invokeMethod<void>(
+              'schedulePrayerTimes',
+              <String, dynamic>{
+                'prayers': nativePrayers,
+              },
+            );
             nativeScheduled = true;
           } catch (_) {}
         }
@@ -2943,17 +2957,6 @@ class NotificationService {
     } finally {
       _isSchedulingPrayers = false;
     }
-  }
-
-  static Future> _loadNotificationTabOptions() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('azkari_notif_tab_state_v1');
-    if (raw == null || raw.isEmpty) return <String, dynamic>{};
-    try {
-      final decoded = json.decode(raw);
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    } catch (_) {}
-    return <String, dynamic>{};
   }
 
   static Future<void> rescheduleAll() async {
@@ -3006,7 +3009,7 @@ class NotificationService {
       await sharedPrefs.setString(
         'wird_items_sync_v1',
         json.encode(nativeWirdItems
-            .map((item) => {
+            .map((item) => <String, dynamic>{
                   'id': item.id,
                   'text': item.text,
                   'targetCount': item.targetCount,
@@ -3092,7 +3095,7 @@ class NotificationService {
         try {
           await _overlayChannel.invokeMethod<void>('cancelPeriodicOverlay');
         } catch (_) {}
-        for (final id in const [8151, 8152, 8153]) {
+        for (final id in const <int>[8151, 8152, 8153]) {
           try {
             await _overlayChannel.invokeMethod<void>(
               'cancelCircularOverlay',
