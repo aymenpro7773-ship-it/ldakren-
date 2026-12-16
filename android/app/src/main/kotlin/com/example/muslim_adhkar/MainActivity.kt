@@ -493,7 +493,7 @@ class MainActivity : FlutterActivity() {
                             val minute = (item["minute"] as? Number)?.toInt()
                                 ?: throw IllegalArgumentException("دقيقة الصلاة غير صحيحة")
                             require(hour in 0..23 && minute in 0..59)
-                            AdhanScheduler.Prayer(
+                            PrayerAlarmEntry(
                                 name = name,
                                 hour = hour,
                                 minute = minute
@@ -897,7 +897,7 @@ class MainActivity : FlutterActivity() {
             overlayMethodChannel?.invokeMethod("overlayPermissionGranted", null)
         }
         if (exactAlarmBefore == false && exactAlarmNow) {
-            AdhanScheduler.restoreSavedPrayers(this)
+            AdhanScheduler.rescheduleSaved(this)
             overlayMethodChannel?.invokeMethod("exactAlarmPermissionGranted", null)
         }
         if (overlayPermissionNow) {
