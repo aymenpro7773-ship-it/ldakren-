@@ -1,4 +1,3 @@
-
 package com.example.muslim_adhkar
 
 import android.app.Activity
@@ -464,13 +463,7 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "stopAdhan", "stopAdhanAudio", "onAdhanDismissed" -> {
-                    val intent = Intent(
-                        this,
-                        AdhanPlaybackService::class.java
-                    ).apply {
-                        action = AdhanPlaybackService.ACTION_STOP
-                    }
-                    try { startService(intent) } catch (_: Exception) {}
+                    stopAdhanServiceAndOverlay()
                     result.success(true)
                 }
 
@@ -516,6 +509,7 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "cancelPrayerTimes" -> {
+                    stopAdhanServiceAndOverlay()
                     AdhanScheduler.cancelAll(this)
                     result.success(true)
                 }
@@ -525,6 +519,17 @@ class MainActivity : FlutterActivity() {
         }
 
         dispatchOpenSection(intent)
+    }
+
+    private fun stopAdhanServiceAndOverlay() {
+        val intent = Intent(
+            this,
+            AdhanPlaybackService::class.java
+        ).apply {
+            action = AdhanPlaybackService.ACTION_STOP
+        }
+        try { startService(intent) } catch (_: Exception) {}
+        try { DhikrOverlayService.hideActiveOverlay() } catch (_: Exception) {}
     }
 
     // استيراد الصوت المختار إلى مساحة التطبيق الخاصة
@@ -622,14 +627,7 @@ class MainActivity : FlutterActivity() {
         if ((keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) &&
             AdhanPlaybackService.isPlayingNow
         ) {
-            try {
-                startService(
-                    Intent(this, AdhanPlaybackService::class.java).apply {
-                        action = AdhanPlaybackService.ACTION_STOP
-                    }
-                )
-            } catch (_: Exception) {
-            }
+            stopAdhanServiceAndOverlay()
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -890,13 +888,17 @@ class MainActivity : FlutterActivity() {
         val overlayPermissionNow = hasOverlayPermission()
         val overlayPermissionBefore = overlayPermissionOnPreviousResume
         overlayPermissionOnPreviousResume = overlayPermissionNow
+
         val exactAlarmNow = canScheduleExactAlarms()
         val exactAlarmBefore = exactAlarmOnPreviousResume
         exactAlarmOnPreviousResume = exactAlarmNow
-        if ((overlayPermissionBefore == false && overlayPermissionNow) ||
-            (exactAlarmBefore == false && exactAlarmNow)
-        ) {
+
+        if (overlayPermissionBefore == false && overlayPermissionNow) {
             overlayMethodChannel?.invokeMethod("overlayPermissionGranted", null)
+        }
+        if (exactAlarmBefore == false && exactAlarmNow) {
+            AdhanScheduler.restoreSavedPrayers(this)
+            overlayMethodChannel?.invokeMethod("exactAlarmPermissionGranted", null)
         }
         if (overlayPermissionNow) {
             pendingOverlay?.let {
