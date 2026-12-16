@@ -9,6 +9,10 @@ import android.util.Log
 
 class AdhanBootReceiver : BroadcastReceiver() {
 
+    companion object {
+        private const val TAG = "AdhanBootReceiver"
+    }
+
     override fun onReceive(
         context: Context,
         intent: Intent
@@ -22,63 +26,82 @@ class AdhanBootReceiver : BroadcastReceiver() {
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED -> {
 
-                var wakeLock: PowerManager.WakeLock? = null
+                val pendingResult = goAsync()
 
-                try {
-                    val pm = context.getSystemService(
-                        Context.POWER_SERVICE
-                    ) as? PowerManager
-
-                    wakeLock = pm?.newWakeLock(
-                        PowerManager.PARTIAL_WAKE_LOCK,
-                        "muslim_adhkar:BootRestore"
-                    )?.apply {
-                        setReferenceCounted(false)
-                        acquire(8_000L)
-                    }
+                Thread {
+                    var wakeLock: PowerManager.WakeLock? = null
 
                     try {
-                        DhikrOverlayScheduler.restoreAll(context)
-                    } catch (e: Exception) {
-                        Log.e(
-                            "AdhanBootReceiver",
-                            "Failed to restore dhikr overlays",
-                            e
-                        )
-                    }
+                        val pm = context.getSystemService(
+                            Context.POWER_SERVICE
+                        ) as? PowerManager
 
-                    try {
-                        val prayers =
-                            AdhanScheduler.loadSavedPrayers(context)
+                        wakeLock = pm?.newWakeLock(
+                            PowerManager.PARTIAL_WAKE_LOCK,
+                            "muslim_adhkar:BootRestore"
+                        )?.apply {
+                            setReferenceCounted(false)
+                            acquire(15000L)
+                        }
 
-                        if (prayers.isNotEmpty()) {
-                            AdhanScheduler.scheduleAll(
-                                context,
-                                prayers
+                        try {
+                            DhikrOverlayScheduler.restoreAll(context)
+                        } catch (e: Exception) {
+                            Log.e(
+                                TAG,
+                                "Failed to restore dhikr overlays",
+                                e
                             )
                         }
+
+                        try {
+                            val prayers =
+                                AdhanScheduler.loadPrayers(context)
+
+                            if (prayers.size == AdhanScheduler.FIVE_PRAYERS.size) {
+                                AdhanScheduler.scheduleAll(
+                                    context,
+                                    prayers
+                                )
+
+                                Log.d(
+                                    TAG,
+                                    "Prayer alarms restored successfully"
+                                )
+                            } else {
+                                Log.w(
+                                    TAG,
+                                    "Saved prayer times incomplete: ${prayers.size}"
+                                )
+                            }
+
+                        } catch (e: Exception) {
+                            Log.e(
+                                TAG,
+                                "Failed to restore prayer alarms",
+                                e
+                            )
+                        }
+
                     } catch (e: Exception) {
                         Log.e(
-                            "AdhanBootReceiver",
-                            "Failed to restore prayer alarms",
+                            TAG,
+                            "Failed to restore schedules",
                             e
                         )
+
+                    } finally {
+                        try {
+                            if (wakeLock?.isHeld == true) {
+                                wakeLock.release()
+                            }
+                        } catch (_: Exception) {
+                        }
+
+                        pendingResult.finish()
                     }
 
-                } catch (e: Exception) {
-                    Log.e(
-                        "AdhanBootReceiver",
-                        "Failed to restore schedules",
-                        e
-                    )
-                } finally {
-                    try {
-                        if (wakeLock?.isHeld == true) {
-                            wakeLock.release()
-                        }
-                    } catch (_: Exception) {
-                    }
-                }
+                }.start()
             }
         }
     }
