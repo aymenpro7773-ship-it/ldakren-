@@ -665,8 +665,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       setState(() => _selectedIndex = clamped);
     }
     if (animatePage && _pageController.hasClients) {
-      final currentPage =
-          _pageController.page?.round() ?? _pageController.initialPage;
+      final currentPage = _pageController.page?.round() ?? _pageController.initialPage;
       if (currentPage != clamped) {
         unawaited(
           _pageController.animateToPage(
@@ -902,7 +901,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     return results;
   }
 
-  Future?> _pickAudioFromDevice() async {
+  Future<Map<String, String>?> _pickAudioFromDevice() async {
     try {
       final res = await _deviceAudioChannel.invokeMethod<dynamic>('pickAudio');
       if (res is Map) {
