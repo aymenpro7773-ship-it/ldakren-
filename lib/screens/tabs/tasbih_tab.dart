@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/azkari_hub_service.dart';
 
@@ -22,7 +24,9 @@ class TasbihTab extends StatefulWidget {
 }
 
 class _TasbihTabState extends State<TasbihTab> {
-  static const List<String> _phrases = <String>[
+  static const String _customPhrasesPrefsKey = 'azkari_custom_tasbih_phrases_v1';
+
+  static const List<String> _defaultPhrases = <String>[
     'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
     'سُبْحَانَ اللَّهِ الْعَظِيمِ',
     'الْحَمْدُ لِلَّهِ',
@@ -39,12 +43,14 @@ class _TasbihTabState extends State<TasbihTab> {
     'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
   ];
 
-  static const List<int> _targets = <int>[33, 100, 1000];
+  static const List<int> _targets = <int>[33, 100, 1000, 10000];
 
+  List<String> _phrases = List<String>.from(_defaultPhrases);
   int _selectedPhraseIndex = 0;
   int _targetCount = 33;
   int _cycleCount = 0;
   int _totalCount = 0;
+  int _lastMilestoneHit = 0;
   bool _soundEnabled = true;
   bool _vibrateEnabled = true;
 
@@ -54,19 +60,111 @@ class _TasbihTabState extends State<TasbihTab> {
     _loadInitialState();
   }
 
+  Future<void> _loadCustomPhrases() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_customPhrasesPrefsKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = json.decode(raw);
+        if (decoded is List) {
+          final customList = decoded
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
+          final merged = <String>[..._defaultPhrases];
+          for (final item in customList) {
+            if (!merged.contains(item)) {
+              merged.add(item);
+            }
+          }
+          _phrases = merged;
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveCustomPhrase(String phrase) async {
+    final clean = phrase.trim();
+    if (clean.isEmpty) return;
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      List<String> existing = <String>[];
+      final raw = prefs.getString(_customPhrasesPrefsKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = json.decode(raw);
+        if (decoded is List) {
+          existing = decoded
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
+        }
+      }
+      if (!existing.contains(clean) && !_defaultPhrases.contains(clean)) {
+        existing.add(clean);
+        await prefs.setString(_customPhrasesPrefsKey, json.encode(existing));
+      }
+      await _loadCustomPhrases();
+      if (!mounted) return;
+      final idx = _phrases.indexOf(clean);
+      setState(() {
+        if (idx >= 0) {
+          _selectedPhraseIndex = idx;
+        }
+      });
+      await AzkariHubService.setTasbihPhrase(clean);
+    } catch (_) {}
+  }
+
   Future<void> _loadInitialState() async {
+    await _loadCustomPhrases();
     final total = await AzkariHubService.getTasbihCount();
     final phrase = await AzkariHubService.getTasbihPhrase();
     if (!mounted) return;
+
     final int safeTotal = total is int ? total : 0;
     final int phraseIdx = phrase is String ? _phrases.indexOf(phrase) : -1;
     setState(() {
       _totalCount = safeTotal;
       _cycleCount = _targetCount > 0 ? safeTotal % _targetCount : safeTotal;
+      _lastMilestoneHit =
+          _targetCount > 0 ? (safeTotal ~/ _targetCount) * _targetCount : 0;
       if (phraseIdx >= 0) {
         _selectedPhraseIndex = phraseIdx;
       }
     });
+  }
+
+  void _triggerMilestoneFeedback(int reachedTotal) {
+    if (_vibrateEnabled) {
+      HapticFeedback.mediumImpact();
+    }
+    if (_soundEnabled) {
+      SystemSound.play(SystemSoundType.alert);
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(milliseconds: 1200),
+          content: Text(
+            'أتممت نقطة الهدف ($reachedTotal)',
+            style: TextStyle(fontFamily: widget.fontFamily),
+          ),
+        ),
+      );
+  }
+
+  void _checkAndNotifyMilestones(int previousTotal, int newTotal) {
+    if (_targetCount <= 0 || newTotal <= previousTotal) return;
+    final int prevMilestones = previousTotal ~/ _targetCount;
+    final int newMilestones = newTotal ~/ _targetCount;
+    if (newMilestones > prevMilestones) {
+      final int milestoneValue = newMilestones * _targetCount;
+      _lastMilestoneHit = milestoneValue;
+      _triggerMilestoneFeedback(milestoneValue);
+    }
   }
 
   Future<void> _onTapTasbih() async {
@@ -77,6 +175,7 @@ class _TasbihTabState extends State<TasbihTab> {
       SystemSound.play(SystemSoundType.click);
     }
 
+    final int prevTotal = _totalCount;
     final currentPhrase = _phrases[_selectedPhraseIndex];
     final nextTotal = await AzkariHubService.incrementTasbih(
       phrase: currentPhrase,
@@ -89,7 +188,132 @@ class _TasbihTabState extends State<TasbihTab> {
       _cycleCount = _targetCount > 0 ? safeTotal % _targetCount : safeTotal;
     });
 
+    _checkAndNotifyMilestones(prevTotal, safeTotal);
     widget.onTasbihUpdated?.call(safeTotal);
+  }
+
+  Future<void> _showAddManualCountDialog() async {
+    final controller = TextEditingController();
+    final int? added = await showDialog<int>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: Text(
+            'إضافة يدوية لعدد الورد',
+            style: TextStyle(
+              fontFamily: widget.fontFamily,
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+            ),
+          ),
+          content: TextField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              hintText: 'أدخل العدد المطلوب إضافته (مثلاً 100)',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                'إلغاء',
+                style: TextStyle(fontFamily: widget.fontFamily),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final parsed = int.tryParse(controller.text.trim()) ?? 0;
+                Navigator.of(ctx).pop(parsed > 0 ? parsed : null);
+              },
+              child: Text(
+                'إضافة',
+                style: TextStyle(fontFamily: widget.fontFamily),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+
+    if (added == null || added <= 0) return;
+
+    final int prevTotal = _totalCount;
+    final String currentPhrase = _phrases[_selectedPhraseIndex];
+    int latestTotal = prevTotal;
+
+    // إضافة العدد تدريجياً لضمان تسجيله بدقة في الخدمة وتفعيل تنبيه أي نقطة هدف تم عبورها
+    for (int i = 0; i < added; i++) {
+      final res = await AzkariHubService.incrementTasbih(phrase: currentPhrase);
+      latestTotal = res is int ? res : (latestTotal + 1);
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _totalCount = latestTotal;
+      _cycleCount =
+          _targetCount > 0 ? latestTotal % _targetCount : latestTotal;
+    });
+
+    _checkAndNotifyMilestones(prevTotal, latestTotal);
+    widget.onTasbihUpdated?.call(latestTotal);
+  }
+
+  Future<void> _showAddCustomPhraseDialog() async {
+    final controller = TextEditingController();
+    final String? newPhrase = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: Text(
+            'إضافة ذكر خاص للمسبحة',
+            style: TextStyle(
+              fontFamily: widget.fontFamily,
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+            ),
+          ),
+          content: TextField(
+            controller: controller,
+            maxLines: 2,
+            decoration: InputDecoration(
+              hintText: 'اكتب الذكر أو التسبيحة هنا...',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                'إلغاء',
+                style: TextStyle(fontFamily: widget.fontFamily),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final text = controller.text.trim();
+                Navigator.of(ctx).pop(text.isNotEmpty ? text : null);
+              },
+              child: Text(
+                'حفظ',
+                style: TextStyle(fontFamily: widget.fontFamily),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+
+    if (newPhrase == null || newPhrase.trim().isEmpty) return;
+    await _saveCustomPhrase(newPhrase);
   }
 
   Future<void> _onResetCycle() async {
@@ -105,6 +329,7 @@ class _TasbihTabState extends State<TasbihTab> {
     setState(() {
       _cycleCount = 0;
       _totalCount = 0;
+      _lastMilestoneHit = 0;
     });
     widget.onTasbihUpdated?.call(0);
   }
@@ -117,6 +342,9 @@ class _TasbihTabState extends State<TasbihTab> {
     final lightAccent = Color.lerp(primary, Colors.white, 0.28) ?? primary;
     final darkAccent = Color.lerp(primary, Colors.black, 0.18) ?? primary;
     final scale = widget.appFontScale.clamp(0.85, 1.35);
+
+    final int safeIndex =
+        _selectedPhraseIndex.clamp(0, _phrases.length - 1);
 
     const int beadsCount = 33;
     final int activeBeads = _targetCount > 0
@@ -144,7 +372,7 @@ class _TasbihTabState extends State<TasbihTab> {
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<int>(
-                  value: _selectedPhraseIndex,
+                  value: safeIndex,
                   isExpanded: true,
                   icon: Icon(Icons.keyboard_arrow_down_rounded, color: primary),
                   items: List.generate(_phrases.length, (i) {
@@ -161,12 +389,46 @@ class _TasbihTabState extends State<TasbihTab> {
                     );
                   }),
                   onChanged: (val) async {
-                    if (val == null) return;
+                    if (val == null || val < 0 || val >= _phrases.length) return;
                     setState(() => _selectedPhraseIndex = val);
                     await AzkariHubService.setTasbihPhrase(_phrases[val]);
                   },
                 ),
               ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _showAddCustomPhraseDialog,
+                    icon: const Icon(Icons.add_comment_rounded, size: 18),
+                    label: Text(
+                      'إضافة ذكر خاص',
+                      style: TextStyle(
+                        fontFamily: widget.fontFamily,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12 * scale,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _showAddManualCountDialog,
+                    icon: const Icon(Icons.exposure_plus_1_rounded, size: 18),
+                    label: Text(
+                      'إضافة يدوية',
+                      style: TextStyle(
+                        fontFamily: widget.fontFamily,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12 * scale,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             Row(
@@ -222,6 +484,7 @@ class _TasbihTabState extends State<TasbihTab> {
                     setState(() {
                       _targetCount = t;
                       _cycleCount = _totalCount % t;
+                      _lastMilestoneHit = (_totalCount ~/ t) * t;
                     });
                   },
                 );
@@ -364,6 +627,18 @@ class _TasbihTabState extends State<TasbihTab> {
                 ],
               ),
             ),
+            if (_lastMilestoneHit > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                'آخر نقطة مكتملة: $_lastMilestoneHit',
+                style: TextStyle(
+                  fontFamily: widget.fontFamily,
+                  fontSize: 12 * scale,
+                  color: primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             Row(
               children: [
