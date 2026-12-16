@@ -273,52 +273,34 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
         ),
         AudioReciterOption(
-          id: 'my_notif_ghamdi_morning',
-          reciterName: 'سعد الغامدي',
-          title: 'أذكار الصباح كاملة - سعد الغامدي',
-          source: 'https://archive.org/download/20250607_20250607_1005/%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D8%B5%D8%A8%D8%A7%D8%AD%20%D9%84%D9%84%D8%B4%D9%8A%D8%AE%20%D8%B3%D8%B9%D8%AF%20%D8%A7%D9%84%D8%BA%D8%A7%D9%85%D8%AF%D9%8A.mp3',
-        ),
-        AudioReciterOption(
           id: 'my_notif_ghamdi_dhakirin',
-          reciterName: 'سعد الغامدي • الذاكرون',
+          reciterName: 'سعد الغامدي',
           title: 'الذاكرون الله كثيراً - سعد الغامدي',
           source: 'https://archive.org/download/aldker/Adkr58.mp3',
         ),
         AudioReciterOption(
           id: 'my_notif_qatami_adhkar',
           reciterName: 'ناصر القطامي',
-          title: 'أذكار اليوم والليلة كاملة - ناصر القطامي',
+          title: 'أذكار اليوم والليلة - ناصر القطامي',
           source: 'https://archive.org/download/way2sona_20160320_2316/athkar_02.mp3',
         ),
         AudioReciterOption(
           id: 'my_notif_maher_adhkar',
           reciterName: 'ماهر المعيقلي',
-          title: 'أذكار الصباح والمساء كاملة - ماهر المعيقلي',
+          title: 'أذكار الصباح والمساء - ماهر المعيقلي',
           source: 'https://archive.org/download/Islamic_Tape-657_uP_bY_mUSLEm/azkarasabah.mp3',
         ),
         AudioReciterOption(
           id: 'my_notif_fares_adhkar',
           reciterName: 'فارس عباد',
-          title: 'أذكار الصباح والمساء كاملة - فارس عباد',
+          title: 'أذكار الصباح والمساء - فارس عباد',
           source: 'https://archive.org/download/way2sona_20160320_2316/athkar_14.mp3',
-        ),
-        AudioReciterOption(
-          id: 'my_notif_balushi_dua',
-          reciterName: 'هزاع البلوشي',
-          title: 'دعاء خاشع مؤثر - هزاع البلوشي',
-          source: 'https://archive.org/download/20240310_20240310_1340/001%20%20%D8%AF%D8%B9%D8%A7%D8%A1%20%D9%85%D8%A4%D8%AB%D8%B1%20%D8%AC%D8%AF%D9%8B%D8%A7%20%D9%84%D9%84%D8%B4%D9%8A%D8%AE%20%D9%87%D8%B2%D8%A7%D8%B9%20%D8%A7%D9%84%D8%A8%D9%84%D9%88%D8%B4%D9%8A.mp3',
         ),
         AudioReciterOption(
           id: 'my_notif_minshawi_ruqyah',
           reciterName: 'محمد صديق المنشاوي',
-          title: 'الرقية والتحصين كاملة - المنشاوي',
+          title: 'الرقية والتحصين - المنشاوي',
           source: 'https://archive.org/download/roqya-shar2ya/43_Minshawe.mp3',
-        ),
-        AudioReciterOption(
-          id: 'my_notif_darbali_kursi',
-          reciterName: 'بلال دربلي',
-          title: 'آية الكرسي مكررة 25 مرة للتحصين - بلال دربلي',
-          source: 'https://archive.org/download/ayatul-kursi-bilal-darbali-25-x-repeated-quran-recitation-4-k-sahih-ummah/Ayatul%20Kursi%20%28%D8%A2%DB%8C%D8%AA%20%D8%A7%D9%84%DA%A9%D8%B1%D8%B3%DB%8C%29%20-%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A%20_%20Bilal%20Darbali%20_%2025X%20Repeated%20_%20Quran%20Recitation%20%284K%29%20-%20Sahih%20Ummah.mp3',
         ),
       ],
     ),
@@ -336,21 +318,15 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'audio/morning_adhkar.mp3',
         ),
         AudioReciterOption(
-          id: 'morning_ghamdi_full',
-          reciterName: 'سعد الغامدي',
-          title: 'أذكار الصباح كاملة - سعد الغامدي',
-          source: 'https://archive.org/download/20250607_20250607_1005/%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D8%B5%D8%A8%D8%A7%D8%AD%20%D9%84%D9%84%D8%B4%D9%8A%D8%AE%20%D8%B3%D8%B9%D8%AF%20%D8%A7%D9%84%D8%BA%D8%A7%D9%85%D8%AF%D9%8A.mp3',
-        ),
-        AudioReciterOption(
           id: 'morning_qatami_full',
           reciterName: 'ناصر القطامي',
-          title: 'أذكار الصباح والمساء كاملة - ناصر القطامي',
+          title: 'أذكار الصباح والمساء - ناصر القطامي',
           source: 'https://archive.org/download/way2sona_20160320_2316/athkar_20.mp3',
         ),
         AudioReciterOption(
           id: 'morning_maher_full',
           reciterName: 'ماهر المعيقلي',
-          title: 'أذكار الصباح والمساء كاملة - ماهر المعيقلي',
+          title: 'أذكار الصباح والمساء - ماهر المعيقلي',
           source: 'https://archive.org/download/Islamic_Tape-657_uP_bY_mUSLEm/azkarasabah.mp3',
         ),
         AudioReciterOption(
@@ -360,14 +336,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://archive.org/download/fares-athkar/9ba7.mp3',
         ),
         AudioReciterOption(
-          id: 'morning_fares_alt',
-          reciterName: 'فارس عباد • الصباح',
-          title: 'أذكار الصباح كاملة (تسجيل آخر) - فارس عباد',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_05.mp3',
+          id: 'morning_ghamdi_hisn',
+          reciterName: 'سعد الغامدي',
+          title: 'أذكار الصباح والمساء - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr86.mp3',
         ),
         AudioReciterOption(
           id: 'morning_afasy_full_online',
-          reciterName: 'العفاسي • كاملة',
+          reciterName: 'العفاسي • أونلاين',
           title: 'أذكار الصباح كاملة - مشاري العفاسي',
           source: 'https://archive.org/download/way2sona_20160320_2316/athkar_03.mp3',
         ),
@@ -384,39 +360,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://archive.org/download/way2sona_20160320_2316/athkar_22.mp3',
         ),
         AudioReciterOption(
-          id: 'morning_abkar_full',
-          reciterName: 'إدريس أبكر',
-          title: 'أذكار الصباح والمساء كاملة - إدريس أبكر',
-          source: 'https://archive.org/download/AthkarAlsa247445724724747bahAbdulazizBinIbrahim/Athkar%20Idrees%20Abkar.mp3',
-        ),
-        AudioReciterOption(
-          id: 'morning_hani_full',
-          reciterName: 'هاني محمد نصر',
-          title: 'أذكار الصباح كاملة - هاني محمد نصر',
-          source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/061-.mp3',
-        ),
-        AudioReciterOption(
-          id: 'morning_darbali_kursi',
-          reciterName: 'بلال دربلي • التحصين',
-          title: 'آية الكرسي مكررة 25 مرة لتحصين الصباح - بلال دربلي',
-          source: 'https://archive.org/download/ayatul-kursi-bilal-darbali-25-x-repeated-quran-recitation-4-k-sahih-ummah/Ayatul%20Kursi%20%28%D8%A2%DB%8C%D8%AA%20%D8%A7%D9%84%DA%A9%D8%B1%D8%B3%DB%8C%29%20-%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A%20_%20Bilal%20Darbali%20_%2025X%20Repeated%20_%20Quran%20Recitation%20%284K%29%20-%20Sahih%20Ummah.mp3',
-        ),
-        AudioReciterOption(
-          id: 'morning_ghamdi_hisn',
-          reciterName: 'الغامدي • الصباح والمساء',
-          title: 'أذكار الصباح والمساء - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr86.mp3',
-        ),
-        AudioReciterOption(
-          id: 'morning_qatami_alt',
-          reciterName: 'القطامي • اليومية',
-          title: 'أذكار اليوم والليلة - ناصر القطامي',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_02.mp3',
-        ),
-        AudioReciterOption(
           id: 'morning_hisn_full',
-          reciterName: 'حصن المسلم كاملة',
-          title: 'أذكار الصباح والمساء كاملة - حصن المسلم',
+          reciterName: 'حصن المسلم',
+          title: 'أذكار الصباح والمساء - حصن المسلم',
           source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_028.mp3',
         ),
         AudioReciterOption(
@@ -453,38 +399,32 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'audio/evening_adhkar.mp3',
         ),
         AudioReciterOption(
-          id: 'evening_ghamdi_full',
-          reciterName: 'سعد الغامدي',
-          title: 'أذكار المساء والصباح كاملة - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr86.mp3',
-        ),
-        AudioReciterOption(
-          id: 'evening_qatami_full',
-          reciterName: 'ناصر القطامي',
-          title: 'أذكار المساء والصباح كاملة - ناصر القطامي',
-          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_20.mp3',
-        ),
-        AudioReciterOption(
-          id: 'evening_maher_full',
-          reciterName: 'ماهر المعيقلي',
-          title: 'أذكار المساء والصباح كاملة - ماهر المعيقلي',
-          source: 'https://archive.org/download/Islamic_Tape-657_uP_bY_mUSLEm/azkarasabah.mp3',
-        ),
-        AudioReciterOption(
           id: 'evening_fares_full',
           reciterName: 'فارس عباد',
           title: 'أذكار المساء كاملة - فارس عباد',
           source: 'https://archive.org/download/way2sona_20160320_2316/athkar_06.mp3',
         ),
         AudioReciterOption(
-          id: 'evening_fares_complete',
-          reciterName: 'فارس عباد • مطوّلة',
-          title: 'أذكار المساء والصباح كاملة - فارس عباد',
-          source: 'https://archive.org/download/20240229_20240229_0237/002%20%202%20%20%D8%A7%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D8%B5%D8%A8%D8%A7%D8%AD%20%D9%88%D8%A7%D9%84%D9%85%D8%B3%D8%A7%D8%A1%20%D9%83%D8%A7%D9%85%D9%84%D9%87%20%D9%81%D8%A7%D8%B1%D8%B3%20%D8%B9%D8%A8%D8%A7%D8%AF.mp3',
+          id: 'evening_ghamdi_full',
+          reciterName: 'سعد الغامدي',
+          title: 'أذكار المساء والصباح - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr86.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_qatami_full',
+          reciterName: 'ناصر القطامي',
+          title: 'أذكار المساء والصباح - ناصر القطامي',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_20.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_maher_full',
+          reciterName: 'ماهر المعيقلي',
+          title: 'أذكار المساء والصباح - ماهر المعيقلي',
+          source: 'https://archive.org/download/Islamic_Tape-657_uP_bY_mUSLEm/azkarasabah.mp3',
         ),
         AudioReciterOption(
           id: 'evening_afasy_full_online',
-          reciterName: 'العفاسي • كاملة',
+          reciterName: 'العفاسي • أونلاين',
           title: 'أذكار المساء كاملة - مشاري العفاسي',
           source: 'https://archive.org/download/way2sona_20160320_2316/athkar_04.mp3',
         ),
@@ -501,21 +441,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://archive.org/download/way2sona_20160320_2316/athkar_21.mp3',
         ),
         AudioReciterOption(
-          id: 'evening_abkar_full',
-          reciterName: 'إدريس أبكر',
-          title: 'أذكار المساء والصباح كاملة - إدريس أبكر',
-          source: 'https://archive.org/download/AthkarAlsa247445724724747bahAbdulazizBinIbrahim/Athkar%20Idrees%20Abkar.mp3',
-        ),
-        AudioReciterOption(
-          id: 'evening_darbali_night',
-          reciterName: 'بلال دربلي',
-          title: 'أذكار المساء والنوم كاملة - بلال دربلي',
-          source: 'https://archive.org/download/20240301_308/00%20%20%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D9%86%D9%88%D9%85%20%D8%A8%D8%B5%D9%88%D8%AA%20%D8%AC%D9%85%D9%8A%D9%84%20%D9%8A%D8%B1%D9%8A%D8%AD%20%D8%A7%D9%84%D9%82%D9%84%D8%A8%20%E2%9D%A4%EF%B8%8F%20%D8%AA%D9%85%D8%AA%D8%B9%20%D8%A8%D8%A7%D9%84%D9%87%D8%AF%D9%88%D8%A1%20%D9%88%D8%A7%D9%84%D8%B3%D9%83%D9%8A%D9%86%D8%A9%20%D9%88%D8%B1%D8%A7%D8%AD%D8%A9%20%D8%A7%D9%84%D9%82%D9%84%D8%A8%20%D9%82%D8%A8%D9%84%20%D9%86%D9%88%D9%85%D9%83%20%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D8%A6%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A.mp3',
-        ),
-        AudioReciterOption(
           id: 'evening_hisn_full',
-          reciterName: 'حصن المسلم كاملة',
-          title: 'أذكار المساء والصباح كاملة - حصن المسلم',
+          reciterName: 'حصن المسلم',
+          title: 'أذكار المساء والصباح - حصن المسلم',
           source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_028.mp3',
         ),
         AudioReciterOption(
@@ -552,18 +480,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'audio/ruqyah.mp3',
         ),
         AudioReciterOption(
-          id: 'ruqyah_ghamdi_full',
-          reciterName: 'سعد الغامدي',
-          title: 'الرقية الشرعية كاملة - سعد الغامدي',
-          source: 'https://archive.org/download/roqya-shar2ya/08-saad.mp3',
-        ),
-        AudioReciterOption(
-          id: 'ruqyah_qatami_full',
-          reciterName: 'ناصر القطامي',
-          title: 'الرقية الشرعية كاملة - ناصر القطامي',
-          source: 'https://archive.org/download/roqya-shar2ya/07-NassrQatami.mp3',
-        ),
-        AudioReciterOption(
           id: 'ruqyah_maher_full',
           reciterName: 'ماهر المعيقلي',
           title: 'الرقية الشرعية كاملة - ماهر المعيقلي',
@@ -576,10 +492,16 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://archive.org/download/roqya-shar2ya/01-Fares.mp3',
         ),
         AudioReciterOption(
-          id: 'ruqyah_fares_complete',
-          reciterName: 'فارس عباد • مطوّلة',
-          title: 'الرقية الشرعية كاملة (ساعة) - فارس عباد',
-          source: 'https://archive.org/download/20240229_20240229_0237/001%20%201%20%20%20%D8%A7%D9%84%D8%B1%D9%82%D9%8A%D8%A9%20%D8%A7%D9%84%D8%B4%D8%B1%D8%B9%D9%8A%D8%A9%20%D9%83%D8%A7%D9%85%D9%84%D8%A9%20%D8%A8%D8%B5%D9%88%D8%AA%20%D8%A7%D9%84%D8%B4%D9%8A%D8%AE%20%D9%81%D8%A7%D8%B1%D8%B3%20%D8%B9%D8%A8%D8%A7%D8%AF%20%D8%AD%D8%B5%D9%86%20%D9%86%D9%81%D8%B3%D9%83%20%D9%85%D9%86%20%D8%A7%D9%84%D8%B3%D8%AD%D8%B1%20%D9%88%D8%A7%D9%84%D8%AC%D9%86%20%D9%88%D8%A7%D9%84%D9%85%D8%B3%20%D9%88%D8%A7%D9%84%D8%B9%D9%8A%D9%86%20%D9%88%D8%A7%D9%84%D8%AD%D8%B3%D8%AF.mp3',
+          id: 'ruqyah_ghamdi_full',
+          reciterName: 'سعد الغامدي',
+          title: 'الرقية الشرعية كاملة - سعد الغامدي',
+          source: 'https://archive.org/download/roqya-shar2ya/08-saad.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_qatami_full',
+          reciterName: 'ناصر القطامي',
+          title: 'الرقية الشرعية كاملة - ناصر القطامي',
+          source: 'https://archive.org/download/roqya-shar2ya/07-NassrQatami.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_minshawi_full',
@@ -588,28 +510,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://archive.org/download/roqya-shar2ya/43_Minshawe.mp3',
         ),
         AudioReciterOption(
-          id: 'ruqyah_darbali_full',
-          reciterName: 'بلال دربلي',
-          title: 'الرقية الشرعية كاملة - بلال دربلي',
-          source: 'https://archive.org/download/20240301_308/001%20%20%20%D8%A7%D9%84%D8%B1%D9%82%D9%8A%D8%A9%20%D8%A7%D9%84%D8%B4%D8%B1%D8%B9%D9%8A%D8%A9%20%D8%A8%D8%B5%D9%88%D8%AA%20%D9%85%D8%A4%D8%AB%D8%B1%20%E2%88%9A%20%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D8%A6%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A.mp3',
-        ),
-        AudioReciterOption(
-          id: 'ruqyah_balushi_baqarah',
-          reciterName: 'هزاع البلوشي • البقرة',
-          title: 'سورة البقرة للتحصين والرقية - هزاع البلوشي',
-          source: 'https://archive.org/download/alberkhair_gmail_002/002.mp3',
-        ),
-        AudioReciterOption(
           id: 'ruqyah_afasy_full',
           reciterName: 'مشاري العفاسي',
           title: 'الرقية الشرعية كاملة - مشاري العفاسي',
           source: 'https://archive.org/download/roqya-shar2ya/04-afasy.mp3',
-        ),
-        AudioReciterOption(
-          id: 'ruqyah_abkar_full',
-          reciterName: 'إدريس أبكر',
-          title: 'الرقية الشرعية من الكتاب والسنة كاملة - إدريس أبكر',
-          source: 'https://archive.org/download/roqia_media/abkar.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_baqarah_afasy',
@@ -628,12 +532,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
           reciterName: 'البقرة • الدوسري',
           title: 'سورة البقرة كاملة - ياسر الدوسري',
           source: 'https://server11.mp3quran.net/yasser/002.mp3',
-        ),
-        AudioReciterOption(
-          id: 'ruqyah_baqarah_darbali',
-          reciterName: 'البقرة • بلال دربلي',
-          title: 'سورة البقرة كاملة - بلال دربلي',
-          source: 'https://archive.org/download/bilal-darbali/002.mp3',
         ),
       ],
     ),
@@ -663,58 +561,16 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://server8.mp3quran.net/afs/001.mp3',
         ),
         AudioReciterOption(
-          id: 'maathura_ghamdi_dua',
-          reciterName: 'سعد الغامدي',
-          title: 'دعاء خاشع ومؤثر - سعد الغامدي',
-          source: 'https://archive.org/download/20240310_20240310_1623/001%20%20%D8%A3%D8%AC%D9%85%D9%84%20%D8%AF%D8%B9%D8%A7%D8%A1%20%D8%AA%D8%B3%D9%85%D8%B9%D9%87%20%D9%81%D9%8A%20%D8%AD%D9%8A%D8%A7%D8%AA%D9%83%20%D8%B3%D8%B9%D8%AF%20%D8%A7%D9%84%D8%BA%D8%A7%D9%85%D8%AF%D9%8A.mp3',
-        ),
-        AudioReciterOption(
           id: 'maathura_ghamdi_hamm',
-          reciterName: 'الغامدي • الهم والكرب',
+          reciterName: 'سعد الغامدي',
           title: 'دعاء الهم والحزن - سعد الغامدي',
           source: 'https://archive.org/download/aldker/Adkr42.mp3',
         ),
         AudioReciterOption(
-          id: 'maathura_qatami_dua',
-          reciterName: 'ناصر القطامي',
-          title: 'دعاء خاشع مبكي - ناصر القطامي',
-          source: 'https://archive.org/download/alsahmalqatl3_gmail/%25D8%25AF%25D8%25B9%25D8%25A7%25D8%25A1%20%25D8%25A7%25D9%2584%25D8%25B4%25D9%258A%25D8%25AE%20%25D9%2586%25D8%25A7%25D8%25B5%25D8%25B1%20%25D8%25A7%25D9%2584%25D9%2582%25D8%25B7%25D8%25A7%25D9%2585%25D9%258A%20%25D9%2584%25D9%258A%25D9%2584%25D8%25A9%20%25D8%25A7%25D9%2584%25D8%25A7%25D9%2588%25D9%2584%25D9%2589%20%25D8%25A8%25D8%25A7%25D9%2583%25D9%258A.mp3',
-        ),
-        AudioReciterOption(
-          id: 'maathura_maher_dua',
-          reciterName: 'ماهر المعيقلي',
-          title: 'دعاء مميز خاشع - ماهر المعيقلي',
-          source: 'https://archive.org/download/nice_bluerose_hotmail_22/%D8%AF%D8%B9%D8%A7%D8%A1%20%D9%85%D9%85%D9%8A%D8%B2%202%20-%20%D9%85%D8%A7%D9%87%D8%B1%20%D8%A7%D9%84%D9%85%D8%B9%D9%8A%D9%82%D9%84%D9%8A.mp3',
-        ),
-        AudioReciterOption(
           id: 'maathura_maher_khashi',
-          reciterName: 'المعيقلي • دعاء طويل',
-          title: 'دعاء خاشع مطوّل - ماهر المعيقلي',
+          reciterName: 'ماهر المعيقلي',
+          title: 'دعاء خاشع - ماهر المعيقلي',
           source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/089-.mp3',
-        ),
-        AudioReciterOption(
-          id: 'maathura_fares_dua',
-          reciterName: 'فارس عباد',
-          title: 'أجمل الأدعية المختارة كاملة - فارس عباد',
-          source: 'https://archive.org/download/20240310_20240310_1616/001%20%20%D8%A7%D8%AC%D9%85%D9%84%20%D8%A7%D9%84%D8%A7%D8%AF%D8%B9%D9%8A%D9%87%20%D8%A7%D9%84%D9%85%D8%AE%D8%AA%D8%A7%D8%B1%D9%87%20%D8%A8%D8%B5%D9%88%D8%AA%20%20-%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D8%A6%20%D9%81%D8%A7%D8%B1%D8%B3%20%D8%B9%D8%A8%D8%A7%D8%AF.mp3',
-        ),
-        AudioReciterOption(
-          id: 'maathura_fares_rizq',
-          reciterName: 'فارس عباد • الفرج والرزق',
-          title: 'دعاء الرزق والفرج - فارس عباد',
-          source: 'https://archive.org/download/20240310_20240310_1616/006%20%20%D8%AF%D8%B9%D8%A7%D8%A1%20%D8%A7%D9%84%D8%B1%D8%B2%D9%82%20%D9%88%20%D8%A7%D9%84%D9%81%D8%B1%D8%AC%20%D8%A8%D8%B5%D9%88%D8%AA%20%D8%A7%D9%84%D8%B4%D9%8A%D8%AE%20%D9%81%D8%A7%D8%B1%D8%B3%20%D8%B9%D8%A8%D8%A7%D8%AF%20%F0%9F%A4%B2.mp3',
-        ),
-        AudioReciterOption(
-          id: 'maathura_balushi_dua',
-          reciterName: 'هزاع البلوشي',
-          title: 'دعاء مؤثر طويل - هزاع البلوشي',
-          source: 'https://archive.org/download/20240310_20240310_1340/001%20%20%D8%AF%D8%B9%D8%A7%D8%A1%20%D9%85%D8%A4%D8%AB%D8%B1%20%D8%AC%D8%AF%D9%8B%D8%A7%20%D9%84%D9%84%D8%B4%D9%8A%D8%AE%20%D9%87%D8%B2%D8%A7%D8%B9%20%D8%A7%D9%84%D8%A8%D9%84%D9%88%D8%B4%D9%8A.mp3',
-        ),
-        AudioReciterOption(
-          id: 'maathura_darbali_dua',
-          reciterName: 'بلال دربلي',
-          title: 'دعاء خاشع لا يُرد بإذن الله - بلال دربلي',
-          source: 'https://archive.org/download/20240301_308/00%20%20%D8%AF%D8%B9%D8%A7%D8%A1%20%D9%81%D9%8A%20%D8%B1%D9%85%D8%B6%D8%A7%D9%86%20%D9%84%D8%A7%20%D9%8A%D8%B1%D8%AF%20%D8%A8%D8%A5%D8%B0%D9%86%20%D8%A7%D9%84%D9%84%D9%87%20%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D9%89%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A.mp3',
         ),
         AudioReciterOption(
           id: 'maathura_abkar_dua',
@@ -725,7 +581,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         AudioReciterOption(
           id: 'maathura_jaleel_dua',
           reciterName: 'خالد الجليل',
-          title: 'دعاء طويل مؤثر - خالد الجليل',
+          title: 'دعاء مؤثر - خالد الجليل',
           source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/068-.mp3',
         ),
       ],
@@ -737,12 +593,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'kahf_friday_adhkar.dart',
       audioTitle: 'الكهف • الدخان • تبارك',
       audioOptions: [
-        AudioReciterOption(
-          id: 'kahf_dibrov_offline',
-          reciterName: 'محمد ديبروف',
-          title: 'سورة الكهف (محلي)',
-          source: 'audio/kahf_dibrov.mp3',
-        ),
         AudioReciterOption(
           id: 'kahf_afasy_online',
           reciterName: 'الكهف • العفاسي',
@@ -756,52 +606,34 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://server12.mp3quran.net/maher/018.mp3',
         ),
         AudioReciterOption(
-          id: 'kahf_dosari_online',
-          reciterName: 'الكهف • الدوسري',
-          title: 'سورة الكهف كاملة - ياسر الدوسري',
-          source: 'https://server11.mp3quran.net/yasser/018.mp3',
-        ),
-        AudioReciterOption(
           id: 'kahf_ghamdi_online',
-          reciterName: 'الكهف • سعد الغامدي',
+          reciterName: 'الكهف • الغامدي',
           title: 'سورة الكهف كاملة - سعد الغامدي',
           source: 'https://server7.mp3quran.net/s_gmd/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_qatami_online',
-          reciterName: 'الكهف • ناصر القطامي',
+          reciterName: 'الكهف • القطامي',
           title: 'سورة الكهف كاملة - ناصر القطامي',
           source: 'https://server6.mp3quran.net/qtm/018.mp3',
         ),
         AudioReciterOption(
-          id: 'kahf_fares_online',
-          reciterName: 'الكهف • فارس عباد',
-          title: 'سورة الكهف كاملة - فارس عباد',
-          source: 'https://cdn.mp3quran.net/audio/fares-abbad/r1/018.mp3',
+          id: 'mulk_minshawi_online',
+          reciterName: 'تبارك • المنشاوي',
+          title: 'سورة تبارك (الملك) كاملة - المنشاوي',
+          source: 'https://server10.mp3quran.net/minsh/067.mp3',
         ),
         AudioReciterOption(
-          id: 'kahf_balushi_online',
-          reciterName: 'الكهف • هزاع البلوشي',
-          title: 'سورة الكهف كاملة - هزاع البلوشي',
-          source: 'https://cdn.mp3quran.net/audio/hazza-balushi/r1/018.mp3',
+          id: 'kahf_dibrov_offline',
+          reciterName: 'محمد ديبروف (محلي)',
+          title: 'سورة الكهف (محلي)',
+          source: 'audio/kahf_dibrov.mp3',
         ),
         AudioReciterOption(
-          id: 'kahf_minshawi_online',
-          reciterName: 'الكهف • المنشاوي',
-          title: 'سورة الكهف كاملة - محمد صديق المنشاوي',
-          source: 'https://cdn.mp3quran.net/audio/muhammad-minshawi/r1/018.mp3',
-        ),
-        AudioReciterOption(
-          id: 'kahf_darbali_online',
-          reciterName: 'الكهف • بلال دربلي',
-          title: 'سورة الكهف كاملة - بلال دربلي',
-          source: 'https://archive.org/download/bilal-darbali/018.mp3',
-        ),
-        AudioReciterOption(
-          id: 'friday_dua_darbali',
-          reciterName: 'دعاء الجمعة • بلال دربلي',
-          title: 'دعاء يوم الجمعة - بلال دربلي',
-          source: 'https://archive.org/download/20240301_308/00%20%2000%20%20%D8%AF%D8%B9%D8%A7%D8%A1%20%D8%AC%D9%85%D9%8A%D9%84%20%D9%8A%D9%88%D9%85%20%D8%A7%D9%84%D8%AC%D9%85%D8%B9%D8%A9%20%F0%9F%A4%B2%F0%9F%A4%B2%20%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D8%A6%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A_.mp3',
+          id: 'kahf_dosari_online',
+          reciterName: 'الكهف • الدوسري',
+          title: 'سورة الكهف كاملة - ياسر الدوسري',
+          source: 'https://server11.mp3quran.net/yasser/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_ajmi_online',
@@ -841,7 +673,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         ),
         AudioReciterOption(
           id: 'dukhan_ghamdi_online',
-          reciterName: 'الدخان • سعد الغامدي',
+          reciterName: 'الدخان • الغامدي',
           title: 'سورة الدخان كاملة - سعد الغامدي',
           source: 'https://server7.mp3quran.net/s_gmd/044.mp3',
         ),
@@ -850,24 +682,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
           reciterName: 'الدخان • المنشاوي',
           title: 'سورة الدخان كاملة - المنشاوي',
           source: 'https://server10.mp3quran.net/minsh/044.mp3',
-        ),
-        AudioReciterOption(
-          id: 'dukhan_qatami_online',
-          reciterName: 'الدخان • ناصر القطامي',
-          title: 'سورة الدخان كاملة - ناصر القطامي',
-          source: 'https://cdn.mp3quran.net/audio/nasser-qatami/r1/044.mp3',
-        ),
-        AudioReciterOption(
-          id: 'dukhan_fares_online',
-          reciterName: 'الدخان • فارس عباد',
-          title: 'سورة الدخان كاملة - فارس عباد',
-          source: 'https://cdn.mp3quran.net/audio/fares-abbad/r1/044.mp3',
-        ),
-        AudioReciterOption(
-          id: 'dukhan_balushi_online',
-          reciterName: 'الدخان • هزاع البلوشي',
-          title: 'سورة الدخان كاملة - هزاع البلوشي',
-          source: 'https://cdn.mp3quran.net/audio/hazza-balushi/r1/044.mp3',
         ),
         AudioReciterOption(
           id: 'mulk_afasy_online',
@@ -889,39 +703,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
         ),
         AudioReciterOption(
           id: 'mulk_ghamdi_online',
-          reciterName: 'تبارك • سعد الغامدي',
+          reciterName: 'تبارك • الغامدي',
           title: 'سورة تبارك (الملك) كاملة - سعد الغامدي',
           source: 'https://server7.mp3quran.net/s_gmd/067.mp3',
-        ),
-        AudioReciterOption(
-          id: 'mulk_minshawi_online',
-          reciterName: 'تبارك • المنشاوي',
-          title: 'سورة تبارك (الملك) كاملة - المنشاوي',
-          source: 'https://server10.mp3quran.net/minsh/067.mp3',
-        ),
-        AudioReciterOption(
-          id: 'mulk_qatami_online',
-          reciterName: 'تبارك • ناصر القطامي',
-          title: 'سورة تبارك (الملك) كاملة - ناصر القطامي',
-          source: 'https://cdn.mp3quran.net/audio/nasser-qatami/r1/067.mp3',
-        ),
-        AudioReciterOption(
-          id: 'mulk_fares_online',
-          reciterName: 'تبارك • فارس عباد',
-          title: 'سورة تبارك (الملك) كاملة - فارس عباد',
-          source: 'https://cdn.mp3quran.net/audio/fares-abbad/r1/067.mp3',
-        ),
-        AudioReciterOption(
-          id: 'mulk_balushi_online',
-          reciterName: 'تبارك • هزاع البلوشي',
-          title: 'سورة تبارك (الملك) كاملة - هزاع البلوشي',
-          source: 'https://cdn.mp3quran.net/audio/hazza-balushi/r1/067.mp3',
-        ),
-        AudioReciterOption(
-          id: 'mulk_darbali_online',
-          reciterName: 'تبارك • بلال دربلي',
-          title: 'سورة تبارك (الملك) كاملة - بلال دربلي',
-          source: 'https://archive.org/download/bilal-darbali/067.mp3',
         ),
       ],
     ),
@@ -934,8 +718,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       audioOptions: [
         AudioReciterOption(
           id: 'after_prayer_hisn_full',
-          reciterName: 'حصن المسلم كاملة',
-          title: 'الأذكار بعد السلام من الصلاة كاملة - حصن المسلم',
+          reciterName: 'حصن المسلم',
+          title: 'الأذكار بعد السلام من الصلاة - حصن المسلم',
           source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_026.mp3',
         ),
         AudioReciterOption(
@@ -946,19 +730,13 @@ class _AdhkarTabState extends State<AdhkarTab> {
         ),
         AudioReciterOption(
           id: 'after_prayer_ghamdi_kursi',
-          reciterName: 'سعد الغامدي • الكرسي',
+          reciterName: 'الغامدي • الكرسي',
           title: 'آية الكرسي بعد الصلاة - سعد الغامدي',
           source: 'https://archive.org/download/aldker/Adkr80.mp3',
         ),
         AudioReciterOption(
-          id: 'after_prayer_ghamdi_muawwidhat',
-          reciterName: 'سعد الغامدي • المعوذات',
-          title: 'المعوذات بعد الصلاة - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr79.mp3',
-        ),
-        AudioReciterOption(
           id: 'after_prayer_afasy_dua',
-          reciterName: 'مشاري العفاسي • الدعاء',
+          reciterName: 'مشاري العفاسي',
           title: 'الدعاء المعلّم وأذكار الصلاة - العفاسي',
           source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/064.mp3',
         ),
@@ -997,8 +775,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       audioOptions: [
         AudioReciterOption(
           id: 'istikhara_hisn_full',
-          reciterName: 'حصن المسلم كاملة',
-          title: 'دعاء صلاة الاستخارة كاملاً - حصن المسلم',
+          reciterName: 'حصن المسلم',
+          title: 'دعاء صلاة الاستخارة - حصن المسلم',
           source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_027.mp3',
         ),
         AudioReciterOption(
@@ -1006,12 +784,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
           reciterName: 'سعد الغامدي',
           title: 'دعاء الاستخارة كاملاً - سعد الغامدي',
           source: 'https://archive.org/download/aldker/Adkr53.mp3',
-        ),
-        AudioReciterOption(
-          id: 'istikhara_clear_recitation',
-          reciterName: 'دعاء الاستخارة مجوّد',
-          title: 'دعاء صلاة الاستخارة من حصن المسلم',
-          source: 'https://archive.org/download/1443-mp-3-160-k_202211/%D8%AF%D8%B9%D8%A7%D8%A1%20%D8%B5%D9%84%D8%A7%D8%A9%20%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D8%AE%D8%A7%D8%B1%D8%A9%20_%201443%20%D9%85%D9%86%20%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%AD%D8%B5%D9%86%20%D8%A7%D9%84%D9%85%D8%B3%D9%84%D9%85(MP3_160K).mp3',
         ),
         AudioReciterOption(
           id: 'istikhara_hani_dua',
@@ -1042,7 +814,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       audioOptions: [
         AudioReciterOption(
           id: 'travel_hisn_full',
-          reciterName: 'حصن المسلم كاملة',
+          reciterName: 'حصن المسلم',
           title: 'دعاء السفر كاملاً - حصن المسلم',
           source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_097.mp3',
         ),
@@ -1051,18 +823,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
           reciterName: 'سعد الغامدي',
           title: 'دعاء ركوب الدابة والسفر - سعد الغامدي',
           source: 'https://archive.org/download/aldker/Adkr44.mp3',
-        ),
-        AudioReciterOption(
-          id: 'travel_afasy_full',
-          reciterName: 'مشاري العفاسي',
-          title: 'دعاء السفر كاملاً - مشاري العفاسي',
-          source: 'https://archive.org/download/mp-3-160-k_20221128/%D8%AF%D8%B9%D8%A7%D8%A1%20%D8%A7%D9%84%D8%B3%D9%81%D8%B1%20%D8%A7%D9%84%D8%B4%D9%8A%D8%AE%20%D9%85%D8%B4%D8%A7%D8%B1%D9%8A%20%D8%A7%D9%84%D8%B9%D9%81%D8%A7%D8%B3%D9%8A%28MP3_160K%29.mp3',
-        ),
-        AudioReciterOption(
-          id: 'travel_saudia_dua',
-          reciterName: 'دعاء السفر كاملاً',
-          title: 'دعاء السفر الكامل المأثور',
-          source: 'https://archive.org/download/20251008_20251008_1249/%D8%AF%D8%B9%D8%A7%D8%A1%20%D8%A7%D9%84%D8%B3%D9%81%D8%B1%20%D9%85%D9%86%20%D8%A7%D9%84%D8%AE%D8%B7%D9%88%D8%B7%20%D8%A7%D9%84%D8%AC%D9%88%D9%8A%D8%A9%20%D8%A7%D9%84%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D8%A9.mp3',
         ),
         AudioReciterOption(
           id: 'travel_ghamdi_exit',
@@ -1075,18 +835,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
           reciterName: 'الغامدي • الرجوع',
           title: 'دعاء الرجوع من السفر - سعد الغامدي',
           source: 'https://archive.org/download/aldker/Adkr51.mp3',
-        ),
-        AudioReciterOption(
-          id: 'travel_ghamdi_thanaya',
-          reciterName: 'الغامدي • الطريق',
-          title: 'ما يقول المسافر إذا صعد الثنايا - سعد الغامدي',
-          source: 'https://archive.org/download/aldker/Adkr18.mp3',
-        ),
-        AudioReciterOption(
-          id: 'travel_darbali_kursi',
-          reciterName: 'بلال دربلي • التحصين',
-          title: 'آية الكرسي للحفظ في السفر (25 مرة) - بلال دربلي',
-          source: 'https://archive.org/download/ayatul-kursi-bilal-darbali-25-x-repeated-quran-recitation-4-k-sahih-ummah/Ayatul%20Kursi%20%28%D8%A2%DB%8C%D8%AA%20%D8%A7%D9%84%DA%A9%D8%B1%D8%B3%DB%8C%29%20-%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A%20_%20Bilal%20Darbali%20_%2025X%20Repeated%20_%20Quran%20Recitation%20%284K%29%20-%20Sahih%20Ummah.mp3',
         ),
         AudioReciterOption(
           id: 'travel_exit',
@@ -1122,46 +870,22 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'https://server8.mp3quran.net/afs/067.mp3',
         ),
         AudioReciterOption(
-          id: 'wird_mulk_ghamdi',
-          reciterName: 'الملك • سعد الغامدي',
-          title: 'سورة الملك كاملة - سعد الغامدي',
-          source: 'https://cdn.mp3quran.net/audio/saad-ghamdi/r1/067.mp3',
-        ),
-        AudioReciterOption(
-          id: 'wird_mulk_qatami',
-          reciterName: 'الملك • ناصر القطامي',
-          title: 'سورة الملك كاملة - ناصر القطامي',
-          source: 'https://cdn.mp3quran.net/audio/nasser-qatami/r1/067.mp3',
-        ),
-        AudioReciterOption(
           id: 'wird_mulk_maher',
-          reciterName: 'الملك • ماهر المعيقلي',
+          reciterName: 'الملك • المعيقلي',
           title: 'سورة الملك كاملة - ماهر المعيقلي',
-          source: 'https://cdn.mp3quran.net/audio/maher-muaiqly/r1/067.mp3',
+          source: 'https://server12.mp3quran.net/maher/067.mp3',
         ),
         AudioReciterOption(
-          id: 'wird_mulk_fares',
-          reciterName: 'الملك • فارس عباد',
-          title: 'سورة الملك كاملة - فارس عباد',
-          source: 'https://cdn.mp3quran.net/audio/fares-abbad/r1/067.mp3',
-        ),
-        AudioReciterOption(
-          id: 'wird_mulk_balushi',
-          reciterName: 'الملك • هزاع البلوشي',
-          title: 'سورة الملك كاملة - هزاع البلوشي',
-          source: 'https://cdn.mp3quran.net/audio/hazza-balushi/r1/067.mp3',
+          id: 'wird_mulk_ghamdi',
+          reciterName: 'الملك • الغامدي',
+          title: 'سورة الملك كاملة - سعد الغامدي',
+          source: 'https://server7.mp3quran.net/s_gmd/067.mp3',
         ),
         AudioReciterOption(
           id: 'wird_mulk_minshawi',
           reciterName: 'الملك • المنشاوي',
-          title: 'سورة الملك كاملة - محمد صديق المنشاوي',
-          source: 'https://cdn.mp3quran.net/audio/muhammad-minshawi/r1/067.mp3',
-        ),
-        AudioReciterOption(
-          id: 'wird_mulk_darbali',
-          reciterName: 'الملك • بلال دربلي',
-          title: 'سورة الملك كاملة - بلال دربلي',
-          source: 'https://archive.org/download/bilal-darbali/067.mp3',
+          title: 'سورة الملك كاملة - المنشاوي',
+          source: 'https://server10.mp3quran.net/minsh/067.mp3',
         ),
         AudioReciterOption(
           id: 'wird_ghamdi_dhakirin',
@@ -1253,6 +977,16 @@ class _AdhkarTabState extends State<AdhkarTab> {
     return cleaned.isEmpty ? 'audio_track' : cleaned;
   }
 
+  String _normalizeRemoteUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    try {
+      return Uri.encodeFull(trimmed);
+    } catch (_) {
+      return trimmed;
+    }
+  }
+
   bool _isLocalFileSource(String source) {
     final trimmed = source.trim();
     if (trimmed.isEmpty) return false;
@@ -1332,7 +1066,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
   }
 
   bool _isDirectDownloadableUrl(String source) {
-    final uri = Uri.tryParse(source.trim());
+    final normalized = _normalizeRemoteUrl(source);
+    final uri = Uri.tryParse(normalized);
     if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
       return false;
     }
@@ -1429,7 +1164,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         await audioDir.create(recursive: true);
       }
 
-      final uri = Uri.parse(option.source.trim());
+      final uri = Uri.parse(_normalizeRemoteUrl(option.source));
       final req = await client.getUrl(uri);
       req.headers.set(
         HttpHeaders.userAgentHeader,
@@ -1533,7 +1268,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'تعذر تحميل الصوت الآن. تأكد من الاتصال بالإنترنت.',
+              'تعذر حفظ النسخة المحلية الآن، جاري التشغيل المباشر من المصدر.',
               style: TextStyle(fontFamily: _activeFont),
             ),
           ),
@@ -1601,7 +1336,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     return results;
   }
 
-  Future<Map<String, String>?> _pickAudioFromDevice() async {
+  Future?> _pickAudioFromDevice() async {
     try {
       final res = await _deviceAudioChannel.invokeMethod<dynamic>('pickAudio');
       if (res is Map) {
@@ -1664,8 +1399,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
   }
 
   /// تحميل روابط التلاوات من واجهة MP3Quran الرسمية.
-  /// لا يتم تركيب روابط MP3 يدوياً؛ نعتمد على الخادم وقائمة السور
-  /// التي يعيدها الموقع، وبذلك لا نعرض سورة غير موجودة للقارئ.
   Future<void> _loadOfficialAudioCatalog() async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
@@ -1692,7 +1425,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         'faris': ['فارس عباد', 'fares abbad', 'faris abbad'],
         'qatami': ['ناصر القطامي', 'nasser al qatami', 'nasser al-qatami'],
         'ghamdi': ['سعد الغامدي', 'saad al ghamdi', 'saad al-ghamdi'],
-        'islam_sobhi': ['إسلام صبحي', 'اسلام صبحي', 'islam sobhi'],
         'minshawi': [
           'محمد صديق المنشاوي',
           'محمد صديق المنشاوى',
@@ -1700,8 +1432,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
           'mohammad siddiq al-minshawi',
           'minshawi',
         ],
-        'balushi': ['هزاع البلوشي', 'hazza al-balushi', 'hazza al balushi'],
-        'bilal_darbali': ['بلال دربالي', 'بلال الدربلي', 'bilal darbali'],
       };
 
       String normalize(String value) => value
@@ -1716,7 +1446,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         'evening': [112, 113, 114],
         'ruqyah': [1, 2, 113, 114],
         'maathura': [1],
-        'friday_kahf': [62, 18, 67],
+        'friday_kahf': [18, 67],
         'after_prayer': [112, 113, 114],
         'istikhara': [1, 112],
         'travel': [112, 113, 114],
@@ -1727,7 +1457,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         1: 'الفاتحة',
         2: 'البقرة',
         18: 'الكهف',
-        62: 'الجمعة',
         67: 'الملك',
         112: 'الإخلاص',
         113: 'الفلق',
@@ -1763,7 +1492,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           if (rawServer.isEmpty) continue;
 
           final serverUri = Uri.tryParse(
-            rawServer.endsWith('/') ? rawServer : '$rawServer/',
+            _normalizeRemoteUrl(rawServer.endsWith('/') ? rawServer : '$rawServer/'),
           );
           if (serverUri == null ||
               (serverUri.scheme != 'https' && serverUri.scheme != 'http')) {
@@ -1813,7 +1542,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         _officialAudioOptionsByKey = result;
       });
     } catch (_) {
-      // انقطاع الإنترنت لا يعطل التطبيق؛ تبقى الخيارات الصوتية الأصلية.
     } finally {
       client.close(force: true);
     }
@@ -2340,32 +2068,13 @@ class _AdhkarTabState extends State<AdhkarTab> {
     if (!played && reqToken == _audioPlayReqToken) {
       final trimmed = rawSource.trim();
       final isDirectFile = !isOnlineSource && _isLocalFileSource(trimmed);
+      final normalizedUrl = isOnlineSource ? _normalizeRemoteUrl(trimmed) : trimmed;
       played = await _tryPlaySingleCandidate(
         sessionKey: sessionKey,
         title: displayTitle,
         assetPath: (isOnlineSource || isDirectFile) ? '' : trimmed,
-        url: (isOnlineSource || isDirectFile) ? trimmed : '',
+        url: (isOnlineSource || isDirectFile) ? normalizedUrl : '',
       );
-    }
-
-    if (!played &&
-        localPath != null &&
-        isOnlineSource &&
-        cacheableOption != null &&
-        reqToken == _audioPlayReqToken) {
-      final freshLocal = await _downloadAudioToLocalStorage(
-        cacheableOption,
-        silentAutoCache: true,
-        forceRedownload: true,
-      );
-      if (freshLocal != null && reqToken == _audioPlayReqToken) {
-        played = await _tryPlaySingleCandidate(
-          sessionKey: sessionKey,
-          title: '$displayTitle • محفوظ',
-          assetPath: '',
-          url: freshLocal,
-        );
-      }
     }
 
     if (!mounted || reqToken != _audioPlayReqToken) {
@@ -2407,7 +2116,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                 )
               : null,
           content: Text(
-            'تعذر تشغيل ($displayTitle). تأكد من توفر الملف أو اتصال الإنترنت.',
+            'تعذر تشغيل ($displayTitle). تحقق من الرابط أو توفر الملف.',
             style: TextStyle(fontFamily: _activeFont),
           ),
         ),
@@ -4237,6 +3946,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     final safeIdx = _selectedIndex.clamp(0, _allSpecs.length - 1).toInt();
     final activeSpec = _allSpecs[safeIdx];
     final audioOptions = _audioOptionsFor(activeSpec);
+    final quickBarOptions = audioOptions.take(5).toList();
     final activeReciter = _activeReciterOption(activeSpec);
     final activeIsOfflineReady =
         activeReciter != null && _isAvailableOffline(activeReciter);
@@ -4499,16 +4209,16 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   ),
                 ],
               ),
-              if (audioOptions.isNotEmpty) ...[
+              if (quickBarOptions.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 SizedBox(
                   height: 44,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    itemCount: audioOptions.length + 1,
+                    itemCount: quickBarOptions.length + 1,
                     separatorBuilder: (_, __) => const SizedBox(width: 8),
                     itemBuilder: (_, idx) {
-                      if (idx == audioOptions.length) {
+                      if (idx == quickBarOptions.length) {
                         return Material(
                           color: Colors.transparent,
                           child: InkWell(
@@ -4522,7 +4232,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                             ),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
+                                horizontal: 11,
                                 vertical: 6,
                               ),
                               decoration: BoxDecoration(
@@ -4540,17 +4250,20 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                     color: gold,
                                     size: 18,
                                   ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'كل القراء (${audioOptions.length})',
-                                    maxLines: 1,
-                                    style: TextStyle(
-                                      fontFamily: _activeFont,
-                                      fontSize: 11.2 * widget.appFontScale,
-                                      fontWeight: FontWeight.w600,
-                                      color: subColor,
+                                  if (audioOptions.length >
+                                      quickBarOptions.length) ...[
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      '+${audioOptions.length - quickBarOptions.length}',
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontFamily: _activeFont,
+                                        fontSize: 11 * widget.appFontScale,
+                                        fontWeight: FontWeight.bold,
+                                        color: gold,
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -4558,7 +4271,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                         );
                       }
 
-                      final opt = audioOptions[idx];
+                      final opt = quickBarOptions[idx];
                       return _buildCircularReciterItem(
                         option: opt,
                         isSelected: activeReciter?.id == opt.id,
