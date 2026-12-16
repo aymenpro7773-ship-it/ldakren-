@@ -157,13 +157,17 @@ class AdhanPlaybackService : Service() {
     }
 
     private fun openAdhanAssetDescriptor(): AssetFileDescriptor? {
-        val loader = FlutterInjector.instance().flutterLoader()
-        val candidates = listOf(
-            loader.getLookupKeyForAsset("assets/audio/adhan_call.mp3"),
-            "flutter_assets/assets/audio/adhan_call.mp3",
-            "assets/audio/adhan_call.mp3"
-        )
-        for (path in candidates) {
+        val candidates = mutableListOf<String>()
+        try {
+            val loader = FlutterInjector.instance().flutterLoader()
+            loader.ensureInitializationComplete(applicationContext, null)
+            candidates.add(loader.getLookupKeyForAsset("assets/audio/adhan_call.mp3"))
+        } catch (_: Exception) {
+        }
+        candidates.add("flutter_assets/assets/audio/adhan_call.mp3")
+        candidates.add("assets/audio/adhan_call.mp3")
+
+        for (path in candidates.distinct()) {
             try {
                 return assets.openFd(path)
             } catch (_: Exception) {
@@ -253,14 +257,22 @@ class AdhanPlaybackService : Service() {
 
         stopPlayer()
 
-        val descriptor = openAdhanAssetDescriptor()
+        val descriptor = try {
+            openAdhanAssetDescriptor()
+        } catch (_: Exception) {
+            null
+        }
+
         if (descriptor == null) {
             mainHandler.post {
-                Toast.makeText(
-                    applicationContext,
-                    "تعذر العثور على ملف صوت الأذان (assets/audio/adhan_call.mp3)",
-                    Toast.LENGTH_SHORT
-                ).show()
+                try {
+                    Toast.makeText(
+                        applicationContext,
+                        "تعذر العثور على ملف صوت الأذان (assets/audio/adhan_call.mp3)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } catch (_: Exception) {
+                }
             }
             stopAdhan(showPostDua = false)
             return
