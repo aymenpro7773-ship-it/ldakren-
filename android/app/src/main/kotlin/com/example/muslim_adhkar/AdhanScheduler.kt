@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import java.util.Calendar
+import java.util.Locale
 
 object AdhanScheduler {
 
@@ -22,11 +23,14 @@ object AdhanScheduler {
     private const val VOLUMES_PREF_PREFIX = "flutter.azkari_adhan_volumes_v1_"
 
     fun scheduleAll(context: Context, prayers: List<Prayer>) {
-        if (prayers.size != 5) return
+        val validPrayers = prayers.filter {
+            it.name.isNotBlank() && it.hour in 0..23 && it.minute in 0..59
+        }
+        if (validPrayers.size != 5) return
 
-        savePrayers(context, prayers)
+        savePrayers(context, validPrayers)
 
-        prayers.forEachIndexed { index, prayer ->
+        validPrayers.forEachIndexed { index, prayer ->
             schedulePrayer(context, index, prayer)
         }
     }
@@ -48,7 +52,7 @@ object AdhanScheduler {
         if (prayer.hour !in 0..23 || prayer.minute !in 0..59) return
 
         val alarmManager =
-            context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
 
         val calendar = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, prayer.hour)
@@ -93,7 +97,7 @@ object AdhanScheduler {
         }
 
         val alarmManager =
-            context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
 
         val pendingIntent = createPendingIntent(
             context,
@@ -140,7 +144,7 @@ object AdhanScheduler {
             putExtra("prayer_name", prayer.name)
             putExtra(
                 "prayer_time",
-                String.format("%02d:%02d", prayer.hour, prayer.minute)
+                String.format(Locale.US, "%02d:%02d", prayer.hour, prayer.minute)
             )
             putExtra("prayer_index", index)
             putExtra("volume", volume)
@@ -209,13 +213,18 @@ object AdhanScheduler {
 
     fun cancelAll(context: Context) {
         val alarmManager =
-            context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
 
+        val savedPrayers = loadSavedPrayers(context)
         for (index in 0..4) {
+            val prayer = savedPrayers.getOrNull(index) ?: Prayer("", 0, 0)
             val intent = Intent(
                 context,
                 AdhanAlarmReceiver::class.java
-            )
+            ).apply {
+                putExtra("prayer_name", prayer.name)
+                putExtra("prayer_index", index)
+            }
 
             val pendingIntent = PendingIntent.getBroadcast(
                 context,
@@ -235,7 +244,7 @@ object AdhanScheduler {
         prayers: List<Prayer>
     ) {
         val data = prayers.joinToString(";") {
-            "${it.name},${it.hour},${it.minute}"
+            "${it.name.replace(";", "").replace(",", "")},${it.hour},${it.minute}"
         }
 
         context.getSharedPreferences(
@@ -243,7 +252,7 @@ object AdhanScheduler {
             Context.MODE_PRIVATE
         ).edit()
             .putString(KEY_PRAYERS, data)
-            .apply()
+            .commit()
     }
 
     fun loadSavedPrayers(context: Context): List<Prayer> {
@@ -258,6 +267,8 @@ object AdhanScheduler {
             val parts = item.split(",")
             if (parts.size != 3) return@mapNotNull null
 
+            val name = parts[0].trim()
+            if (name.isEmpty()) return@mapNotNull null
             val hour = parts[1].toIntOrNull() ?: return@mapNotNull null
             val minute = parts[2].toIntOrNull() ?: return@mapNotNull null
 
@@ -266,7 +277,7 @@ object AdhanScheduler {
             }
 
             Prayer(
-                name = parts[0],
+                name = name,
                 hour = hour,
                 minute = minute
             )
