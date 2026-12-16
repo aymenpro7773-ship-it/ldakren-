@@ -46,15 +46,28 @@ object AdhanScheduler {
         return if (idx >= 0) idx else 99
     }
 
+    private fun isValidPrayer(prayer: PrayerAlarmEntry): Boolean {
+        return prayer.name in FIVE_PRAYERS &&
+                prayer.hour in 0..23 &&
+                prayer.minute in 0..59
+    }
+
     fun isMasterEnabled(context: Context): Boolean {
         val prefs = context.getSharedPreferences(
             PREFS_NAME,
             Context.MODE_PRIVATE
         )
-        return prefs.getBoolean(MASTER_ENABLED_KEY, true)
+
+        return prefs.getBoolean(
+            MASTER_ENABLED_KEY,
+            true
+        )
     }
 
-    fun setMasterEnabled(context: Context, enabled: Boolean) {
+    fun setMasterEnabled(
+        context: Context,
+        enabled: Boolean
+    ) {
         val prefs = context.getSharedPreferences(
             PREFS_NAME,
             Context.MODE_PRIVATE
@@ -77,7 +90,10 @@ object AdhanScheduler {
             Context.MODE_PRIVATE
         )
 
-        val raw = prefs.getString(DISABLED_PRAYERS_KEY, "") ?: ""
+        val raw = prefs.getString(
+            DISABLED_PRAYERS_KEY,
+            ""
+        ) ?: ""
 
         if (raw.isBlank()) return emptySet()
 
@@ -92,6 +108,8 @@ object AdhanScheduler {
         prayerName: String,
         enabled: Boolean
     ) {
+        if (prayerName !in FIVE_PRAYERS) return
+
         val prefs = context.getSharedPreferences(
             PREFS_NAME,
             Context.MODE_PRIVATE
@@ -106,18 +124,30 @@ object AdhanScheduler {
         }
 
         prefs.edit()
-            .putString(DISABLED_PRAYERS_KEY, current.joinToString(","))
+            .putString(
+                DISABLED_PRAYERS_KEY,
+                current.joinToString(",")
+            )
             .apply()
 
         if (enabled) {
+            if (!isMasterEnabled(context)) return
+
             val prayer = loadPrayers(context)
                 .firstOrNull { it.name == prayerName }
 
             if (prayer != null) {
-                schedulePrayer(context, prayer, false)
+                schedulePrayer(
+                    context,
+                    prayer,
+                    isNextDay = false
+                )
             }
         } else {
-            cancelPrayer(context, prayerName)
+            cancelPrayer(
+                context,
+                prayerName
+            )
         }
     }
 
@@ -137,6 +167,8 @@ object AdhanScheduler {
         val jsonArray = org.json.JSONArray()
 
         for (prayer in prayers) {
+            if (!isValidPrayer(prayer)) continue
+
             val obj = org.json.JSONObject()
 
             obj.put("name", prayer.name)
@@ -150,7 +182,10 @@ object AdhanScheduler {
             PREFS_NAME,
             Context.MODE_PRIVATE
         ).edit()
-            .putString(PRAYERS_JSON_KEY, jsonArray.toString())
+            .putString(
+                PRAYERS_JSON_KEY,
+                jsonArray.toString()
+            )
             .apply()
     }
 
@@ -160,8 +195,10 @@ object AdhanScheduler {
             Context.MODE_PRIVATE
         )
 
-        val raw = prefs.getString(PRAYERS_JSON_KEY, null)
-            ?: return emptyList()
+        val raw = prefs.getString(
+            PRAYERS_JSON_KEY,
+            null
+        ) ?: return emptyList()
 
         return try {
             val arr = org.json.JSONArray(raw)
@@ -174,24 +211,27 @@ object AdhanScheduler {
                 val hour = obj.optInt("hour", -1)
                 val minute = obj.optInt("minute", -1)
 
-                if (
-                    name in FIVE_PRAYERS &&
-                    hour in 0..23 &&
-                    minute in 0..59
-                ) {
-                    result.add(
-                        PrayerAlarmEntry(
-                            name,
-                            hour,
-                            minute
-                        )
-                    )
+                val prayer = PrayerAlarmEntry(
+                    name,
+                    hour,
+                    minute
+                )
+
+                if (isValidPrayer(prayer)) {
+                    result.add(prayer)
                 }
             }
 
-            result
+            // ضمان عدم تكرار اسم الصلاة في البيانات المخزنة
+            result.distinctBy { it.name }
+
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to load saved prayers", e)
+            Log.e(
+                TAG,
+                "Failed to load saved prayers",
+                e
+            )
+
             emptyList()
         }
     }
@@ -203,8 +243,8 @@ object AdhanScheduler {
         val validFive = FIVE_PRAYERS.mapNotNull { name ->
             prayers.firstOrNull {
                 it.name == name &&
-                    it.hour in 0..23 &&
-                    it.minute in 0..59
+                        it.hour in 0..23 &&
+                        it.minute in 0..59
             }
         }
 
@@ -213,15 +253,25 @@ object AdhanScheduler {
                 TAG,
                 "Skipping scheduleAll: expected 5 prayers, got ${validFive.size}"
             )
+
             return
         }
 
+        // إلغاء المواعيد القديمة قبل إنشاء الجديدة
         cancelAll(context)
 
-        savePrayers(context, validFive)
+        // حفظ المواقيت الجديدة
+        savePrayers(
+            context,
+            validFive
+        )
 
         if (!isMasterEnabled(context)) {
-            Log.i(TAG, "Adhan disabled; alarms cancelled")
+            Log.i(
+                TAG,
+                "Adhan disabled; alarms cancelled"
+            )
+
             return
         }
 
@@ -232,17 +282,29 @@ object AdhanScheduler {
                 isNextDay = false
             )
         }
+
+        Log.i(
+            TAG,
+            "All five prayer alarms scheduled"
+        )
     }
 
     fun rescheduleSaved(context: Context) {
         val saved = loadPrayers(context)
 
         if (saved.size != FIVE_PRAYERS.size) {
-            Log.w(TAG, "Cannot reschedule: saved prayer times incomplete")
+            Log.w(
+                TAG,
+                "Cannot reschedule: saved prayer times incomplete"
+            )
+
             return
         }
 
-        scheduleAll(context, saved)
+        scheduleAll(
+            context,
+            saved
+        )
     }
 
     fun schedulePrayer(
@@ -250,16 +312,30 @@ object AdhanScheduler {
         prayer: PrayerAlarmEntry,
         isNextDay: Boolean
     ) {
-        if (prayer.name !in FIVE_PRAYERS) return
+        if (!isValidPrayer(prayer)) {
+            Log.w(
+                TAG,
+                "Invalid prayer entry: ${prayer.name}"
+            )
 
-        if (prayer.hour !in 0..23 || prayer.minute !in 0..59) {
             return
         }
 
-        if (!isMasterEnabled(context)) return
+        if (!isMasterEnabled(context)) {
+            cancelPrayer(
+                context,
+                prayer.name
+            )
+
+            return
+        }
 
         if (!isPrayerEnabled(context, prayer.name)) {
-            cancelPrayer(context, prayer.name)
+            cancelPrayer(
+                context,
+                prayer.name
+            )
+
             return
         }
 
@@ -272,8 +348,18 @@ object AdhanScheduler {
             set(Calendar.MILLISECOND, 0)
         }
 
-        if (isNextDay || target.timeInMillis <= now.timeInMillis + 1500L) {
-            target.add(Calendar.DAY_OF_YEAR, 1)
+        /*
+         * إذا كان الموعد قد مر اليوم أو كانت الجدولة لليوم التالي،
+         * نضيف يومًا كاملًا.
+         */
+        if (
+            isNextDay ||
+            target.timeInMillis <= now.timeInMillis + 1500L
+        ) {
+            target.add(
+                Calendar.DAY_OF_YEAR,
+                1
+            )
         }
 
         setAlarm(
@@ -290,7 +376,26 @@ object AdhanScheduler {
         minute: Int
     ) {
         if (prayerName !in FIVE_PRAYERS) return
-        if (hour !in 0..23 || minute !in 0..59) return
+
+        if (hour !in 0..23 || minute !in 0..59) {
+            Log.w(
+                TAG,
+                "Invalid next day prayer time: $prayerName"
+            )
+
+            return
+        }
+
+        if (!isMasterEnabled(context)) return
+
+        if (!isPrayerEnabled(context, prayerName)) {
+            cancelPrayer(
+                context,
+                prayerName
+            )
+
+            return
+        }
 
         val entry = PrayerAlarmEntry(
             prayerName,
@@ -310,12 +415,20 @@ object AdhanScheduler {
             saved.add(entry)
         }
 
-        savePrayers(context, saved)
+        savePrayers(
+            context,
+            saved
+        )
 
         schedulePrayer(
             context,
             entry,
             isNextDay = true
+        )
+
+        Log.d(
+            TAG,
+            "Next day scheduled for $prayerName"
         )
     }
 
@@ -326,17 +439,19 @@ object AdhanScheduler {
     ) {
         val alarmManager =
             context.getSystemService(Context.ALARM_SERVICE)
-                as? AlarmManager ?: return
+                    as? AlarmManager ?: return
 
         val pendingIntent = buildPendingIntent(
             context,
             prayer
         )
 
+        // إزالة الموعد السابق للصلاة نفسها
         alarmManager.cancel(pendingIntent)
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+
                 if (alarmManager.canScheduleExactAlarms()) {
                     alarmManager.setExactAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
@@ -350,13 +465,17 @@ object AdhanScheduler {
                         pendingIntent
                     )
                 }
+
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     triggerAtMillis,
                     pendingIntent
                 )
+
             } else {
+
                 alarmManager.setExact(
                     AlarmManager.RTC_WAKEUP,
                     triggerAtMillis,
@@ -375,8 +494,13 @@ object AdhanScheduler {
                 TAG,
                 "Scheduled ${prayer.name} at $formattedTime -> $triggerAtMillis"
             )
+
         } catch (e: SecurityException) {
-            Log.w(TAG, "Exact alarm permission unavailable", e)
+            Log.w(
+                TAG,
+                "Exact alarm permission unavailable",
+                e
+            )
 
             try {
                 alarmManager.setAndAllowWhileIdle(
@@ -384,11 +508,21 @@ object AdhanScheduler {
                     triggerAtMillis,
                     pendingIntent
                 )
+
             } catch (inner: Exception) {
-                Log.e(TAG, "Fallback alarm failed", inner)
+                Log.e(
+                    TAG,
+                    "Fallback alarm failed for ${prayer.name}",
+                    inner
+                )
             }
+
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to schedule ${prayer.name}", e)
+            Log.e(
+                TAG,
+                "Failed to schedule ${prayer.name}",
+                e
+            )
         }
     }
 
@@ -400,7 +534,7 @@ object AdhanScheduler {
 
         val alarmManager =
             context.getSystemService(Context.ALARM_SERVICE)
-                as? AlarmManager ?: return
+                    as? AlarmManager ?: return
 
         val pendingIntent = buildCancellationPendingIntent(
             context,
@@ -411,18 +545,32 @@ object AdhanScheduler {
             alarmManager.cancel(pendingIntent)
             pendingIntent.cancel()
 
-            Log.d(TAG, "Cancelled alarm for $prayerName")
+            Log.d(
+                TAG,
+                "Cancelled alarm for $prayerName"
+            )
+
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to cancel $prayerName", e)
+            Log.e(
+                TAG,
+                "Failed to cancel $prayerName",
+                e
+            )
         }
     }
 
     fun cancelAll(context: Context) {
         for (name in FIVE_PRAYERS) {
-            cancelPrayer(context, name)
+            cancelPrayer(
+                context,
+                name
+            )
         }
 
-        Log.d(TAG, "All prayer alarms cancelled")
+        Log.d(
+            TAG,
+            "All prayer alarms cancelled"
+        )
     }
 
     private fun buildPendingIntent(
@@ -451,11 +599,16 @@ object AdhanScheduler {
                 EXTRA_PRAYER_MINUTE,
                 prayer.minute
             )
+
+            putExtra(
+                EXTRA_IS_NEXT_DAY,
+                false
+            )
         }
 
         val flags =
             PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
+                    PendingIntent.FLAG_IMMUTABLE
 
         return PendingIntent.getBroadcast(
             context,
@@ -480,7 +633,7 @@ object AdhanScheduler {
 
         val flags =
             PendingIntent.FLAG_NO_CREATE or
-                PendingIntent.FLAG_IMMUTABLE
+                    PendingIntent.FLAG_IMMUTABLE
 
         return PendingIntent.getBroadcast(
             context,
