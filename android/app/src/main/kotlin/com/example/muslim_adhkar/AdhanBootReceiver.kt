@@ -1,3 +1,4 @@
+
 package com.example.muslim_adhkar
 
 import android.content.BroadcastReceiver
@@ -13,15 +14,21 @@ class AdhanBootReceiver : BroadcastReceiver() {
         intent: Intent
     ) {
         val action = intent.action ?: return
+
         when (action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_TIME_SET,
+            Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED -> {
+
                 var wakeLock: PowerManager.WakeLock? = null
+
                 try {
-                    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    val pm = context.getSystemService(
+                        Context.POWER_SERVICE
+                    ) as? PowerManager
+
                     wakeLock = pm?.newWakeLock(
                         PowerManager.PARTIAL_WAKE_LOCK,
                         "muslim_adhkar:BootRestore"
@@ -33,15 +40,37 @@ class AdhanBootReceiver : BroadcastReceiver() {
                     try {
                         DhikrOverlayScheduler.restoreAll(context)
                     } catch (e: Exception) {
-                        Log.e("AdhanBootReceiver", "Failed to restore dhikr overlays", e)
+                        Log.e(
+                            "AdhanBootReceiver",
+                            "Failed to restore dhikr overlays",
+                            e
+                        )
                     }
 
-                    val prayers = AdhanScheduler.loadSavedPrayers(context)
-                    if (prayers.isNotEmpty()) {
-                        AdhanScheduler.scheduleAll(context, prayers)
+                    try {
+                        val prayers =
+                            AdhanScheduler.loadSavedPrayers(context)
+
+                        if (prayers.isNotEmpty()) {
+                            AdhanScheduler.scheduleAll(
+                                context,
+                                prayers
+                            )
+                        }
+                    } catch (e: Exception) {
+                        Log.e(
+                            "AdhanBootReceiver",
+                            "Failed to restore prayer alarms",
+                            e
+                        )
                     }
+
                 } catch (e: Exception) {
-                    Log.e("AdhanBootReceiver", "Failed to restore prayer alarms", e)
+                    Log.e(
+                        "AdhanBootReceiver",
+                        "Failed to restore schedules",
+                        e
+                    )
                 } finally {
                     try {
                         if (wakeLock?.isHeld == true) {
