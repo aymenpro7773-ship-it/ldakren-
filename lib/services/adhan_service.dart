@@ -328,7 +328,6 @@ class AdhanNotificationController with WidgetsBindingObserver {
       if (!masterEnabled) return;
 
       final now = DateTime.now();
-      if (now.second < 4) return;
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
