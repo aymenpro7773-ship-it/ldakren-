@@ -964,31 +964,42 @@ class NotificationService {
       'azkari_downloaded_adhkar_audios_v1';
 
   static const Map<String, String> _knownReciterSourcesById = {
-    'lib_afasy_morning': 'audio/morning_adhkar.mp3',
-    'lib_afasy_evening': 'audio/evening_adhkar.mp3',
-    'lib_tariq_ruqyah': 'audio/ruqyah.mp3',
-    'lib_dibrov_kahf': 'audio/kahf_dibrov.mp3',
-    'lib_maher_baqarah': 'https://server12.mp3quran.net/maher/002.mp3',
-    'lib_dosari_baqarah': 'https://server11.mp3quran.net/yasser/002.mp3',
-    'lib_ghamdi_kahf': 'https://server7.mp3quran.net/s_gmd/018.mp3',
-    'lib_qatami_kahf': 'https://server6.mp3quran.net/qtm/018.mp3',
-    'lib_ajmi_kahf': 'https://server10.mp3quran.net/ajm/128/018.mp3',
-    'lib_husary_kahf': 'https://server13.mp3quran.net/husr/018.mp3',
-    'lib_abkar_kahf': 'https://server6.mp3quran.net/abkr/018.mp3',
-    'lib_minshawi_mulk': 'https://server10.mp3quran.net/minsh/067.mp3',
-    'lib_hisn_istighfar': 'https://www.hisnmuslim.com/audio/ar/79.mp3',
-    'lib_hisn_kursi': 'https://www.hisnmuslim.com/audio/ar/75.mp3',
-    'lib_hisn_hamm': 'https://www.hisnmuslim.com/audio/ar/121.mp3',
+    'my_notif_afasy_morning': 'audio/morning_adhkar.mp3',
+    'my_notif_istighfar': 'https://www.hisnmuslim.com/audio/ar/79.mp3',
+    'my_notif_kursi': 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
+    'my_notif_kursi_hisn': 'https://www.hisnmuslim.com/audio/ar/75.mp3',
+    'my_notif_karb':
+        'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_036.mp3',
+    'my_notif_baqarah_end': 'https://www.hisnmuslim.com/audio/ar/101.mp3',
+    'my_notif_ikhlas_afasy': 'https://server8.mp3quran.net/afs/112.mp3',
+    'my_notif_mulk_minshawi': 'https://server10.mp3quran.net/minsh/067.mp3',
     'morning_afasy_offline': 'audio/morning_adhkar.mp3',
-    'morning_radio_online': 'https://qurango.net/radio/athkar_sabah',
+    'morning_hisn_full':
+        'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_028.mp3',
     'morning_istighfar_online': 'https://www.hisnmuslim.com/audio/ar/79.mp3',
+    'morning_kursi_afasy':
+        'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
     'morning_kursi_online': 'https://www.hisnmuslim.com/audio/ar/75.mp3',
     'morning_ikhlas_online': 'https://server8.mp3quran.net/afs/112.mp3',
+    'morning_falaq_online': 'https://server8.mp3quran.net/afs/113.mp3',
+    'morning_nas_online': 'https://server8.mp3quran.net/afs/114.mp3',
     'evening_afasy_offline': 'audio/evening_adhkar.mp3',
-    'evening_radio_online': 'https://qurango.net/radio/athkar_masa',
+    'evening_hisn_full':
+        'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_028.mp3',
+    'evening_kursi_afasy':
+        'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
+    'evening_baqarah_end': 'https://www.hisnmuslim.com/audio/ar/101.mp3',
     'evening_kursi_online': 'https://www.hisnmuslim.com/audio/ar/75.mp3',
+    'evening_ikhlas_online': 'https://server8.mp3quran.net/afs/112.mp3',
     'evening_falaq_online': 'https://server8.mp3quran.net/afs/113.mp3',
     'evening_nas_online': 'https://server8.mp3quran.net/afs/114.mp3',
+    'ruqyah_tariq_offline': 'audio/ruqyah.mp3',
+    'ruqyah_fatiha_afasy': 'https://server8.mp3quran.net/afs/001.mp3',
+    'ruqyah_kursi_afasy':
+        'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
+    'ruqyah_baqarah_afasy': 'https://server8.mp3quran.net/afs/002.mp3',
+    'ruqyah_baqarah_maher': 'https://server12.mp3quran.net/maher/002.mp3',
+    'ruqyah_baqarah_dosari': 'https://server11.mp3quran.net/yasser/002.mp3',
     'kahf_dibrov_offline': 'audio/kahf_dibrov.mp3',
     'kahf_afasy_online': 'https://server8.mp3quran.net/afs/018.mp3',
     'kahf_muaiqly_online': 'https://server12.mp3quran.net/maher/018.mp3',
@@ -998,6 +1009,13 @@ class NotificationService {
     'kahf_ajmi_online': 'https://server10.mp3quran.net/ajm/128/018.mp3',
     'kahf_husary_online': 'https://server13.mp3quran.net/husr/018.mp3',
     'kahf_abkar_online': 'https://server6.mp3quran.net/abkr/018.mp3',
+    'kahf_basit_online': 'https://server7.mp3quran.net/basit/018.mp3',
+    'kahf_sudais_online': 'https://server11.mp3quran.net/sds/018.mp3',
+    'mulk_minshawi_online': 'https://server10.mp3quran.net/minsh/067.mp3',
+    'lib_afasy_morning': 'audio/morning_adhkar.mp3',
+    'lib_afasy_evening': 'audio/evening_adhkar.mp3',
+    'lib_tariq_ruqyah': 'audio/ruqyah.mp3',
+    'lib_dibrov_kahf': 'audio/kahf_dibrov.mp3',
   };
 
   static String _resolveAudioAssetOrUrlForSection(
@@ -1439,7 +1457,7 @@ class NotificationService {
           ? resolvedSource
           : resolvedSource.replaceFirst(RegExp(r'^assets/'), '');
 
-      bool startedNative = false;
+      bool nativeReady = false;
       if (_isAndroid) {
         try {
           final ok = await _overlayChannel.invokeMethod<bool>('playDhikrAudio', {
@@ -1447,15 +1465,51 @@ class NotificationService {
             'title': title,
             'trackId': id,
           });
-          startedNative = ok == true;
-          _nativeAudioSession = startedNative;
+          if (ok == true) {
+            _nativeAudioSession = true;
+            final int maxAttempts = isRemote ? 35 : 15;
+            for (int attempt = 0; attempt < maxAttempts; attempt++) {
+              if (reqSeq != _playRequestSeq) {
+                await _stopUnderlyingPlayersOnly();
+                return;
+              }
+              await Future<void>.delayed(const Duration(milliseconds: 200));
+              if (reqSeq != _playRequestSeq) {
+                await _stopUnderlyingPlayersOnly();
+                return;
+              }
+              bool failed = false;
+              try {
+                failed = await _overlayChannel
+                        .invokeMethod<bool>('didDhikrAudioFail') ==
+                    true;
+              } catch (_) {}
+              if (failed) {
+                break;
+              }
+              try {
+                final snap = await _overlayChannel
+                    .invokeMapMethod<String, dynamic>('getDhikrAudioProgress');
+                if (snap != null) {
+                  final int buffering = _safeInt(snap['isBuffering'], 0, 0, 1);
+                  final int durationMs =
+                      _safeInt(snap['durationMs'], 0, 0, 86400000);
+                  final int isPlayingNow =
+                      _safeInt(snap['isPlaying'], 0, 0, 1);
+                  if (buffering == 0 &&
+                      (durationMs > 0 || isPlayingNow == 1 || !isRemote)) {
+                    nativeReady = true;
+                    break;
+                  }
+                }
+              } catch (_) {}
+            }
+          }
         } on PlatformException {
           _nativeAudioSession = false;
         } on MissingPluginException {
           _nativeAudioSession = false;
         }
-      } else {
-        _nativeAudioSession = false;
       }
 
       if (reqSeq != _playRequestSeq) {
@@ -1463,54 +1517,26 @@ class NotificationService {
         return;
       }
 
-      if (startedNative) {
-        final int maxAttempts = isRemote ? 55 : 22;
-        for (int attempt = 0; attempt < maxAttempts; attempt++) {
-          if (reqSeq != _playRequestSeq) {
-            await _stopUnderlyingPlayersOnly();
-            return;
-          }
-          await Future<void>.delayed(const Duration(milliseconds: 200));
-          if (reqSeq != _playRequestSeq) {
-            await _stopUnderlyingPlayersOnly();
-            return;
-          }
-          bool failed = false;
-          try {
-            failed = await _overlayChannel
-                    .invokeMethod<bool>('didDhikrAudioFail') ==
-                true;
-          } catch (_) {}
-          if (failed) {
-            throw StateError('تعذر تشغيل الملف الصوتي');
-          }
-          try {
-            final snap = await _overlayChannel
-                .invokeMapMethod<String, dynamic>('getDhikrAudioProgress');
-            if (snap == null) {
-              if (attempt >= 8) {
-                throw StateError('تعذر تشغيل الملف الصوتي');
-              }
-              continue;
-            }
-            final int buffering = _safeInt(snap['isBuffering'], 0, 0, 1);
-            if (buffering == 0) {
-              break;
-            }
-          } catch (e) {
-            if (e is StateError) rethrow;
-          }
-        }
-      } else {
+      if (!nativeReady) {
+        await _stopUnderlyingPlayersOnly();
+        _nativeAudioSession = false;
+        if (reqSeq != _playRequestSeq) return;
+
         if (isRemote) {
-          await _audioPlayer.play(UrlSource(resolvedSource));
+          await _audioPlayer
+              .play(UrlSource(resolvedSource))
+              .timeout(const Duration(seconds: 12));
         } else if (isLocalFile) {
           final cleanPath = resolvedSource.startsWith('file://')
               ? Uri.parse(resolvedSource).toFilePath()
               : resolvedSource;
-          await _audioPlayer.play(DeviceFileSource(cleanPath));
+          await _audioPlayer
+              .play(DeviceFileSource(cleanPath))
+              .timeout(const Duration(seconds: 8));
         } else {
-          await _audioPlayer.play(AssetSource(nativePath));
+          await _audioPlayer
+              .play(AssetSource(nativePath))
+              .timeout(const Duration(seconds: 8));
         }
       }
 
