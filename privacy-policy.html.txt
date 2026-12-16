@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سياسة الخصوصية — تطبيق أذكاري | Privacy Policy — Adhkari App</title>
+  <style>
+    :root {
+      --bg: #0f1722;
+      --card: #162130;
+      --text: #f3f5f8;
+      --muted: #b8c2d0;
+      --accent: #e59a3c;
+      --border: #26364b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.8;
+      padding: 24px 16px;
+    }
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 24px;
+    }
+    h1, h2 { color: var(--accent); margin-top: 0; }
+    h1 { font-size: 1.7rem; margin-bottom: 8px; }
+    h2 { font-size: 1.2rem; margin-top: 24px; }
+    p, li { color: var(--text); font-size: 0.98rem; }
+    .meta { color: var(--muted); font-size: 0.9rem; margin-bottom: 20px; }
+    hr { border: 0; border-top: 1px solid var(--border); margin: 32px 0; }
+    .en { direction: ltr; text-align: left; }
+    .badge {
+      display: inline-block;
+      background: rgba(229, 154, 60, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(229, 154, 60, 0.35);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <span class="badge">تطبيق أذكاري • Adhkari (com.aymen.azkari)</span>
+    <h1>سياسة الخصوصية</h1>
+    <div class="meta">آخر تحديث: 16 ديسمبر 2026</div>
+
+    <p>توضح سياسة الخصوصية هذه كيفية تعامل تطبيق <strong>«أذكاري»</strong> مع بيانات المستخدمين وأذونات الجهاز بما يتوافق مع متطلبات متجري Google Play وApp Store.</p>
+
+    <h2>1. البيانات التي يتم الوصول إليها</h2>
+    <ul>
+      <li><strong>الموقع الجغرافي (اختياري):</strong> يُستخدم الموقع الجغرافي فقط لحساب مواقيت الصلاة وتحديد اتجاه القبلة بدقة وفق موقع المستخدم أو الإحداثيات التي يختارها.</li>
+      <li><strong>الإشعارات والمنبهات:</strong> تُستخدم لإرسال تنبيهات الأذكار والأوراد اليومية ومواعيد الأذان التي يفعّلها المستخدم.</li>
+      <li><strong>الملفات الصوتية والتخزين المحلي:</strong> تُستخدم لحفظ إعدادات التطبيق، الأذكار المضافة أو المعدّلة، تقدم المسبحة، والمقاطع الصوتية المحفوظة للعمل بدون إنترنت على جهاز المستخدم.</li>
+      <li><strong>عدم إنشاء حسابات إلزامية:</strong> لا يتطلب التطبيق إنشاء حساب أو تسجيل دخول لاستخدام الأذكار أو المسبحة أو القبلة أو مواقيت الصلاة.</li>
+    </ul>
+
+    <h2>2. مشاركة البيانات مع أطراف ثالثة</h2>
+    <p>لا يقوم تطبيق <strong>«أذكاري»</strong> ببيع بيانات المستخدمين الشخصية أو تأجيرها لأي جهة خارجية. في حال تشغيل بث صوتي أو تحميل ملف صوتي من رابط خارجي يختاره المستخدم أو يتيحه التطبيق، يتم الاتصال بالخادم المستضيف للملف الصوتي فقط لغرض التشغيل أو التحميل.</p>
+
+    <h2>3. أمان البيانات والاحتفاظ بها</h2>
+    <p>تُحفظ تفضيلات المستخدم والأذكار المخصصة وسجل المسبحة محلياً على جهاز المستخدم، ويمكن للمستخدم تعديلها أو حذفها أو إعادة ضبطها في أي وقت من داخل التطبيق أو عبر مسح بيانات التطبيق.</p>
+
+    <h2>4. خصوصية الأطفال</h2>
+    <p>التطبيق موجه لعامة المستخدمين ولا يجمع عمداً أي بيانات شخصية من الأطفال.</p>
+
+    <h2>5. التواصل معنا</h2>
+    <p>لأي استفسار يتعلق بالخصوصية، يرجى التواصل عبر البريد الإلكتروني: <strong>aymenpro7773@gmail.com</strong></p>
+
+    <hr />
+
+    <div class="en">
+      <h1>Privacy Policy</h1>
+      <div class="meta">Last Updated: December 16, 2026</div>
+
+      <p>This Privacy Policy explains how the <strong>Adhkari</strong> app (<code>com.aymen.azkari</code>) handles user information and device permissions in compliance with Google Play and App Store requirements.</p>
+
+      <h2>1. Information & Permissions Used</h2>
+      <ul>
+        <li><strong>Location (Optional):</strong> Used solely to calculate prayer times and Qibla direction accurately based on the user's location or manually selected coordinates.</li>
+        <li><strong>Notifications & Alarms:</strong> Used to deliver daily dhikr/wird reminders and Adhan alerts enabled by the user.</li>
+        <li><strong>Audio & Local Storage:</strong> Used to store app preferences, custom/edited adhkar, tasbih progress, and cached audio files for offline playback directly on the user's device.</li>
+        <li><strong>No Mandatory User Accounts:</strong> The app does not require account registration or login to access adhkar, tasbih, Qibla, or prayer times.</li>
+      </ul>
+
+      <h2>2. Data Sharing</h2>
+      <p><strong>Adhkari</strong> does not sell or rent personal user data to third parties. When streaming or downloading audio from a supported or user-linked URL, a standard network request is made solely to fetch the audio stream/file.</p>
+
+      <h2>3. Data Retention & Control</h2>
+      <p>User preferences, custom adhkar, and tasbih counters are stored locally on the device and can be reset or deleted at any time within the app or by clearing app data/uninstalling the app.</p>
+
+      <h2>4. Children's Privacy</h2>
+      <p>The app is intended for a general audience and does not knowingly collect personal data from children.</p>
+
+      <h2>5. Contact Us</h2>
+      <p>For any privacy-related questions, contact us at: <strong>aymenpro7773@gmail.com</strong></p>
+    </div>
+  </div>
+</body>
+</html>
