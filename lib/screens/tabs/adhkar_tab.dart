@@ -636,6 +636,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
   bool _showFullAudioBar = false;
 
   DynamicCatalogData _dynamicCatalog = DynamicCatalogData.empty();
+  Map<String, List<AudioReciterOption>> _officialAudioOptionsByKey = {};
   List<AdhkarTextFileSpec> _allSpecs = _defaultAdhkarFiles;
 
   Map<String, List<AdhkarEntryRecord>> _entriesByFileKey = {};
@@ -963,11 +964,177 @@ class _AdhkarTabState extends State<AdhkarTab> {
     });
   }
 
+  /// تحميل روابط التلاوات من واجهة MP3Quran الرسمية.
+  /// لا يتم تركيب روابط MP3 يدوياً؛ نعتمد على الخادم وقائمة السور
+  /// التي يعيدها الموقع، وبذلك لا نعرض سورة غير موجودة للقارئ.
+  Future<void> _loadOfficialAudioCatalog() async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
+
+    try {
+      final request = await client
+          .getUrl(Uri.parse('https://mp3quran.net/api/v3/reciters?language=ar'))
+          .timeout(const Duration(seconds: 12));
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+
+      final response = await request.close().timeout(
+            const Duration(seconds: 15),
+          );
+      if (response.statusCode != HttpStatus.ok) return;
+
+      final body = await response.transform(utf8.decoder).join().timeout(
+            const Duration(seconds: 15),
+          );
+      final decoded = jsonDecode(body);
+      if (decoded is! Map || decoded['reciters'] is! List) return;
+
+      const requestedReciters = <String, List<String>>{
+        'maher': ['ماهر المعيقلي', 'maher almuaiqly', 'maher al-muaiqly'],
+        'faris': ['فارس عباد', 'fares abbad', 'faris abbad'],
+        'qatami': ['ناصر القطامي', 'nasser al qatami', 'nasser al-qatami'],
+        'ghamdi': ['سعد الغامدي', 'saad al ghamdi', 'saad al-ghamdi'],
+        'islam_sobhi': ['إسلام صبحي', 'اسلام صبحي', 'islam sobhi'],
+        'minshawi': [
+          'محمد صديق المنشاوي',
+          'محمد صديق المنشاوى',
+          'mohamed siddiq al-minshawi',
+          'mohammad siddiq al-minshawi',
+          'minshawi',
+        ],
+        'balushi': ['هزاع البلوشي', 'hazza al-balushi', 'hazza al balushi'],
+      };
+
+      String normalize(String value) => value
+          .toLowerCase()
+          .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+
+      const categorySurahs = <String, List<int>>{
+        'my_notifications': [112, 113, 114, 67],
+        'morning': [112, 113, 114],
+        'evening': [112, 113, 114],
+        'ruqyah': [1, 2, 113, 114],
+        'maathura': [1],
+        'friday_kahf': [62, 18, 67],
+        'after_prayer': [112, 113, 114],
+        'istikhara': [1, 112],
+        'travel': [112, 113, 114],
+        'wird': [67, 112, 113, 114],
+      };
+
+      const surahNames = <int, String>{
+        1: 'الفاتحة',
+        2: 'البقرة',
+        18: 'الكهف',
+        62: 'الجمعة',
+        67: 'الملك',
+        112: 'الإخلاص',
+        113: 'الفلق',
+        114: 'الناس',
+      };
+
+      final result = <String, List<AudioReciterOption>>{};
+      for (final rawReciter in decoded['reciters'] as List) {
+        if (rawReciter is! Map) continue;
+        final rawName = (rawReciter['name'] ?? '').toString();
+        final normalizedName = normalize(rawName);
+        if (normalizedName.isEmpty) continue;
+
+        String? requestedId;
+        String? displayName;
+        for (final entry in requestedReciters.entries) {
+          if (entry.value.any(
+            (alias) => normalizedName.contains(normalize(alias)),
+          )) {
+            requestedId = entry.key;
+            displayName = entry.value.first;
+            break;
+          }
+        }
+        if (requestedId == null || displayName == null) continue;
+
+        final reads = rawReciter['moshaf'];
+        if (reads is! List) continue;
+
+        for (final rawRead in reads) {
+          if (rawRead is! Map) continue;
+          final rawServer = (rawRead['server'] ?? '').toString().trim();
+          if (rawServer.isEmpty) continue;
+
+          final serverUri = Uri.tryParse(
+            rawServer.endsWith('/') ? rawServer : '$rawServer/',
+          );
+          if (serverUri == null ||
+              (serverUri.scheme != 'https' && serverUri.scheme != 'http')) {
+            continue;
+          }
+
+          final rawSurahList = (rawRead['surah_list'] ?? '').toString();
+          final availableSurahs = rawSurahList
+              .split(',')
+              .map((value) => int.tryParse(value.trim()))
+              .whereType<int>()
+              .toSet();
+          final readId = (rawRead['id'] ?? 'read').toString();
+
+          for (final categoryEntry in categorySurahs.entries) {
+            final options = result.putIfAbsent(
+              categoryEntry.key,
+              () => <AudioReciterOption>[],
+            );
+
+            for (final surahNumber in categoryEntry.value) {
+              if (!availableSurahs.contains(surahNumber)) continue;
+              final surahName = surahNames[surahNumber] ?? 'رقم $surahNumber';
+              final surahFile = surahNumber.toString().padLeft(3, '0');
+              final source = serverUri.resolve('$surahFile.mp3').toString();
+
+              options.add(
+                AudioReciterOption(
+                  id: 'mp3quran_${categoryEntry.key}_${requestedId}_${readId}_$surahFile',
+                  reciterName: '$surahName • $displayName',
+                  title: 'سورة $surahName - $displayName',
+                  source: source,
+                ),
+              );
+            }
+          }
+        }
+      }
+
+      if (!mounted || result.isEmpty) return;
+      for (final entry in result.entries) {
+        final seen = <String>{};
+        entry.value.removeWhere((option) => !seen.add(option.source));
+      }
+
+      setState(() {
+        _officialAudioOptionsByKey = result;
+      });
+    } catch (_) {
+      // انقطاع الإنترنت لا يعطل التطبيق؛ تبقى الخيارات الصوتية الأصلية.
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   List<AudioReciterOption> _audioOptionsFor(AdhkarTextFileSpec spec) {
     final options = <AudioReciterOption>[...spec.audioOptions];
-    final extra = _dynamicCatalog.extraRecitersByKey[spec.key] ?? const [];
     final existingIds = options.map((e) => e.id).toSet();
     final existingSources = options.map((e) => e.source).toSet();
+    final officialOptions =
+        _officialAudioOptionsByKey[spec.key] ?? const <AudioReciterOption>[];
+    for (final option in officialOptions) {
+      if (!existingSources.contains(option.source) &&
+          !existingIds.contains(option.id)) {
+        options.add(option);
+        existingIds.add(option.id);
+        existingSources.add(option.source);
+      }
+    }
+
+    final extra = _dynamicCatalog.extraRecitersByKey[spec.key] ?? const [];
 
     for (final opt in extra) {
       if (!existingSources.contains(opt.source) &&
@@ -1074,6 +1241,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     _pageController = PageController(initialPage: _selectedIndex);
 
     unawaited(_loadAllAdhkar());
+    unawaited(_loadOfficialAudioCatalog());
     _syncFromExternalSession(NotificationService.currentAudioSession);
 
     _audioSessionSub = NotificationService.audioSessionStream.listen(
