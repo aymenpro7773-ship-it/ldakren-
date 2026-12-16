@@ -272,6 +272,54 @@ class _AdhkarTabState extends State<AdhkarTab> {
           title: 'آية الكرسي - حصن المسلم',
           source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
         ),
+        AudioReciterOption(
+          id: 'my_notif_ghamdi_morning',
+          reciterName: 'سعد الغامدي',
+          title: 'أذكار الصباح كاملة - سعد الغامدي',
+          source: 'https://archive.org/download/20250607_20250607_1005/%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D8%B5%D8%A8%D8%A7%D8%AD%20%D9%84%D9%84%D8%B4%D9%8A%D8%AE%20%D8%B3%D8%B9%D8%AF%20%D8%A7%D9%84%D8%BA%D8%A7%D9%85%D8%AF%D9%8A.mp3',
+        ),
+        AudioReciterOption(
+          id: 'my_notif_ghamdi_dhakirin',
+          reciterName: 'سعد الغامدي • الذاكرون',
+          title: 'الذاكرون الله كثيراً - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr58.mp3',
+        ),
+        AudioReciterOption(
+          id: 'my_notif_qatami_adhkar',
+          reciterName: 'ناصر القطامي',
+          title: 'أذكار اليوم والليلة كاملة - ناصر القطامي',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_02.mp3',
+        ),
+        AudioReciterOption(
+          id: 'my_notif_maher_adhkar',
+          reciterName: 'ماهر المعيقلي',
+          title: 'أذكار الصباح والمساء كاملة - ماهر المعيقلي',
+          source: 'https://archive.org/download/Islamic_Tape-657_uP_bY_mUSLEm/azkarasabah.mp3',
+        ),
+        AudioReciterOption(
+          id: 'my_notif_fares_adhkar',
+          reciterName: 'فارس عباد',
+          title: 'أذكار الصباح والمساء كاملة - فارس عباد',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_14.mp3',
+        ),
+        AudioReciterOption(
+          id: 'my_notif_balushi_dua',
+          reciterName: 'هزاع البلوشي',
+          title: 'دعاء خاشع مؤثر - هزاع البلوشي',
+          source: 'https://archive.org/download/20240310_20240310_1340/001%20%20%D8%AF%D8%B9%D8%A7%D8%A1%20%D9%85%D8%A4%D8%AB%D8%B1%20%D8%AC%D8%AF%D9%8B%D8%A7%20%D9%84%D9%84%D8%B4%D9%8A%D8%AE%20%D9%87%D8%B2%D8%A7%D8%B9%20%D8%A7%D9%84%D8%A8%D9%84%D9%88%D8%B4%D9%8A.mp3',
+        ),
+        AudioReciterOption(
+          id: 'my_notif_minshawi_ruqyah',
+          reciterName: 'محمد صديق المنشاوي',
+          title: 'الرقية والتحصين كاملة - المنشاوي',
+          source: 'https://archive.org/download/roqya-shar2ya/43_Minshawe.mp3',
+        ),
+        AudioReciterOption(
+          id: 'my_notif_darbali_kursi',
+          reciterName: 'بلال دربلي',
+          title: 'آية الكرسي مكررة 25 مرة للتحصين - بلال دربلي',
+          source: 'https://archive.org/download/ayatul-kursi-bilal-darbali-25-x-repeated-quran-recitation-4-k-sahih-ummah/Ayatul%20Kursi%20%28%D8%A2%DB%8C%D8%AA%20%D8%A7%D9%84%DA%A9%D8%B1%D8%B3%DB%8C%29%20-%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A%20_%20Bilal%20Darbali%20_%2025X%20Repeated%20_%20Quran%20Recitation%20%284K%29%20-%20Sahih%20Ummah.mp3',
+        ),
       ],
     ),
     AdhkarTextFileSpec(
@@ -279,13 +327,97 @@ class _AdhkarTabState extends State<AdhkarTab> {
       title: 'أذكار الصباح',
       category: 'أذكار الصباح',
       fileName: 'morning_adhkar.dart',
-      audioTitle: 'أذكار الصباح',
+      audioTitle: 'أذكار الصباح كاملة',
       audioOptions: [
         AudioReciterOption(
           id: 'morning_afasy_offline',
           reciterName: 'مشاري العفاسي',
           title: 'أذكار الصباح (محلي)',
           source: 'audio/morning_adhkar.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_ghamdi_full',
+          reciterName: 'سعد الغامدي',
+          title: 'أذكار الصباح كاملة - سعد الغامدي',
+          source: 'https://archive.org/download/20250607_20250607_1005/%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D8%B5%D8%A8%D8%A7%D8%AD%20%D9%84%D9%84%D8%B4%D9%8A%D8%AE%20%D8%B3%D8%B9%D8%AF%20%D8%A7%D9%84%D8%BA%D8%A7%D9%85%D8%AF%D9%8A.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_qatami_full',
+          reciterName: 'ناصر القطامي',
+          title: 'أذكار الصباح والمساء كاملة - ناصر القطامي',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_20.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_maher_full',
+          reciterName: 'ماهر المعيقلي',
+          title: 'أذكار الصباح والمساء كاملة - ماهر المعيقلي',
+          source: 'https://archive.org/download/Islamic_Tape-657_uP_bY_mUSLEm/azkarasabah.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_fares_full',
+          reciterName: 'فارس عباد',
+          title: 'أذكار الصباح كاملة - فارس عباد',
+          source: 'https://archive.org/download/fares-athkar/9ba7.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_fares_alt',
+          reciterName: 'فارس عباد • الصباح',
+          title: 'أذكار الصباح كاملة (تسجيل آخر) - فارس عباد',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_05.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_afasy_full_online',
+          reciterName: 'العفاسي • كاملة',
+          title: 'أذكار الصباح كاملة - مشاري العفاسي',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_03.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_jibril_full',
+          reciterName: 'محمد جبريل',
+          title: 'أذكار الصباح كاملة - محمد جبريل',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_07.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_otaibi_full',
+          reciterName: 'سلمان العتيبي',
+          title: 'أذكار الصباح كاملة - سلمان العتيبي',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_22.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_abkar_full',
+          reciterName: 'إدريس أبكر',
+          title: 'أذكار الصباح والمساء كاملة - إدريس أبكر',
+          source: 'https://archive.org/download/AthkarAlsa247445724724747bahAbdulazizBinIbrahim/Athkar%20Idrees%20Abkar.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_hani_full',
+          reciterName: 'هاني محمد نصر',
+          title: 'أذكار الصباح كاملة - هاني محمد نصر',
+          source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/061-.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_darbali_kursi',
+          reciterName: 'بلال دربلي • التحصين',
+          title: 'آية الكرسي مكررة 25 مرة لتحصين الصباح - بلال دربلي',
+          source: 'https://archive.org/download/ayatul-kursi-bilal-darbali-25-x-repeated-quran-recitation-4-k-sahih-ummah/Ayatul%20Kursi%20%28%D8%A2%DB%8C%D8%AA%20%D8%A7%D9%84%DA%A9%D8%B1%D8%B3%DB%8C%29%20-%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A%20_%20Bilal%20Darbali%20_%2025X%20Repeated%20_%20Quran%20Recitation%20%284K%29%20-%20Sahih%20Ummah.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_ghamdi_hisn',
+          reciterName: 'الغامدي • الصباح والمساء',
+          title: 'أذكار الصباح والمساء - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr86.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_qatami_alt',
+          reciterName: 'القطامي • اليومية',
+          title: 'أذكار اليوم والليلة - ناصر القطامي',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_02.mp3',
+        ),
+        AudioReciterOption(
+          id: 'morning_hisn_full',
+          reciterName: 'حصن المسلم كاملة',
+          title: 'أذكار الصباح والمساء كاملة - حصن المسلم',
+          source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_028.mp3',
         ),
         AudioReciterOption(
           id: 'morning_istighfar_online',
@@ -312,13 +444,79 @@ class _AdhkarTabState extends State<AdhkarTab> {
       title: 'أذكار المساء',
       category: 'أذكار المساء',
       fileName: 'evening_adhkar.dart',
-      audioTitle: 'أذكار المساء',
+      audioTitle: 'أذكار المساء كاملة',
       audioOptions: [
         AudioReciterOption(
           id: 'evening_afasy_offline',
           reciterName: 'مشاري العفاسي',
           title: 'أذكار المساء (محلي)',
           source: 'audio/evening_adhkar.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_ghamdi_full',
+          reciterName: 'سعد الغامدي',
+          title: 'أذكار المساء والصباح كاملة - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr86.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_qatami_full',
+          reciterName: 'ناصر القطامي',
+          title: 'أذكار المساء والصباح كاملة - ناصر القطامي',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_20.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_maher_full',
+          reciterName: 'ماهر المعيقلي',
+          title: 'أذكار المساء والصباح كاملة - ماهر المعيقلي',
+          source: 'https://archive.org/download/Islamic_Tape-657_uP_bY_mUSLEm/azkarasabah.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_fares_full',
+          reciterName: 'فارس عباد',
+          title: 'أذكار المساء كاملة - فارس عباد',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_06.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_fares_complete',
+          reciterName: 'فارس عباد • مطوّلة',
+          title: 'أذكار المساء والصباح كاملة - فارس عباد',
+          source: 'https://archive.org/download/20240229_20240229_0237/002%20%202%20%20%D8%A7%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D8%B5%D8%A8%D8%A7%D8%AD%20%D9%88%D8%A7%D9%84%D9%85%D8%B3%D8%A7%D8%A1%20%D9%83%D8%A7%D9%85%D9%84%D9%87%20%D9%81%D8%A7%D8%B1%D8%B3%20%D8%B9%D8%A8%D8%A7%D8%AF.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_afasy_full_online',
+          reciterName: 'العفاسي • كاملة',
+          title: 'أذكار المساء كاملة - مشاري العفاسي',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_04.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_jibril_full',
+          reciterName: 'محمد جبريل',
+          title: 'أذكار المساء كاملة - محمد جبريل',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_08.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_otaibi_full',
+          reciterName: 'سلمان العتيبي',
+          title: 'أذكار المساء كاملة - سلمان العتيبي',
+          source: 'https://archive.org/download/way2sona_20160320_2316/athkar_21.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_abkar_full',
+          reciterName: 'إدريس أبكر',
+          title: 'أذكار المساء والصباح كاملة - إدريس أبكر',
+          source: 'https://archive.org/download/AthkarAlsa247445724724747bahAbdulazizBinIbrahim/Athkar%20Idrees%20Abkar.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_darbali_night',
+          reciterName: 'بلال دربلي',
+          title: 'أذكار المساء والنوم كاملة - بلال دربلي',
+          source: 'https://archive.org/download/20240301_308/00%20%20%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D9%86%D9%88%D9%85%20%D8%A8%D8%B5%D9%88%D8%AA%20%D8%AC%D9%85%D9%8A%D9%84%20%D9%8A%D8%B1%D9%8A%D8%AD%20%D8%A7%D9%84%D9%82%D9%84%D8%A8%20%E2%9D%A4%EF%B8%8F%20%D8%AA%D9%85%D8%AA%D8%B9%20%D8%A8%D8%A7%D9%84%D9%87%D8%AF%D9%88%D8%A1%20%D9%88%D8%A7%D9%84%D8%B3%D9%83%D9%8A%D9%86%D8%A9%20%D9%88%D8%B1%D8%A7%D8%AD%D8%A9%20%D8%A7%D9%84%D9%82%D9%84%D8%A8%20%D9%82%D8%A8%D9%84%20%D9%86%D9%88%D9%85%D9%83%20%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D8%A6%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A.mp3',
+        ),
+        AudioReciterOption(
+          id: 'evening_hisn_full',
+          reciterName: 'حصن المسلم كاملة',
+          title: 'أذكار المساء والصباح كاملة - حصن المسلم',
+          source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_028.mp3',
         ),
         AudioReciterOption(
           id: 'evening_kursi_online',
@@ -354,22 +552,88 @@ class _AdhkarTabState extends State<AdhkarTab> {
           source: 'audio/ruqyah.mp3',
         ),
         AudioReciterOption(
+          id: 'ruqyah_ghamdi_full',
+          reciterName: 'سعد الغامدي',
+          title: 'الرقية الشرعية كاملة - سعد الغامدي',
+          source: 'https://archive.org/download/roqya-shar2ya/08-saad.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_qatami_full',
+          reciterName: 'ناصر القطامي',
+          title: 'الرقية الشرعية كاملة - ناصر القطامي',
+          source: 'https://archive.org/download/roqya-shar2ya/07-NassrQatami.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_maher_full',
+          reciterName: 'ماهر المعيقلي',
+          title: 'الرقية الشرعية كاملة - ماهر المعيقلي',
+          source: 'https://archive.org/download/roqya-shar2ya/02-maher.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_fares_full',
+          reciterName: 'فارس عباد',
+          title: 'الرقية الشرعية كاملة - فارس عباد',
+          source: 'https://archive.org/download/roqya-shar2ya/01-Fares.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_fares_complete',
+          reciterName: 'فارس عباد • مطوّلة',
+          title: 'الرقية الشرعية كاملة (ساعة) - فارس عباد',
+          source: 'https://archive.org/download/20240229_20240229_0237/001%20%201%20%20%20%D8%A7%D9%84%D8%B1%D9%82%D9%8A%D8%A9%20%D8%A7%D9%84%D8%B4%D8%B1%D8%B9%D9%8A%D8%A9%20%D9%83%D8%A7%D9%85%D9%84%D8%A9%20%D8%A8%D8%B5%D9%88%D8%AA%20%D8%A7%D9%84%D8%B4%D9%8A%D8%AE%20%D9%81%D8%A7%D8%B1%D8%B3%20%D8%B9%D8%A8%D8%A7%D8%AF%20%D8%AD%D8%B5%D9%86%20%D9%86%D9%81%D8%B3%D9%83%20%D9%85%D9%86%20%D8%A7%D9%84%D8%B3%D8%AD%D8%B1%20%D9%88%D8%A7%D9%84%D8%AC%D9%86%20%D9%88%D8%A7%D9%84%D9%85%D8%B3%20%D9%88%D8%A7%D9%84%D8%B9%D9%8A%D9%86%20%D9%88%D8%A7%D9%84%D8%AD%D8%B3%D8%AF.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_minshawi_full',
+          reciterName: 'محمد صديق المنشاوي',
+          title: 'الرقية الشرعية كاملة - محمد صديق المنشاوي',
+          source: 'https://archive.org/download/roqya-shar2ya/43_Minshawe.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_darbali_full',
+          reciterName: 'بلال دربلي',
+          title: 'الرقية الشرعية كاملة - بلال دربلي',
+          source: 'https://archive.org/download/20240301_308/001%20%20%20%D8%A7%D9%84%D8%B1%D9%82%D9%8A%D8%A9%20%D8%A7%D9%84%D8%B4%D8%B1%D8%B9%D9%8A%D8%A9%20%D8%A8%D8%B5%D9%88%D8%AA%20%D9%85%D8%A4%D8%AB%D8%B1%20%E2%88%9A%20%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D8%A6%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_balushi_baqarah',
+          reciterName: 'هزاع البلوشي • البقرة',
+          title: 'سورة البقرة للتحصين والرقية - هزاع البلوشي',
+          source: 'https://archive.org/download/alberkhair_gmail_002/002.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_afasy_full',
+          reciterName: 'مشاري العفاسي',
+          title: 'الرقية الشرعية كاملة - مشاري العفاسي',
+          source: 'https://archive.org/download/roqya-shar2ya/04-afasy.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_abkar_full',
+          reciterName: 'إدريس أبكر',
+          title: 'الرقية الشرعية من الكتاب والسنة كاملة - إدريس أبكر',
+          source: 'https://archive.org/download/roqia_media/abkar.mp3',
+        ),
+        AudioReciterOption(
           id: 'ruqyah_baqarah_afasy',
           reciterName: 'البقرة • العفاسي',
-          title: 'سورة البقرة - مشاري العفاسي',
+          title: 'سورة البقرة كاملة - مشاري العفاسي',
           source: 'https://server8.mp3quran.net/afs/002.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_baqarah_maher',
           reciterName: 'البقرة • المعيقلي',
-          title: 'سورة البقرة - ماهر المعيقلي',
+          title: 'سورة البقرة كاملة - ماهر المعيقلي',
           source: 'https://server12.mp3quran.net/maher/002.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_baqarah_dosari',
           reciterName: 'البقرة • الدوسري',
-          title: 'سورة البقرة - ياسر الدوسري',
+          title: 'سورة البقرة كاملة - ياسر الدوسري',
           source: 'https://server11.mp3quran.net/yasser/002.mp3',
+        ),
+        AudioReciterOption(
+          id: 'ruqyah_baqarah_darbali',
+          reciterName: 'البقرة • بلال دربلي',
+          title: 'سورة البقرة كاملة - بلال دربلي',
+          source: 'https://archive.org/download/bilal-darbali/002.mp3',
         ),
       ],
     ),
@@ -398,6 +662,72 @@ class _AdhkarTabState extends State<AdhkarTab> {
           title: 'سورة الفاتحة - مشاري العفاسي',
           source: 'https://server8.mp3quran.net/afs/001.mp3',
         ),
+        AudioReciterOption(
+          id: 'maathura_ghamdi_dua',
+          reciterName: 'سعد الغامدي',
+          title: 'دعاء خاشع ومؤثر - سعد الغامدي',
+          source: 'https://archive.org/download/20240310_20240310_1623/001%20%20%D8%A3%D8%AC%D9%85%D9%84%20%D8%AF%D8%B9%D8%A7%D8%A1%20%D8%AA%D8%B3%D9%85%D8%B9%D9%87%20%D9%81%D9%8A%20%D8%AD%D9%8A%D8%A7%D8%AA%D9%83%20%D8%B3%D8%B9%D8%AF%20%D8%A7%D9%84%D8%BA%D8%A7%D9%85%D8%AF%D9%8A.mp3',
+        ),
+        AudioReciterOption(
+          id: 'maathura_ghamdi_hamm',
+          reciterName: 'الغامدي • الهم والكرب',
+          title: 'دعاء الهم والحزن - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr42.mp3',
+        ),
+        AudioReciterOption(
+          id: 'maathura_qatami_dua',
+          reciterName: 'ناصر القطامي',
+          title: 'دعاء خاشع مبكي - ناصر القطامي',
+          source: 'https://archive.org/download/alsahmalqatl3_gmail/%25D8%25AF%25D8%25B9%25D8%25A7%25D8%25A1%20%25D8%25A7%25D9%2584%25D8%25B4%25D9%258A%25D8%25AE%20%25D9%2586%25D8%25A7%25D8%25B5%25D8%25B1%20%25D8%25A7%25D9%2584%25D9%2582%25D8%25B7%25D8%25A7%25D9%2585%25D9%258A%20%25D9%2584%25D9%258A%25D9%2584%25D8%25A9%20%25D8%25A7%25D9%2584%25D8%25A7%25D9%2588%25D9%2584%25D9%2589%20%25D8%25A8%25D8%25A7%25D9%2583%25D9%258A.mp3',
+        ),
+        AudioReciterOption(
+          id: 'maathura_maher_dua',
+          reciterName: 'ماهر المعيقلي',
+          title: 'دعاء مميز خاشع - ماهر المعيقلي',
+          source: 'https://archive.org/download/nice_bluerose_hotmail_22/%D8%AF%D8%B9%D8%A7%D8%A1%20%D9%85%D9%85%D9%8A%D8%B2%202%20-%20%D9%85%D8%A7%D9%87%D8%B1%20%D8%A7%D9%84%D9%85%D8%B9%D9%8A%D9%82%D9%84%D9%8A.mp3',
+        ),
+        AudioReciterOption(
+          id: 'maathura_maher_khashi',
+          reciterName: 'المعيقلي • دعاء طويل',
+          title: 'دعاء خاشع مطوّل - ماهر المعيقلي',
+          source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/089-.mp3',
+        ),
+        AudioReciterOption(
+          id: 'maathura_fares_dua',
+          reciterName: 'فارس عباد',
+          title: 'أجمل الأدعية المختارة كاملة - فارس عباد',
+          source: 'https://archive.org/download/20240310_20240310_1616/001%20%20%D8%A7%D8%AC%D9%85%D9%84%20%D8%A7%D9%84%D8%A7%D8%AF%D8%B9%D9%8A%D9%87%20%D8%A7%D9%84%D9%85%D8%AE%D8%AA%D8%A7%D8%B1%D9%87%20%D8%A8%D8%B5%D9%88%D8%AA%20%20-%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D8%A6%20%D9%81%D8%A7%D8%B1%D8%B3%20%D8%B9%D8%A8%D8%A7%D8%AF.mp3',
+        ),
+        AudioReciterOption(
+          id: 'maathura_fares_rizq',
+          reciterName: 'فارس عباد • الفرج والرزق',
+          title: 'دعاء الرزق والفرج - فارس عباد',
+          source: 'https://archive.org/download/20240310_20240310_1616/006%20%20%D8%AF%D8%B9%D8%A7%D8%A1%20%D8%A7%D9%84%D8%B1%D8%B2%D9%82%20%D9%88%20%D8%A7%D9%84%D9%81%D8%B1%D8%AC%20%D8%A8%D8%B5%D9%88%D8%AA%20%D8%A7%D9%84%D8%B4%D9%8A%D8%AE%20%D9%81%D8%A7%D8%B1%D8%B3%20%D8%B9%D8%A8%D8%A7%D8%AF%20%F0%9F%A4%B2.mp3',
+        ),
+        AudioReciterOption(
+          id: 'maathura_balushi_dua',
+          reciterName: 'هزاع البلوشي',
+          title: 'دعاء مؤثر طويل - هزاع البلوشي',
+          source: 'https://archive.org/download/20240310_20240310_1340/001%20%20%D8%AF%D8%B9%D8%A7%D8%A1%20%D9%85%D8%A4%D8%AB%D8%B1%20%D8%AC%D8%AF%D9%8B%D8%A7%20%D9%84%D9%84%D8%B4%D9%8A%D8%AE%20%D9%87%D8%B2%D8%A7%D8%B9%20%D8%A7%D9%84%D8%A8%D9%84%D9%88%D8%B4%D9%8A.mp3',
+        ),
+        AudioReciterOption(
+          id: 'maathura_darbali_dua',
+          reciterName: 'بلال دربلي',
+          title: 'دعاء خاشع لا يُرد بإذن الله - بلال دربلي',
+          source: 'https://archive.org/download/20240301_308/00%20%20%D8%AF%D8%B9%D8%A7%D8%A1%20%D9%81%D9%8A%20%D8%B1%D9%85%D8%B6%D8%A7%D9%86%20%D9%84%D8%A7%20%D9%8A%D8%B1%D8%AF%20%D8%A8%D8%A5%D8%B0%D9%86%20%D8%A7%D9%84%D9%84%D9%87%20%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D9%89%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A.mp3',
+        ),
+        AudioReciterOption(
+          id: 'maathura_abkar_dua',
+          reciterName: 'إدريس أبكر',
+          title: 'دعاء خاشع كامل - إدريس أبكر',
+          source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/057-.mp3',
+        ),
+        AudioReciterOption(
+          id: 'maathura_jaleel_dua',
+          reciterName: 'خالد الجليل',
+          title: 'دعاء طويل مؤثر - خالد الجليل',
+          source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/068-.mp3',
+        ),
       ],
     ),
     AdhkarTextFileSpec(
@@ -416,110 +746,182 @@ class _AdhkarTabState extends State<AdhkarTab> {
         AudioReciterOption(
           id: 'kahf_afasy_online',
           reciterName: 'الكهف • العفاسي',
-          title: 'سورة الكهف - مشاري العفاسي',
+          title: 'سورة الكهف كاملة - مشاري العفاسي',
           source: 'https://server8.mp3quran.net/afs/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_muaiqly_online',
           reciterName: 'الكهف • المعيقلي',
-          title: 'سورة الكهف - ماهر المعيقلي',
+          title: 'سورة الكهف كاملة - ماهر المعيقلي',
           source: 'https://server12.mp3quran.net/maher/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_dosari_online',
           reciterName: 'الكهف • الدوسري',
-          title: 'سورة الكهف - ياسر الدوسري',
+          title: 'سورة الكهف كاملة - ياسر الدوسري',
           source: 'https://server11.mp3quran.net/yasser/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_ghamdi_online',
-          reciterName: 'الكهف • الغامدي',
-          title: 'سورة الكهف - سعد الغامدي',
+          reciterName: 'الكهف • سعد الغامدي',
+          title: 'سورة الكهف كاملة - سعد الغامدي',
           source: 'https://server7.mp3quran.net/s_gmd/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_qatami_online',
-          reciterName: 'الكهف • القطامي',
-          title: 'سورة الكهف - ناصر القطامي',
+          reciterName: 'الكهف • ناصر القطامي',
+          title: 'سورة الكهف كاملة - ناصر القطامي',
           source: 'https://server6.mp3quran.net/qtm/018.mp3',
+        ),
+        AudioReciterOption(
+          id: 'kahf_fares_online',
+          reciterName: 'الكهف • فارس عباد',
+          title: 'سورة الكهف كاملة - فارس عباد',
+          source: 'https://cdn.mp3quran.net/audio/fares-abbad/r1/018.mp3',
+        ),
+        AudioReciterOption(
+          id: 'kahf_balushi_online',
+          reciterName: 'الكهف • هزاع البلوشي',
+          title: 'سورة الكهف كاملة - هزاع البلوشي',
+          source: 'https://cdn.mp3quran.net/audio/hazza-balushi/r1/018.mp3',
+        ),
+        AudioReciterOption(
+          id: 'kahf_minshawi_online',
+          reciterName: 'الكهف • المنشاوي',
+          title: 'سورة الكهف كاملة - محمد صديق المنشاوي',
+          source: 'https://cdn.mp3quran.net/audio/muhammad-minshawi/r1/018.mp3',
+        ),
+        AudioReciterOption(
+          id: 'kahf_darbali_online',
+          reciterName: 'الكهف • بلال دربلي',
+          title: 'سورة الكهف كاملة - بلال دربلي',
+          source: 'https://archive.org/download/bilal-darbali/018.mp3',
+        ),
+        AudioReciterOption(
+          id: 'friday_dua_darbali',
+          reciterName: 'دعاء الجمعة • بلال دربلي',
+          title: 'دعاء يوم الجمعة - بلال دربلي',
+          source: 'https://archive.org/download/20240301_308/00%20%2000%20%20%D8%AF%D8%B9%D8%A7%D8%A1%20%D8%AC%D9%85%D9%8A%D9%84%20%D9%8A%D9%88%D9%85%20%D8%A7%D9%84%D8%AC%D9%85%D8%B9%D8%A9%20%F0%9F%A4%B2%F0%9F%A4%B2%20%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D8%A6%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A_.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_ajmi_online',
           reciterName: 'الكهف • العجمي',
-          title: 'سورة الكهف - أحمد العجمي',
+          title: 'سورة الكهف كاملة - أحمد العجمي',
           source: 'https://server10.mp3quran.net/ajm/128/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_husary_online',
           reciterName: 'الكهف • الحصري',
-          title: 'سورة الكهف - محمود خليل الحصري',
+          title: 'سورة الكهف كاملة - محمود خليل الحصري',
           source: 'https://server13.mp3quran.net/husr/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_abkar_online',
           reciterName: 'الكهف • إدريس أبكر',
-          title: 'سورة الكهف - إدريس أبكر',
+          title: 'سورة الكهف كاملة - إدريس أبكر',
           source: 'https://server6.mp3quran.net/abkr/018.mp3',
         ),
         AudioReciterOption(
           id: 'dukhan_afasy_online',
           reciterName: 'الدخان • العفاسي',
-          title: 'سورة الدخان - مشاري العفاسي',
+          title: 'سورة الدخان كاملة - مشاري العفاسي',
           source: 'https://server8.mp3quran.net/afs/044.mp3',
         ),
         AudioReciterOption(
           id: 'dukhan_muaiqly_online',
           reciterName: 'الدخان • المعيقلي',
-          title: 'سورة الدخان - ماهر المعيقلي',
+          title: 'سورة الدخان كاملة - ماهر المعيقلي',
           source: 'https://server12.mp3quran.net/maher/044.mp3',
         ),
         AudioReciterOption(
           id: 'dukhan_dosari_online',
           reciterName: 'الدخان • الدوسري',
-          title: 'سورة الدخان - ياسر الدوسري',
+          title: 'سورة الدخان كاملة - ياسر الدوسري',
           source: 'https://server11.mp3quran.net/yasser/044.mp3',
         ),
         AudioReciterOption(
           id: 'dukhan_ghamdi_online',
-          reciterName: 'الدخان • الغامدي',
-          title: 'سورة الدخان - سعد الغامدي',
+          reciterName: 'الدخان • سعد الغامدي',
+          title: 'سورة الدخان كاملة - سعد الغامدي',
           source: 'https://server7.mp3quran.net/s_gmd/044.mp3',
         ),
         AudioReciterOption(
           id: 'dukhan_minshawi_online',
           reciterName: 'الدخان • المنشاوي',
-          title: 'سورة الدخان - المنشاوي',
+          title: 'سورة الدخان كاملة - المنشاوي',
           source: 'https://server10.mp3quran.net/minsh/044.mp3',
+        ),
+        AudioReciterOption(
+          id: 'dukhan_qatami_online',
+          reciterName: 'الدخان • ناصر القطامي',
+          title: 'سورة الدخان كاملة - ناصر القطامي',
+          source: 'https://cdn.mp3quran.net/audio/nasser-qatami/r1/044.mp3',
+        ),
+        AudioReciterOption(
+          id: 'dukhan_fares_online',
+          reciterName: 'الدخان • فارس عباد',
+          title: 'سورة الدخان كاملة - فارس عباد',
+          source: 'https://cdn.mp3quran.net/audio/fares-abbad/r1/044.mp3',
+        ),
+        AudioReciterOption(
+          id: 'dukhan_balushi_online',
+          reciterName: 'الدخان • هزاع البلوشي',
+          title: 'سورة الدخان كاملة - هزاع البلوشي',
+          source: 'https://cdn.mp3quran.net/audio/hazza-balushi/r1/044.mp3',
         ),
         AudioReciterOption(
           id: 'mulk_afasy_online',
           reciterName: 'تبارك • العفاسي',
-          title: 'سورة تبارك (الملك) - مشاري العفاسي',
+          title: 'سورة تبارك (الملك) كاملة - مشاري العفاسي',
           source: 'https://server8.mp3quran.net/afs/067.mp3',
         ),
         AudioReciterOption(
           id: 'mulk_muaiqly_online',
           reciterName: 'تبارك • المعيقلي',
-          title: 'سورة تبارك (الملك) - ماهر المعيقلي',
+          title: 'سورة تبارك (الملك) كاملة - ماهر المعيقلي',
           source: 'https://server12.mp3quran.net/maher/067.mp3',
         ),
         AudioReciterOption(
           id: 'mulk_dosari_online',
           reciterName: 'تبارك • الدوسري',
-          title: 'سورة تبارك (الملك) - ياسر الدوسري',
+          title: 'سورة تبارك (الملك) كاملة - ياسر الدوسري',
           source: 'https://server11.mp3quran.net/yasser/067.mp3',
         ),
         AudioReciterOption(
           id: 'mulk_ghamdi_online',
-          reciterName: 'تبارك • الغامدي',
-          title: 'سورة تبارك (الملك) - سعد الغامدي',
+          reciterName: 'تبارك • سعد الغامدي',
+          title: 'سورة تبارك (الملك) كاملة - سعد الغامدي',
           source: 'https://server7.mp3quran.net/s_gmd/067.mp3',
         ),
         AudioReciterOption(
           id: 'mulk_minshawi_online',
           reciterName: 'تبارك • المنشاوي',
-          title: 'سورة تبارك (الملك) - المنشاوي',
+          title: 'سورة تبارك (الملك) كاملة - المنشاوي',
           source: 'https://server10.mp3quran.net/minsh/067.mp3',
+        ),
+        AudioReciterOption(
+          id: 'mulk_qatami_online',
+          reciterName: 'تبارك • ناصر القطامي',
+          title: 'سورة تبارك (الملك) كاملة - ناصر القطامي',
+          source: 'https://cdn.mp3quran.net/audio/nasser-qatami/r1/067.mp3',
+        ),
+        AudioReciterOption(
+          id: 'mulk_fares_online',
+          reciterName: 'تبارك • فارس عباد',
+          title: 'سورة تبارك (الملك) كاملة - فارس عباد',
+          source: 'https://cdn.mp3quran.net/audio/fares-abbad/r1/067.mp3',
+        ),
+        AudioReciterOption(
+          id: 'mulk_balushi_online',
+          reciterName: 'تبارك • هزاع البلوشي',
+          title: 'سورة تبارك (الملك) كاملة - هزاع البلوشي',
+          source: 'https://cdn.mp3quran.net/audio/hazza-balushi/r1/067.mp3',
+        ),
+        AudioReciterOption(
+          id: 'mulk_darbali_online',
+          reciterName: 'تبارك • بلال دربلي',
+          title: 'سورة تبارك (الملك) كاملة - بلال دربلي',
+          source: 'https://archive.org/download/bilal-darbali/067.mp3',
         ),
       ],
     ),
@@ -530,6 +932,36 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'after_prayer_adhkar.dart',
       audioTitle: 'أذكار بعد الصلاة',
       audioOptions: [
+        AudioReciterOption(
+          id: 'after_prayer_hisn_full',
+          reciterName: 'حصن المسلم كاملة',
+          title: 'الأذكار بعد السلام من الصلاة كاملة - حصن المسلم',
+          source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_026.mp3',
+        ),
+        AudioReciterOption(
+          id: 'after_prayer_ghamdi_1',
+          reciterName: 'سعد الغامدي',
+          title: 'أذكار بعد السلام من الصلاة - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr82.mp3',
+        ),
+        AudioReciterOption(
+          id: 'after_prayer_ghamdi_kursi',
+          reciterName: 'سعد الغامدي • الكرسي',
+          title: 'آية الكرسي بعد الصلاة - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr80.mp3',
+        ),
+        AudioReciterOption(
+          id: 'after_prayer_ghamdi_muawwidhat',
+          reciterName: 'سعد الغامدي • المعوذات',
+          title: 'المعوذات بعد الصلاة - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr79.mp3',
+        ),
+        AudioReciterOption(
+          id: 'after_prayer_afasy_dua',
+          reciterName: 'مشاري العفاسي • الدعاء',
+          title: 'الدعاء المعلّم وأذكار الصلاة - العفاسي',
+          source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/064.mp3',
+        ),
         AudioReciterOption(
           id: 'after_prayer_kursi',
           reciterName: 'آية الكرسي',
@@ -564,6 +996,30 @@ class _AdhkarTabState extends State<AdhkarTab> {
       audioTitle: 'دعاء الاستخارة',
       audioOptions: [
         AudioReciterOption(
+          id: 'istikhara_hisn_full',
+          reciterName: 'حصن المسلم كاملة',
+          title: 'دعاء صلاة الاستخارة كاملاً - حصن المسلم',
+          source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_027.mp3',
+        ),
+        AudioReciterOption(
+          id: 'istikhara_ghamdi_dua',
+          reciterName: 'سعد الغامدي',
+          title: 'دعاء الاستخارة كاملاً - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr53.mp3',
+        ),
+        AudioReciterOption(
+          id: 'istikhara_clear_recitation',
+          reciterName: 'دعاء الاستخارة مجوّد',
+          title: 'دعاء صلاة الاستخارة من حصن المسلم',
+          source: 'https://archive.org/download/1443-mp-3-160-k_202211/%D8%AF%D8%B9%D8%A7%D8%A1%20%D8%B5%D9%84%D8%A7%D8%A9%20%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D8%AE%D8%A7%D8%B1%D8%A9%20_%201443%20%D9%85%D9%86%20%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%AD%D8%B5%D9%86%20%D8%A7%D9%84%D9%85%D8%B3%D9%84%D9%85(MP3_160K).mp3',
+        ),
+        AudioReciterOption(
+          id: 'istikhara_hani_dua',
+          reciterName: 'هاني محمد نصر',
+          title: 'دعاء صلاة الاستخارة - هاني محمد نصر',
+          source: 'https://archive.org/download/Ad3ya-Adkar_Mawsoa-mp3/059-.mp3',
+        ),
+        AudioReciterOption(
           id: 'istikhara_hamm',
           reciterName: 'دعاء الكرب والهم',
           title: 'دعاء الكرب والهم - حصن المسلم',
@@ -584,6 +1040,54 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'travel_adhkar.dart',
       audioTitle: 'دعاء السفر',
       audioOptions: [
+        AudioReciterOption(
+          id: 'travel_hisn_full',
+          reciterName: 'حصن المسلم كاملة',
+          title: 'دعاء السفر كاملاً - حصن المسلم',
+          source: 'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_097.mp3',
+        ),
+        AudioReciterOption(
+          id: 'travel_ghamdi_dua',
+          reciterName: 'سعد الغامدي',
+          title: 'دعاء ركوب الدابة والسفر - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr44.mp3',
+        ),
+        AudioReciterOption(
+          id: 'travel_afasy_full',
+          reciterName: 'مشاري العفاسي',
+          title: 'دعاء السفر كاملاً - مشاري العفاسي',
+          source: 'https://archive.org/download/mp-3-160-k_20221128/%D8%AF%D8%B9%D8%A7%D8%A1%20%D8%A7%D9%84%D8%B3%D9%81%D8%B1%20%D8%A7%D9%84%D8%B4%D9%8A%D8%AE%20%D9%85%D8%B4%D8%A7%D8%B1%D9%8A%20%D8%A7%D9%84%D8%B9%D9%81%D8%A7%D8%B3%D9%8A%28MP3_160K%29.mp3',
+        ),
+        AudioReciterOption(
+          id: 'travel_saudia_dua',
+          reciterName: 'دعاء السفر كاملاً',
+          title: 'دعاء السفر الكامل المأثور',
+          source: 'https://archive.org/download/20251008_20251008_1249/%D8%AF%D8%B9%D8%A7%D8%A1%20%D8%A7%D9%84%D8%B3%D9%81%D8%B1%20%D9%85%D9%86%20%D8%A7%D9%84%D8%AE%D8%B7%D9%88%D8%B7%20%D8%A7%D9%84%D8%AC%D9%88%D9%8A%D8%A9%20%D8%A7%D9%84%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D8%A9.mp3',
+        ),
+        AudioReciterOption(
+          id: 'travel_ghamdi_exit',
+          reciterName: 'الغامدي • الخروج',
+          title: 'أذكار الخروج من المنزل - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr2.mp3',
+        ),
+        AudioReciterOption(
+          id: 'travel_ghamdi_return',
+          reciterName: 'الغامدي • الرجوع',
+          title: 'دعاء الرجوع من السفر - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr51.mp3',
+        ),
+        AudioReciterOption(
+          id: 'travel_ghamdi_thanaya',
+          reciterName: 'الغامدي • الطريق',
+          title: 'ما يقول المسافر إذا صعد الثنايا - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr18.mp3',
+        ),
+        AudioReciterOption(
+          id: 'travel_darbali_kursi',
+          reciterName: 'بلال دربلي • التحصين',
+          title: 'آية الكرسي للحفظ في السفر (25 مرة) - بلال دربلي',
+          source: 'https://archive.org/download/ayatul-kursi-bilal-darbali-25-x-repeated-quran-recitation-4-k-sahih-ummah/Ayatul%20Kursi%20%28%D8%A2%DB%8C%D8%AA%20%D8%A7%D9%84%DA%A9%D8%B1%D8%B3%DB%8C%29%20-%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%AF%D8%B1%D8%A8%D8%A7%D9%84%D9%8A%20_%20Bilal%20Darbali%20_%2025X%20Repeated%20_%20Quran%20Recitation%20%284K%29%20-%20Sahih%20Ummah.mp3',
+        ),
         AudioReciterOption(
           id: 'travel_exit',
           reciterName: 'دعاء الخروج',
@@ -614,8 +1118,56 @@ class _AdhkarTabState extends State<AdhkarTab> {
         AudioReciterOption(
           id: 'wird_mulk_afasy',
           reciterName: 'الملك • العفاسي',
-          title: 'سورة الملك - مشاري العفاسي',
+          title: 'سورة الملك كاملة - مشاري العفاسي',
           source: 'https://server8.mp3quran.net/afs/067.mp3',
+        ),
+        AudioReciterOption(
+          id: 'wird_mulk_ghamdi',
+          reciterName: 'الملك • سعد الغامدي',
+          title: 'سورة الملك كاملة - سعد الغامدي',
+          source: 'https://cdn.mp3quran.net/audio/saad-ghamdi/r1/067.mp3',
+        ),
+        AudioReciterOption(
+          id: 'wird_mulk_qatami',
+          reciterName: 'الملك • ناصر القطامي',
+          title: 'سورة الملك كاملة - ناصر القطامي',
+          source: 'https://cdn.mp3quran.net/audio/nasser-qatami/r1/067.mp3',
+        ),
+        AudioReciterOption(
+          id: 'wird_mulk_maher',
+          reciterName: 'الملك • ماهر المعيقلي',
+          title: 'سورة الملك كاملة - ماهر المعيقلي',
+          source: 'https://cdn.mp3quran.net/audio/maher-muaiqly/r1/067.mp3',
+        ),
+        AudioReciterOption(
+          id: 'wird_mulk_fares',
+          reciterName: 'الملك • فارس عباد',
+          title: 'سورة الملك كاملة - فارس عباد',
+          source: 'https://cdn.mp3quran.net/audio/fares-abbad/r1/067.mp3',
+        ),
+        AudioReciterOption(
+          id: 'wird_mulk_balushi',
+          reciterName: 'الملك • هزاع البلوشي',
+          title: 'سورة الملك كاملة - هزاع البلوشي',
+          source: 'https://cdn.mp3quran.net/audio/hazza-balushi/r1/067.mp3',
+        ),
+        AudioReciterOption(
+          id: 'wird_mulk_minshawi',
+          reciterName: 'الملك • المنشاوي',
+          title: 'سورة الملك كاملة - محمد صديق المنشاوي',
+          source: 'https://cdn.mp3quran.net/audio/muhammad-minshawi/r1/067.mp3',
+        ),
+        AudioReciterOption(
+          id: 'wird_mulk_darbali',
+          reciterName: 'الملك • بلال دربلي',
+          title: 'سورة الملك كاملة - بلال دربلي',
+          source: 'https://archive.org/download/bilal-darbali/067.mp3',
+        ),
+        AudioReciterOption(
+          id: 'wird_ghamdi_dhakirin',
+          reciterName: 'الغامدي • الذاكرون',
+          title: 'الذاكرون الله كثيراً - سعد الغامدي',
+          source: 'https://archive.org/download/aldker/Adkr58.mp3',
         ),
       ],
     ),
@@ -646,8 +1198,17 @@ class _AdhkarTabState extends State<AdhkarTab> {
   Map<String, List<String>> _replacedBaseIds = {};
 
   Map<String, String> _downloadedPathsByOptionId = {};
+  Map<String, int> _downloadedFileSizeByOptionId = {};
   final Set<String> _downloadingOptionIds = {};
   final Set<String> _autoCachingOptionIds = {};
+  final Map<String, int> _downloadReceivedBytesByOptionId = {};
+  final Map<String, int> _downloadTotalBytesByOptionId = {};
+  final Map<String, Future<String?>> _activeDownloadFutures = {};
+  final ValueNotifier<int> _downloadUiNotifier = ValueNotifier<int>(0);
+
+  void _notifyDownloadUi() {
+    _downloadUiNotifier.value = _downloadUiNotifier.value + 1;
+  }
 
   final Map<String, int> _remainingCounts = {};
   final Set<String> _poppingEntryIds = {};
@@ -725,6 +1286,51 @@ class _AdhkarTabState extends State<AdhkarTab> {
     );
   }
 
+  bool _isDownloadingOption(String optionId) {
+    return _downloadingOptionIds.contains(optionId) ||
+        _autoCachingOptionIds.contains(optionId);
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes <= 0) return '0 KB';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  double? _downloadRatioFor(String optionId) {
+    final total = _downloadTotalBytesByOptionId[optionId] ?? 0;
+    if (total <= 0) return null;
+    final received = _downloadReceivedBytesByOptionId[optionId] ?? 0;
+    return (received / total).clamp(0.0, 1.0);
+  }
+
+  String _downloadProgressText(AudioReciterOption option) {
+    if (_isDownloadingOption(option.id)) {
+      final received = _downloadReceivedBytesByOptionId[option.id] ?? 0;
+      final total = _downloadTotalBytesByOptionId[option.id] ?? 0;
+      if (total > 0) {
+        final pct = ((received / total) * 100).clamp(0, 100).round();
+        return '$pct% • ${_formatBytes(received)} / ${_formatBytes(total)}';
+      }
+      if (received > 0) {
+        return 'تم تحميل ${_formatBytes(received)}';
+      }
+      return 'جاري بدء التحميل...';
+    }
+    if (!option.isOnline) {
+      return 'محلي داخل التطبيق (بدون نت)';
+    }
+    if (_localPathForOption(option) != null) {
+      final savedSize = _downloadedFileSizeByOptionId[option.id] ?? 0;
+      return savedSize > 0
+          ? 'محفوظ ويعمل بدون نت (${_formatBytes(savedSize)})'
+          : 'محفوظ ويعمل بدون نت';
+    }
+    return 'بالنت (استمع مرة ليُحفظ بدون نت)';
+  }
+
   bool _isDirectDownloadableUrl(String source) {
     final uri = Uri.tryParse(source.trim());
     if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
@@ -764,15 +1370,58 @@ class _AdhkarTabState extends State<AdhkarTab> {
       return null;
     }
 
-    if (silentAutoCache) {
-      if (_autoCachingOptionIds.contains(option.id)) return null;
-      _autoCachingOptionIds.add(option.id);
-    } else {
-      if (_downloadingOptionIds.contains(option.id)) return null;
-      setState(() => _downloadingOptionIds.add(option.id));
+    final inFlight = _activeDownloadFutures[option.id];
+    if (inFlight != null) {
+      if (!silentAutoCache && mounted) {
+        setState(() {
+          _autoCachingOptionIds.remove(option.id);
+          _downloadingOptionIds.add(option.id);
+        });
+      }
+      return await inFlight;
     }
 
+    final future = _performAudioDownload(
+      option,
+      silentAutoCache: silentAutoCache,
+    );
+    _activeDownloadFutures[option.id] = future;
+    try {
+      return await future;
+    } finally {
+      _activeDownloadFutures.remove(option.id);
+    }
+  }
+
+  Future<String?> _performAudioDownload(
+    AudioReciterOption option, {
+    required bool silentAutoCache,
+  }) async {
+    if (silentAutoCache) {
+      if (mounted) {
+        setState(() {
+          _autoCachingOptionIds.add(option.id);
+          _downloadReceivedBytesByOptionId[option.id] = 0;
+          _downloadTotalBytesByOptionId.remove(option.id);
+        });
+      } else {
+        _autoCachingOptionIds.add(option.id);
+      }
+    } else {
+      if (mounted) {
+        setState(() {
+          _downloadingOptionIds.add(option.id);
+          _downloadReceivedBytesByOptionId[option.id] = 0;
+          _downloadTotalBytesByOptionId.remove(option.id);
+        });
+      } else {
+        _downloadingOptionIds.add(option.id);
+      }
+    }
+    _notifyDownloadUi();
+
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    File? tmpFile;
     try {
       final docsDir = await getApplicationDocumentsDirectory();
       final audioDir = Directory('${docsDir.path}/azkari_downloaded_audio');
@@ -782,6 +1431,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
       final uri = Uri.parse(option.source.trim());
       final req = await client.getUrl(uri);
+      req.headers.set(
+        HttpHeaders.userAgentHeader,
+        'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36',
+      );
       final resp = await req.close().timeout(const Duration(seconds: 40));
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         throw HttpException('HTTP ${resp.statusCode}');
@@ -801,12 +1454,36 @@ class _AdhkarTabState extends State<AdhkarTab> {
       final fileName =
           '${_sanitizeFileSlug(option.id)}_${uri.path.hashCode.abs()}.$ext';
       final outFile = File('${audioDir.path}/$fileName');
-      final tmpFile = File('${outFile.path}.part');
+      tmpFile = File('${outFile.path}.part');
 
+      final int totalBytes = resp.contentLength;
+      if (mounted && totalBytes > 0) {
+        setState(() {
+          _downloadTotalBytesByOptionId[option.id] = totalBytes;
+        });
+        _notifyDownloadUi();
+      }
+
+      int receivedBytes = 0;
+      DateTime lastUiUpdate = DateTime.now();
       final sink = tmpFile.openWrite();
-      await resp.pipe(sink);
-      await sink.flush();
-      await sink.close();
+      try {
+        await for (final chunk in resp.timeout(const Duration(seconds: 45))) {
+          sink.add(chunk);
+          receivedBytes += chunk.length;
+          final now = DateTime.now();
+          if (mounted && now.difference(lastUiUpdate).inMilliseconds >= 150) {
+            lastUiUpdate = now;
+            setState(() {
+              _downloadReceivedBytesByOptionId[option.id] = receivedBytes;
+            });
+            _notifyDownloadUi();
+          }
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
 
       if (!await tmpFile.exists() || await tmpFile.length() < 1024) {
         if (await tmpFile.exists()) await tmpFile.delete();
@@ -817,21 +1494,27 @@ class _AdhkarTabState extends State<AdhkarTab> {
         await outFile.delete();
       }
       await tmpFile.rename(outFile.path);
+      final int finalSize = await outFile.length();
 
       if (mounted) {
         setState(() {
           _downloadedPathsByOptionId[option.id] = outFile.path;
+          _downloadedFileSizeByOptionId[option.id] = finalSize;
         });
       } else {
         _downloadedPathsByOptionId[option.id] = outFile.path;
+        _downloadedFileSizeByOptionId[option.id] = finalSize;
       }
+      _notifyDownloadUi();
       await _persistDownloadedAudios();
 
-      if (!silentAutoCache && mounted) {
+      final bool notifyUser =
+          !silentAutoCache || _downloadingOptionIds.contains(option.id);
+      if (notifyUser && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'تم تحميل (${option.reciterName}) وحفظه للعمل بدون نت.',
+              'تم تحميل (${option.reciterName}) بحجم ${_formatBytes(finalSize)} للعمل بدون نت.',
               style: TextStyle(fontFamily: _activeFont),
             ),
           ),
@@ -839,7 +1522,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
       }
       return outFile.path;
     } catch (_) {
-      if (!silentAutoCache && mounted) {
+      try {
+        if (tmpFile != null && await tmpFile.exists()) {
+          await tmpFile.delete();
+        }
+      } catch (_) {}
+      final bool notifyError =
+          !silentAutoCache || _downloadingOptionIds.contains(option.id);
+      if (notifyError && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -852,18 +1542,26 @@ class _AdhkarTabState extends State<AdhkarTab> {
       return null;
     } finally {
       client.close(force: true);
-      if (silentAutoCache) {
-        _autoCachingOptionIds.remove(option.id);
-      } else if (mounted) {
-        setState(() => _downloadingOptionIds.remove(option.id));
+      if (mounted) {
+        setState(() {
+          _autoCachingOptionIds.remove(option.id);
+          _downloadingOptionIds.remove(option.id);
+          _downloadReceivedBytesByOptionId.remove(option.id);
+          _downloadTotalBytesByOptionId.remove(option.id);
+        });
       } else {
+        _autoCachingOptionIds.remove(option.id);
         _downloadingOptionIds.remove(option.id);
+        _downloadReceivedBytesByOptionId.remove(option.id);
+        _downloadTotalBytesByOptionId.remove(option.id);
       }
+      _notifyDownloadUi();
     }
   }
 
   Future<void> _deleteDownloadedAudio(AudioReciterOption option) async {
     final path = _downloadedPathsByOptionId.remove(option.id);
+    _downloadedFileSizeByOptionId.remove(option.id);
     if (path != null && path.isNotEmpty) {
       try {
         final f = File(path);
@@ -872,6 +1570,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         }
       } catch (_) {}
     }
+    _notifyDownloadUi();
     await _persistDownloadedAudios();
     if (mounted) {
       setState(() {});
@@ -1002,6 +1701,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           'minshawi',
         ],
         'balushi': ['هزاع البلوشي', 'hazza al-balushi', 'hazza al balushi'],
+        'bilal_darbali': ['بلال دربالي', 'بلال الدربلي', 'bilal darbali'],
       };
 
       String normalize(String value) => value
@@ -1265,6 +1965,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
   void dispose() {
     _resetSessionProgress();
     _pageController.dispose();
+    _downloadUiNotifier.dispose();
     _audioSessionSub?.cancel();
     _catalogSub?.cancel();
     _audioProgressTimer?.cancel();
@@ -1461,6 +2162,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       }
 
       final downloadedAudios = <String, String>{};
+      final downloadedSizes = <String, int>{};
       final downloadedRaw = prefs.getString(_downloadedAudiosKey);
       if (downloadedRaw != null && downloadedRaw.isNotEmpty) {
         try {
@@ -1470,8 +2172,12 @@ class _AdhkarTabState extends State<AdhkarTab> {
               final pathStr = value?.toString().trim() ?? '';
               if (pathStr.isNotEmpty) {
                 final f = File(pathStr);
-                if (f.existsSync() && f.lengthSync() >= 1024) {
-                  downloadedAudios[key.toString()] = pathStr;
+                if (f.existsSync()) {
+                  final len = f.lengthSync();
+                  if (len >= 1024) {
+                    downloadedAudios[key.toString()] = pathStr;
+                    downloadedSizes[key.toString()] = len;
+                  }
                 }
               }
             });
@@ -1493,6 +2199,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         _customAudioUrlsByFileKey = customAudios;
         _selectedReciterIdByFileKey = selectedReciters;
         _downloadedPathsByOptionId = downloadedAudios;
+        _downloadedFileSizeByOptionId = downloadedSizes;
         _unmappedLegacyEntries = unmapped;
         _replacedBaseIds = replaced;
         _loading = false;
@@ -1807,113 +2514,200 @@ class _AdhkarTabState extends State<AdhkarTab> {
         return Directionality(
           textDirection: TextDirection.rtl,
           child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+            child: AnimatedBuilder(
+              animation: _downloadUiNotifier,
+              builder: (_, __) {
+                int totalOfflineBytes = 0;
+                for (final o in options) {
+                  if (o.isOnline && _localPathForOption(o) != null) {
+                    totalOfflineBytes +=
+                        _downloadedFileSizeByOptionId[o.id] ?? 0;
+                  }
+                }
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Icon(Icons.record_voice_over_rounded, color: gold),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'مقاطع وتلاوات (${spec.title})',
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15 * widget.appFontScale,
+                      Row(
+                        children: [
+                          Icon(Icons.record_voice_over_rounded, color: gold),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'مقاطع وتلاوات (${spec.title})',
+                                  style: TextStyle(
+                                    fontFamily: _activeFont,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15 * widget.appFontScale,
+                                  ),
+                                ),
+                                if (totalOfflineBytes > 0)
+                                  Text(
+                                    'المحفوظ بدون نت في هذا القسم: ${_formatBytes(totalOfflineBytes)}',
+                                    style: TextStyle(
+                                      fontFamily: _activeFont,
+                                      fontSize: 11.2 * widget.appFontScale,
+                                      color: Colors.green,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => Navigator.pop(ctx),
+                      const SizedBox(height: 8),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: MediaQuery.of(ctx).size.height * 0.56,
+                        ),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: options.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (_, idx) {
+                            final opt = options[idx];
+                            final selected = activeReciter?.id == opt.id;
+                            final isOfflineReady = _isAvailableOffline(opt);
+                            final isDownloading = _isDownloadingOption(opt.id);
+                            final dlRatio = _downloadRatioFor(opt.id);
+                            final canDownload = opt.isOnline &&
+                                !isOfflineReady &&
+                                !isDownloading &&
+                                _isDirectDownloadableUrl(opt.source);
+
+                            return ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: (isOfflineReady
+                                        ? Colors.green
+                                        : selected
+                                            ? primary
+                                            : gold)
+                                    .withOpacity(0.16),
+                                child: isDownloading
+                                    ? SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          value: dlRatio,
+                                          strokeWidth: 2,
+                                          color: primary,
+                                        ),
+                                      )
+                                    : Icon(
+                                        isOfflineReady
+                                            ? Icons.offline_pin_rounded
+                                            : Icons.record_voice_over_rounded,
+                                        size: 20,
+                                        color: isOfflineReady
+                                            ? Colors.green
+                                            : selected
+                                                ? primary
+                                                : gold,
+                                      ),
+                              ),
+                              title: Text(
+                                opt.reciterName,
+                                style: TextStyle(
+                                  fontFamily: _activeFont,
+                                  fontWeight: selected
+                                      ? FontWeight.bold
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '${opt.title} • ${_downloadProgressText(opt)}',
+                                    style: TextStyle(
+                                      fontFamily: _activeFont,
+                                      fontSize: 11.5,
+                                      color: isDownloading
+                                          ? primary
+                                          : isOfflineReady
+                                              ? Colors.green
+                                              : null,
+                                    ),
+                                  ),
+                                  if (isDownloading) ...[
+                                    const SizedBox(height: 4),
+                                    LinearProgressIndicator(
+                                      value: dlRatio,
+                                      minHeight: 3.5,
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (isDownloading)
+                                    SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        value: dlRatio,
+                                        strokeWidth: 2.2,
+                                        color: primary,
+                                      ),
+                                    )
+                                  else if (canDownload)
+                                    IconButton(
+                                      tooltip: 'تحميل بدون نت',
+                                      icon: Icon(
+                                        Icons.download_rounded,
+                                        color: primary,
+                                      ),
+                                      onPressed: () {
+                                        unawaited(
+                                          _downloadAudioToLocalStorage(opt),
+                                        );
+                                      },
+                                    )
+                                  else if (opt.isOnline &&
+                                      _localPathForOption(opt) != null)
+                                    IconButton(
+                                      tooltip: 'حذف النسخة المحمّلة',
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: Colors.redAccent,
+                                        size: 20,
+                                      ),
+                                      onPressed: () {
+                                        unawaited(_deleteDownloadedAudio(opt));
+                                      },
+                                    ),
+                                  if (selected)
+                                    Icon(
+                                      Icons.check_circle_rounded,
+                                      color: primary,
+                                    ),
+                                ],
+                              ),
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                unawaited(_selectReciter(spec, opt));
+                                unawaited(_playAudioOption(spec, opt));
+                              },
+                            );
+                          },
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.of(ctx).size.height * 0.52,
-                    ),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: options.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
-                      itemBuilder: (_, idx) {
-                        final opt = options[idx];
-                        final selected = activeReciter?.id == opt.id;
-                        final isOfflineReady = _isAvailableOffline(opt);
-                        final canDownload = opt.isOnline &&
-                            !isOfflineReady &&
-                            _isDirectDownloadableUrl(opt.source);
-
-                        return ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor:
-                                (selected ? primary : gold).withOpacity(0.16),
-                            child: Text(
-                              _initialsForReciter(opt.reciterName),
-                              style: TextStyle(
-                                fontFamily: _activeFont,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
-                                color: selected ? primary : gold,
-                              ),
-                            ),
-                          ),
-                          title: Text(
-                            opt.reciterName,
-                            style: TextStyle(
-                              fontFamily: _activeFont,
-                              fontWeight:
-                                  selected ? FontWeight.bold : FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: Text(
-                            isOfflineReady
-                                ? '${opt.title} • جاهز بدون نت'
-                                : '${opt.title} • بالنت (يُحفظ تلقائياً عند السماع)',
-                            style: TextStyle(
-                              fontFamily: _activeFont,
-                              fontSize: 11.5,
-                              color: isOfflineReady ? Colors.green : null,
-                            ),
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (canDownload)
-                                IconButton(
-                                  tooltip: 'تحميل بدون نت',
-                                  icon: Icon(
-                                    Icons.download_rounded,
-                                    color: primary,
-                                  ),
-                                  onPressed: () => unawaited(
-                                    _downloadAudioToLocalStorage(opt),
-                                  ),
-                                ),
-                              if (selected)
-                                Icon(
-                                  Icons.check_circle_rounded,
-                                  color: primary,
-                                ),
-                            ],
-                          ),
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            unawaited(_selectReciter(spec, opt));
-                            unawaited(_playAudioOption(spec, opt));
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
           ),
         );
@@ -2569,32 +3363,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
     }
   }
 
-  String _initialsForReciter(String name) {
-    final cleaned = name
-        .replaceAll('—', ' ')
-        .replaceAll('•', ' ')
-        .replaceAll('-', ' ')
-        .trim();
-    final parts =
-        cleaned.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return 'ق';
-    if (parts.length == 1) {
-      return parts.first.characters.first;
-    }
-    return '${parts.first.characters.first}${parts[1].characters.first}';
-  }
-
-  String _shortReciterLabel(String name) {
-    final primaryPart = name.split(RegExp(r'[—•-]')).first.trim();
-    final source = primaryPart.isEmpty ? name.trim() : primaryPart;
-    final words =
-        source.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-    if (words.length >= 2) {
-      return '${words[words.length - 2]} ${words.last}';
-    }
-    return source.characters.take(10).toString();
-  }
-
   Color _warmSoftThemeColor({
     required Color accent,
     required Color baseSurface,
@@ -2734,144 +3502,132 @@ class _AdhkarTabState extends State<AdhkarTab> {
     required VoidCallback onTap,
   }) {
     final bool isOfflineReady = _isAvailableOffline(option);
-    final bool isDownloading = _downloadingOptionIds.contains(option.id);
+    final bool isDownloading = _isDownloadingOption(option.id);
+    final double? dlRatio = _downloadRatioFor(option.id);
+    final int? dlPercent =
+        dlRatio != null ? (dlRatio * 100).clamp(0, 100).round() : null;
     final bool canDownload = option.isOnline &&
         !isOfflineReady &&
+        !isDownloading &&
         _isDirectDownloadableUrl(option.source);
 
-    final Color ringColor = isOfflineReady
-        ? Colors.green
-        : (isSelected ? primary : gold.withOpacity(0.65));
+    final Color borderColor = isSelected
+        ? primary
+        : isOfflineReady
+            ? Colors.green.withOpacity(0.65)
+            : gold.withOpacity(0.45);
 
-    final Color circleBg = _warmSoftThemeColor(
+    final Color chipBg = _warmSoftThemeColor(
       accent: isSelected ? primary : gold,
       baseSurface: cardColor,
       isDark: isDark,
-      tintStrength: isSelected ? 0.22 : 0.10,
+      tintStrength: isSelected ? 0.22 : 0.08,
     );
 
-    return SizedBox(
-      width: 68,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              InkWell(
-                customBorder: const CircleBorder(),
-                onTap: onTap,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  width: 44,
-                  height: 44,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: circleBg,
-                    border: Border.all(
-                      color: ringColor,
-                      width: isSelected ? 2.2 : 1.3,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(isDark ? 0.25 : 0.08),
-                        blurRadius: 5,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Text(
-                    _initialsForReciter(option.reciterName),
-                    style: TextStyle(
-                      fontFamily: _activeFont,
-                      fontSize: 12.5 * widget.appFontScale,
-                      fontWeight: FontWeight.bold,
-                      color: isSelected ? primary : textColor,
-                    ),
-                  ),
-                ),
-              ),
-              if (isDownloading)
-                Positioned(
-                  bottom: -2,
-                  left: -2,
-                  child: Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      decoration: BoxDecoration(
+        color: chipBg,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: borderColor,
+          width: isSelected ? 1.8 : 1.1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(isDark ? 0.22 : 0.07),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isDownloading) ...[
+                  SizedBox(
                     width: 18,
                     height: 18,
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      color: cardColor,
-                      shape: BoxShape.circle,
-                    ),
                     child: CircularProgressIndicator(
-                      strokeWidth: 1.8,
+                      value: dlRatio,
+                      strokeWidth: 2.2,
                       color: primary,
                     ),
                   ),
-                )
-              else if (canDownload)
-                Positioned(
-                  bottom: -2,
-                  left: -2,
-                  child: InkWell(
+                  const SizedBox(width: 6),
+                ] else if (canDownload) ...[
+                  InkWell(
                     customBorder: const CircleBorder(),
                     onTap: () => unawaited(_downloadAudioToLocalStorage(option)),
                     child: Container(
-                      width: 19,
-                      height: 19,
+                      width: 22,
+                      height: 22,
                       decoration: BoxDecoration(
-                        color: primary,
+                        color: primary.withOpacity(0.14),
                         shape: BoxShape.circle,
-                        border: Border.all(color: cardColor, width: 1.5),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.download_rounded,
-                        size: 11,
-                        color: Colors.white,
+                        size: 14,
+                        color: primary,
                       ),
                     ),
                   ),
-                )
-              else if (option.isOnline && _localPathForOption(option) != null)
-                Positioned(
-                  bottom: -2,
-                  left: -2,
-                  child: InkWell(
+                  const SizedBox(width: 6),
+                ] else if (option.isOnline && _localPathForOption(option) != null) ...[
+                  InkWell(
                     customBorder: const CircleBorder(),
                     onTap: () => unawaited(_deleteDownloadedAudio(option)),
                     child: Container(
-                      width: 19,
-                      height: 19,
+                      width: 22,
+                      height: 22,
                       decoration: BoxDecoration(
-                        color: Colors.green.shade600,
+                        color: Colors.green.withOpacity(0.16),
                         shape: BoxShape.circle,
-                        border: Border.all(color: cardColor, width: 1.5),
                       ),
                       child: const Icon(
-                        Icons.check_rounded,
-                        size: 11,
-                        color: Colors.white,
+                        Icons.offline_pin_rounded,
+                        size: 14,
+                        color: Colors.green,
                       ),
                     ),
                   ),
+                  const SizedBox(width: 6),
+                ] else ...[
+                  Icon(
+                    Icons.headphones_rounded,
+                    size: 15,
+                    color: isSelected ? primary : gold,
+                  ),
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  isDownloading && dlPercent != null
+                      ? '${option.reciterName} ($dlPercent%)'
+                      : option.reciterName,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontFamily: _activeFont,
+                    fontSize: 11.8 * widget.appFontScale,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                    color: isDownloading
+                        ? primary
+                        : isSelected
+                            ? primary
+                            : textColor,
+                  ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 3),
-          Text(
-            _shortReciterLabel(option.reciterName),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: _activeFont,
-              fontSize: 10.2 * widget.appFontScale,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-              color: isSelected ? primary : textColor,
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -3130,63 +3886,166 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     ],
                     if (hasEntryAudio) ...[
                       const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: gold.withOpacity(isDark ? 0.14 : 0.09),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: gold.withOpacity(0.30)),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.audiotrack_rounded,
-                              size: 17,
-                              color: gold,
+                      Builder(
+                        builder: (_) {
+                          final rawEntryUrl = (item.customAudioUrl ?? '').trim();
+                          final entryIsOnline =
+                              rawEntryUrl.startsWith('http://') ||
+                                  rawEntryUrl.startsWith('https://');
+                          final entryOpt = entryIsOnline
+                              ? AudioReciterOption(
+                                  id: 'entry_audio_${item.id}',
+                                  reciterName:
+                                      (item.customAudioTitle ?? '').trim().isNotEmpty
+                                          ? item.customAudioTitle!.trim()
+                                          : 'مقطع صوتي — ${activeSpec.title}',
+                                  title:
+                                      (item.customAudioTitle ?? '').trim().isNotEmpty
+                                          ? item.customAudioTitle!.trim()
+                                          : 'مقطع صوتي للذكر',
+                                  source: rawEntryUrl,
+                                  isCustom: true,
+                                )
+                              : null;
+                          final entryIsDownloading = entryOpt != null &&
+                              _isDownloadingOption(entryOpt.id);
+                          final entryOffline = entryOpt != null &&
+                              _localPathForOption(entryOpt) != null;
+                          final entryDlRatio = entryOpt != null
+                              ? _downloadRatioFor(entryOpt.id)
+                              : null;
+
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
                             ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                (item.customAudioTitle ?? '').trim().isNotEmpty
-                                    ? item.customAudioTitle!.trim()
-                                    : 'مقطع صوتي للذكر',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: _activeFont,
-                                  fontSize: 11.5 * widget.appFontScale,
-                                  fontWeight: FontWeight.w600,
-                                  color: textColor,
+                            decoration: BoxDecoration(
+                              color: gold.withOpacity(isDark ? 0.14 : 0.09),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: gold.withOpacity(0.30)),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      entryOffline
+                                          ? Icons.offline_pin_rounded
+                                          : Icons.audiotrack_rounded,
+                                      size: 17,
+                                      color: entryOffline ? Colors.green : gold,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            (item.customAudioTitle ?? '')
+                                                    .trim()
+                                                    .isNotEmpty
+                                                ? item.customAudioTitle!.trim()
+                                                : 'مقطع صوتي للذكر',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontFamily: _activeFont,
+                                              fontSize:
+                                                  11.5 * widget.appFontScale,
+                                              fontWeight: FontWeight.w600,
+                                              color: textColor,
+                                            ),
+                                          ),
+                                          if (entryOpt != null)
+                                            Text(
+                                              _downloadProgressText(entryOpt),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontFamily: _activeFont,
+                                                fontSize:
+                                                    9.8 * widget.appFontScale,
+                                                color: entryIsDownloading
+                                                    ? primary
+                                                    : entryOffline
+                                                        ? Colors.green
+                                                        : subColor,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (entryOpt != null &&
+                                        !entryOffline &&
+                                        !entryIsDownloading &&
+                                        _isDirectDownloadableUrl(rawEntryUrl))
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: 'حفظ بدون نت',
+                                        icon: Icon(
+                                          Icons.download_rounded,
+                                          size: 18,
+                                          color: primary,
+                                        ),
+                                        onPressed: () => unawaited(
+                                          _downloadAudioToLocalStorage(
+                                              entryOpt),
+                                        ),
+                                      )
+                                    else if (entryIsDownloading)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 6),
+                                        child: SizedBox(
+                                          width: 15,
+                                          height: 15,
+                                          child: CircularProgressIndicator(
+                                            value: entryDlRatio,
+                                            strokeWidth: 2,
+                                            color: primary,
+                                          ),
+                                        ),
+                                      ),
+                                    TextButton.icon(
+                                      onPressed: () => unawaited(
+                                          _toggleDhikrEntryAudio(
+                                              activeSpec, item)),
+                                      icon: Icon(
+                                        isEntryPlaying && !_isPaused
+                                            ? Icons.pause_rounded
+                                            : Icons.play_arrow_rounded,
+                                        size: 18,
+                                        color: primary,
+                                      ),
+                                      label: Text(
+                                        isEntryPlaying && !_isPaused
+                                            ? 'إيقاف'
+                                            : 'استماع',
+                                        style: TextStyle(
+                                          fontFamily: _activeFont,
+                                          fontSize: 11.5 * widget.appFontScale,
+                                          fontWeight: FontWeight.bold,
+                                          color: primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
+                                if (entryIsDownloading) ...[
+                                  const SizedBox(height: 4),
+                                  LinearProgressIndicator(
+                                    value: entryDlRatio,
+                                    minHeight: 3,
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ],
+                              ],
                             ),
-                            TextButton.icon(
-                              onPressed: () => unawaited(
-                                  _toggleDhikrEntryAudio(activeSpec, item)),
-                              icon: Icon(
-                                isEntryPlaying && !_isPaused
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
-                                size: 18,
-                                color: primary,
-                              ),
-                              label: Text(
-                                isEntryPlaying && !_isPaused
-                                    ? 'إيقاف'
-                                    : 'استماع',
-                                style: TextStyle(
-                                  fontFamily: _activeFont,
-                                  fontSize: 11.5 * widget.appFontScale,
-                                  fontWeight: FontWeight.bold,
-                                  color: primary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
                     ],
                     const SizedBox(height: 10),
@@ -3382,11 +4241,21 @@ class _AdhkarTabState extends State<AdhkarTab> {
     final activeIsOfflineReady =
         activeReciter != null && _isAvailableOffline(activeReciter);
     final activeIsDownloading =
-        activeReciter != null && _downloadingOptionIds.contains(activeReciter.id);
+        activeReciter != null && _isDownloadingOption(activeReciter.id);
+    final activeDownloadRatio =
+        activeReciter != null ? _downloadRatioFor(activeReciter.id) : null;
     final activeCanDownload = activeReciter != null &&
         activeReciter.isOnline &&
         _localPathForOption(activeReciter) == null &&
+        !activeIsDownloading &&
         _isDirectDownloadableUrl(activeReciter.source);
+    AudioReciterOption? downloadingTabOption;
+    for (final opt in audioOptions) {
+      if (_isDownloadingOption(opt.id)) {
+        downloadingTabOption = opt;
+        break;
+      }
+    }
     final topAudioKey = 'top_${activeSpec.key}';
     final isTopPlaying = _playingKey == topAudioKey;
     final anyAudioActive = _playingKey != null;
@@ -3465,15 +4334,19 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       children: [
                         Text(
                           activeReciter != null
-                              ? '${activeReciter.reciterName} • ${activeIsOfflineReady ? 'بدون نت' : 'بالنت'}'
+                              ? '${activeReciter.reciterName} • ${_downloadProgressText(activeReciter)}'
                               : activeSpec.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: _activeFont,
                             fontWeight: FontWeight.bold,
-                            fontSize: 12.2 * widget.appFontScale,
-                            color: activeIsOfflineReady ? Colors.green : textColor,
+                            fontSize: 12.0 * widget.appFontScale,
+                            color: activeIsDownloading
+                                ? primary
+                                : activeIsOfflineReady
+                                    ? Colors.green
+                                    : textColor,
                           ),
                         ),
                         Text(
@@ -3489,15 +4362,19 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       ],
                     ),
                   ),
-                  if (activeReciter != null && activeCanDownload)
+                  if (activeReciter != null &&
+                      (activeCanDownload || activeIsDownloading))
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      tooltip: 'تحميل الصوت للعمل بدون نت',
+                      tooltip: activeIsDownloading
+                          ? 'جاري التحميل: ${_downloadProgressText(activeReciter)}'
+                          : 'تحميل الصوت للعمل بدون نت',
                       icon: activeIsDownloading
                           ? SizedBox(
                               width: 16,
                               height: 16,
                               child: CircularProgressIndicator(
+                                value: activeDownloadRatio,
                                 strokeWidth: 2,
                                 color: primary,
                               ),
@@ -3512,6 +4389,21 @@ class _AdhkarTabState extends State<AdhkarTab> {
                           : () => unawaited(
                                 _downloadAudioToLocalStorage(activeReciter),
                               ),
+                    )
+                  else if (activeReciter != null &&
+                      activeReciter.isOnline &&
+                      activeIsOfflineReady)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'محفوظ بدون نت (اضغط لحذف النسخة المحمّلة)',
+                      icon: const Icon(
+                        Icons.offline_pin_rounded,
+                        color: Colors.green,
+                        size: 20,
+                      ),
+                      onPressed: () => unawaited(
+                        _deleteDownloadedAudio(activeReciter),
+                      ),
                     ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
@@ -3610,17 +4502,17 @@ class _AdhkarTabState extends State<AdhkarTab> {
               if (audioOptions.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 SizedBox(
-                  height: 66,
+                  height: 44,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: audioOptions.length + 1,
-                    separatorBuilder: (_, __) => const SizedBox(width: 6),
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
                     itemBuilder: (_, idx) {
                       if (idx == audioOptions.length) {
-                        return SizedBox(
-                          width: 58,
+                        return Material(
+                          color: Colors.transparent,
                           child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(22),
                             onTap: () => unawaited(
                               _openAllRecitersSheet(
                                 activeSpec,
@@ -3628,36 +4520,39 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                 activeReciter,
                               ),
                             ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: gold.withOpacity(0.14),
-                                    border: Border.all(
-                                      color: gold.withOpacity(0.45),
-                                    ),
-                                  ),
-                                  child: Icon(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(22),
+                                color: gold.withOpacity(0.14),
+                                border: Border.all(
+                                  color: gold.withOpacity(0.45),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
                                     Icons.more_horiz_rounded,
                                     color: gold,
-                                    size: 20,
+                                    size: 18,
                                   ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  'المزيد',
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontFamily: _activeFont,
-                                    fontSize: 10 * widget.appFontScale,
-                                    color: subColor,
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'كل القراء (${audioOptions.length})',
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontFamily: _activeFont,
+                                      fontSize: 11.2 * widget.appFontScale,
+                                      fontWeight: FontWeight.w600,
+                                      color: subColor,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         );
@@ -3676,6 +4571,38 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       );
                     },
                   ),
+                ),
+              ],
+              if (downloadingTabOption != null) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.downloading_rounded,
+                      size: 16,
+                      color: primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'قدر التحميل (${downloadingTabOption.reciterName}): ${_downloadProgressText(downloadingTabOption)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: _activeFont,
+                          fontSize: 11 * widget.appFontScale,
+                          fontWeight: FontWeight.w600,
+                          color: primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                LinearProgressIndicator(
+                  value: _downloadRatioFor(downloadingTabOption.id),
+                  minHeight: 4,
+                  borderRadius: BorderRadius.circular(4),
                 ),
               ],
               if (anyAudioActive || _showFullAudioBar) ...[
