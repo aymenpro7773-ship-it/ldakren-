@@ -314,6 +314,7 @@ class _NotificationTabState extends State<NotificationTab> {
   bool _adhanEnabled = true;
   bool _adhanAudioEnabled = true;
   bool _playingAdhanAudio = false;
+  bool _requestingBatteryExemption = false;
   String _activeAdhanSourceLabel = AdhanAudioRegistry.adhanAssetPath;
   Set<String> _disabledPrayers = <String>{};
   Map<String, TimeOfDay> _prayers = Map<String, TimeOfDay>.from(
@@ -514,6 +515,37 @@ class _NotificationTabState extends State<NotificationTab> {
       );
       await NotificationService.saveSettingsConfig(updatedCfg);
     } catch (_) {}
+  }
+
+  Future<void> _requestBatteryOptimizationExemption() async {
+    if (_requestingBatteryExemption) return;
+    setState(() => _requestingBatteryExemption = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('battery_optimization_exempt_requested', true);
+      try {
+        await AdhanNotificationController.setMasterEnabled(_adhanEnabled);
+      } catch (_) {}
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تم تسجيل طلب استثناء البطارية — فعّل «عدم التقييد» من إعدادات البطارية للتطبيق لضمان عمل الأذكار والورد في الخلفية.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'افتح إعدادات الهاتف ← البطارية ← أذكاري واختر «عدم التقييد» أو «غير مقيّد».',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _requestingBatteryExemption = false);
+    }
   }
 
   Future<void> _loadSavedStateSilently() async {
@@ -1841,6 +1873,36 @@ class _NotificationTabState extends State<NotificationTab> {
                     icon: Icon(Icons.layers_rounded, color: accent),
                     label: Text(
                       'صلاحية الظهور فوق التطبيقات',
+                      style: TextStyle(
+                        fontFamily: widget.fontFamily,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14 * effectiveFontScale,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: textPrimary,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                      side: BorderSide(color: accent.withOpacity(0.45)),
+                    ),
+                    onPressed: _requestingBatteryExemption
+                        ? null
+                        : _requestBatteryOptimizationExemption,
+                    icon: Icon(
+                      _requestingBatteryExemption
+                          ? Icons.hourglass_top_rounded
+                          : Icons.battery_charging_full_rounded,
+                      color: accent,
+                    ),
+                    label: Text(
+                      _requestingBatteryExemption
+                          ? 'جاري تجهيز استثناء البطارية...'
+                          : 'استثناء البطارية (عدم تقييد الخلفية)',
                       style: TextStyle(
                         fontFamily: widget.fontFamily,
                         fontWeight: FontWeight.bold,
