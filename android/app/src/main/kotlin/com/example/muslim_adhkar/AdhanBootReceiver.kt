@@ -12,31 +12,41 @@ class AdhanBootReceiver : BroadcastReceiver() {
         context: Context,
         intent: Intent
     ) {
-        when (intent.action) {
+        val action = intent.action ?: return
+        when (action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIME_SET,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED -> {
-                val wakeLock = try {
-                    val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-                    pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "muslim_adhkar:BootRestore").apply {
+                var wakeLock: PowerManager.WakeLock? = null
+                try {
+                    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    wakeLock = pm?.newWakeLock(
+                        PowerManager.PARTIAL_WAKE_LOCK,
+                        "muslim_adhkar:BootRestore"
+                    )?.apply {
+                        setReferenceCounted(false)
                         acquire(8_000L)
                     }
-                } catch (_: Exception) {
-                    null
-                }
-                try {
-                    DhikrOverlayScheduler.restoreAll(context)
+
+                    try {
+                        DhikrOverlayScheduler.restoreAll(context)
+                    } catch (e: Exception) {
+                        Log.e("AdhanBootReceiver", "Failed to restore dhikr overlays", e)
+                    }
+
                     val prayers = AdhanScheduler.loadSavedPrayers(context)
-                    if (prayers.size == 5) {
+                    if (prayers.isNotEmpty()) {
                         AdhanScheduler.scheduleAll(context, prayers)
                     }
                 } catch (e: Exception) {
                     Log.e("AdhanBootReceiver", "Failed to restore prayer alarms", e)
                 } finally {
                     try {
-                        if (wakeLock?.isHeld == true) wakeLock.release()
+                        if (wakeLock?.isHeld == true) {
+                            wakeLock.release()
+                        }
                     } catch (_: Exception) {
                     }
                 }
