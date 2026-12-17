@@ -112,9 +112,9 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             }
         }
 
+        // لا يغلق الدائرة عند دخول التطبيق أو ظهور الأذكار الدورية؛ تغلق الدائرة فقط بـ ✕ أو عند دخول وقت الفترة التالية
         fun hideOverlay() {
             hideBannerOverlay()
-            hideCircleOverlay()
         }
     }
 
@@ -1419,4 +1419,3 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         }
     }
 }
-
