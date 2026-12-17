@@ -833,6 +833,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
   Timer? _audioProgressTimer;
   late final PageController _pageController;
   final ScrollController _categoryTabsScrollController = ScrollController();
+  final GlobalKey _categoryTabsViewportKey = GlobalKey();
   final Map<int, GlobalKey> _categoryTabKeys = {};
 
   int _selectedIndex = 0;
@@ -876,33 +877,26 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   String get _activeFont => widget.fontFamily;
 
-  GlobalKey _tabKeyForIndex(int index) {
-    return _categoryTabKeys.putIfAbsent(index, () => GlobalKey());
-  }
-
   void _ensureSelectedCategoryTabVisible(int index) {
-    final tabContext = _categoryTabKeys[index]?.currentContext;
-    if (tabContext != null && tabContext.mounted) {
-      unawaited(
-        Scrollable.ensureVisible(
-          tabContext,
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          alignment: 0.5,
-        ),
-      );
-      return;
-    }
     if (!_categoryTabsScrollController.hasClients) return;
-    final totalItems = (_allSpecs.length + 1).clamp(1, 999);
-    final fraction = (index / (totalItems - 1).clamp(1, 999)).clamp(0.0, 1.0);
-    final target = (fraction *
-            _categoryTabsScrollController.position.maxScrollExtent)
-        .clamp(0.0, _categoryTabsScrollController.position.maxScrollExtent);
+    final tabContext = _categoryTabKeys[index]?.currentContext;
+    final scrollContext = _categoryTabsViewportKey.currentContext;
+    if (tabContext == null) return;
+    final tabBox = tabContext.findRenderObject() as RenderBox?;
+    final scrollBox = scrollContext.findRenderObject() as RenderBox?;
+    if (tabBox == null || scrollBox == null || !tabBox.hasSize || !scrollBox.hasSize) return;
+
+    final tabCenter = tabBox.localToGlobal(Offset.zero, ancestor: scrollBox).dx + tabBox.size.width / 2;
+    final viewportCenter = scrollBox.size.width / 2;
+    final position = _categoryTabsScrollController.position;
+    final target = (position.pixels + tabCenter - viewportCenter)
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+    if ((target - position.pixels).abs() < 2) return;
     _categoryTabsScrollController.animateTo(
       target,
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 360),
+      curve: Curves.easeInOutCubic,
     );
   }
 
@@ -912,9 +906,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     if (changed) {
       _resetSessionProgress();
       setState(() => _selectedIndex = clamped);
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _ensureSelectedCategoryTabVisible(clamped),
-      );
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ensureSelectedCategoryTabVisible(clamped));
     }
     if (animatePage && _pageController.hasClients) {
       final currentPage =
@@ -923,7 +915,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         unawaited(
           _pageController.animateToPage(
             clamped,
-            duration: const Duration(milliseconds: 220),
+            duration: const Duration(milliseconds: 240),
             curve: Curves.easeOutCubic,
           ),
         );
@@ -981,7 +973,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       final file = primary.substring(hisnPrefix.length);
       addUnique('https://cdn.jsdelivr.net/gh/rn0x/Adhkar-json@main/audio/$file');
       addUnique(
-        'https://raw.githubusercontent.com/rn0x/Adhkar-json@main/audio/$file',
+        'https://raw.githubusercontent.com/rn0x/Adhkar-json/main/audio/$file',
       );
     }
 
@@ -1441,7 +1433,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     return results;
   }
 
-  Future?> _pickAudioFromDevice() async {
+  Future<Map<String, String>?> _pickAudioFromDevice() async {
     try {
       final res = await _deviceAudioChannel.invokeMethod<dynamic>('pickAudio');
       if (res is Map) {
@@ -1805,9 +1797,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
     _catalogSub = DynamicCatalogService.catalogUpdatedStream.listen((_) {
       unawaited(_loadAllAdhkar());
     });
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _ensureSelectedCategoryTabVisible(_selectedIndex),
-    );
   }
 
   @override
@@ -2110,9 +2099,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
           if (currentPage != nextIdx) {
             _pageController.jumpToPage(nextIdx);
           }
-        }
-        if (mounted) {
-          _ensureSelectedCategoryTabVisible(nextIdx);
         }
       });
     } catch (e) {
@@ -3362,7 +3348,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         : [unselectedStart, unselectedEnd];
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 120),
+      duration: const Duration(milliseconds: 220),
       transform: Matrix4.translationValues(0.0, isSelected ? -1.5 : 0.0, 0.0),
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -4210,6 +4196,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         SizedBox(
           height: 50,
           child: ListView.separated(
+            key: _categoryTabsViewportKey,
             controller: _categoryTabsScrollController,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             scrollDirection: Axis.horizontal,
@@ -4217,36 +4204,34 @@ class _AdhkarTabState extends State<AdhkarTab> {
             separatorBuilder: (_, __) => const SizedBox(width: 8),
             itemBuilder: (_, i) {
               if (i == _allSpecs.length) {
-                return KeyedSubtree(
-                  key: _tabKeyForIndex(i),
-                  child: _build3DTopTabCard(
-                    label: 'قسم جديد',
-                    icon: Icons.add_circle_outline_rounded,
-                    isSelected: false,
-                    isAddAction: true,
-                    accent: gold,
-                    cardColor: cardColor,
-                    textColor: textColor,
-                    isDark: isDark,
-                    onTap: () => unawaited(_openCatalogManager(activeSpec)),
-                  ),
-                );
-              }
-              final spec = _allSpecs[i];
-              return KeyedSubtree(
-                key: _tabKeyForIndex(i),
-                child: _build3DTopTabCard(
-                  label: '${i + 1}. ${spec.title}',
-                  icon: spec.isDynamic
-                      ? Icons.auto_awesome_rounded
-                      : Icons.menu_book_rounded,
-                  isSelected: i == safeIdx,
-                  isAddAction: false,
-                  accent: primary,
+                return _build3DTopTabCard(
+                  label: 'قسم جديد',
+                  icon: Icons.add_circle_outline_rounded,
+                  isSelected: false,
+                  isAddAction: true,
+                  accent: gold,
                   cardColor: cardColor,
                   textColor: textColor,
                   isDark: isDark,
-                  onTap: () => _selectCategoryIndex(i, animatePage: true),
+                  onTap: () => unawaited(_openCatalogManager(activeSpec)),
+                );
+              }
+              final spec = _allSpecs[i];
+              final tabKey = _categoryTabKeys.putIfAbsent(i, () => GlobalKey());
+              return KeyedSubtree(
+                key: tabKey,
+                child: _build3DTopTabCard(
+                label: '${i + 1}. ${spec.title}',
+                icon: spec.isDynamic
+                    ? Icons.auto_awesome_rounded
+                    : Icons.menu_book_rounded,
+                isSelected: i == safeIdx,
+                isAddAction: false,
+                accent: primary,
+                cardColor: cardColor,
+                textColor: textColor,
+                isDark: isDark,
+                onTap: () => _selectCategoryIndex(i, animatePage: true),
                 ),
               );
             },
@@ -4621,9 +4606,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
               if (_selectedIndex != pageIdx) {
                 _resetSessionProgress();
                 setState(() => _selectedIndex = pageIdx);
-                WidgetsBinding.instance.addPostFrameCallback(
-                  (_) => _ensureSelectedCategoryTabVisible(pageIdx),
-                );
+                WidgetsBinding.instance.addPostFrameCallback((_) => _ensureSelectedCategoryTabVisible(pageIdx));
               }
             },
             itemBuilder: (_, pageIdx) {
