@@ -6,6 +6,7 @@ import 'package:alarm/alarm.dart';
 import 'package:alarm/model/volume_settings.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'azkari_hub_service.dart';
@@ -70,6 +71,13 @@ class UnifiedAdhanEngine {
     _initialized = true;
 
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+      const MethodChannel('muslim_adhkar/adhan_channel')
+          .setMethodCallHandler((call) async {
+        if (call.method == 'volumeStopAdhanRequested') {
+          await stopRingingAdhan();
+        }
+      });
+
       await Alarm.init();
       _ringSub?.cancel();
       _ringSub = Alarm.ringing.listen((alarmSet) {
