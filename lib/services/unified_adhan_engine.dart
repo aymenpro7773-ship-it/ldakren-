@@ -43,7 +43,7 @@ class UnifiedAdhanEngine {
 
   static bool _initialized = false;
   static bool _isScheduling = false;
-  static StreamSubscription<AlarmSet>? _ringSub;
+  static StreamSubscription<dynamic>? _ringSub;
   static Set<int> _activeRingingIds = <int>{};
 
   static final StreamController<AdhanRingEvent> _ringEventController =
@@ -55,6 +55,14 @@ class UnifiedAdhanEngine {
   static String _format24(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
+  static String _prayerNameFromAlarmId(int id) {
+    final idx = (id - _alarmIdBase) % 10;
+    if (idx >= 0 && idx < fivePrayers.length) {
+      return fivePrayers[idx];
+    }
+    return 'الصلاة';
+  }
+
   static Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
@@ -62,19 +70,14 @@ class UnifiedAdhanEngine {
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       await Alarm.init();
       _ringSub?.cancel();
-      _ringSub = Alarm.ringing.listen((AlarmSet alarmSet) {
+      _ringSub = Alarm.ringing.listen((alarmSet) {
         final nextIds = <int>{};
         for (final item in alarmSet.alarms) {
           if (item.id >= _alarmIdBase && item.id < _alarmIdBase + 500) {
             nextIds.add(item.id);
             if (!_activeRingingIds.contains(item.id)) {
-              final rawPayload = item.payload ?? '';
-              final parts = rawPayload.split('|');
-              final prayerName =
-                  parts.isNotEmpty && parts[0].isNotEmpty ? parts[0] : 'الصلاة';
-              final timeLabel = parts.length > 1
-                  ? parts[1]
-                  : _format24(TimeOfDay.fromDateTime(item.dateTime));
+              final prayerName = _prayerNameFromAlarmId(item.id);
+              final timeLabel = _format24(TimeOfDay.fromDateTime(item.dateTime));
               final vol = item.volumeSettings.volume ?? 0.85;
               _ringEventController.add(
                 AdhanRingEvent(
@@ -221,8 +224,6 @@ class UnifiedAdhanEngine {
             vibrate: true,
             warningNotificationOnKill: Platform.isIOS,
             androidFullScreenIntent: true,
-            androidStopAlarmOnTermination: false,
-            payload: '$prayerName|$timeLabel',
             volumeSettings: VolumeSettings.fixed(
               volume: audioEnabled ? savedVol : 0.0,
               volumeEnforced: audioEnabled,
