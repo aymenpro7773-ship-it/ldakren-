@@ -881,7 +881,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     if (!_categoryTabsScrollController.hasClients) return;
     final tabContext = _categoryTabKeys[index]?.currentContext;
     final scrollContext = _categoryTabsViewportKey.currentContext;
-    if (tabContext == null) return;
+    if (tabContext == null || scrollContext == null) return;
     final tabBox = tabContext.findRenderObject() as RenderBox?;
     final scrollBox = scrollContext.findRenderObject() as RenderBox?;
     if (tabBox == null || scrollBox == null || !tabBox.hasSize || !scrollBox.hasSize) return;
