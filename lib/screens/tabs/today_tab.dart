@@ -125,13 +125,26 @@ class _TodayTabState extends State<TodayTab> {
     ),
     TodayStoryData(
       title: 'الصلاة على النبي ﷺ',
-      excerpt: 'من صلى على النبي ﷺ صلاةً واحدة صلى الله عليه بها عشراً.',
+      excerpt: 'من صلى على النبي ﷺ صلاةً واحدة صلى عليه بها عشراً.',
       fullText:
           'سأل أبيّ بن كعب رضي الله عنه النبي ﷺ عن كثرة الصلاة عليه، فقال النبي ﷺ: إذن تُكفى همّك ويُغفر ذنبك.',
       lesson:
           'الإكثار من الصلاة والسلام على رسول الله ﷺ كفاية للهم ومغفرة للذنب.',
     ),
   ];
+
+  void _startFreshStatsAnimation({Map<String, int>? overrideStats}) {
+    if (!mounted) return;
+    setState(() {
+      if (overrideStats != null) {
+        _liveStats = {
+          ..._liveStats,
+          ...overrideStats,
+        };
+      }
+      _animSessionId++;
+    });
+  }
 
   @override
   void initState() {
@@ -152,13 +165,7 @@ class _TodayTabState extends State<TodayTab> {
     super.didUpdateWidget(oldWidget);
     final bool enteredTab = !oldWidget.isTabActive && widget.isTabActive;
     if (widget.stats != oldWidget.stats || enteredTab) {
-      setState(() {
-        _liveStats = {
-          ..._liveStats,
-          ...widget.stats,
-        };
-        _animSessionId++;
-      });
+      _startFreshStatsAnimation(overrideStats: widget.stats);
     }
   }
 
@@ -176,13 +183,14 @@ class _TodayTabState extends State<TodayTab> {
       final current =
           _liveStats['tasbihCount'] ?? widget.stats['tasbihCount'] ?? 0;
       final nextTasbih = tasbihTotal > current ? tasbihTotal : current;
+      final changed = nextTasbih != current;
       setState(() {
         _liveStats = {
           ..._liveStats,
           ...widget.stats,
           'tasbihCount': nextTasbih,
         };
-        if (triggerAnim) {
+        if (triggerAnim || changed) {
           _animSessionId++;
         }
       });
@@ -524,111 +532,101 @@ class _TodayTabState extends State<TodayTab> {
         await _setManualPrayerMode(false);
       }
 
-      final saved = await AzkariHubService.loadPrayerTimes();
-      if (mounted) {
-        setState(() {
-          _prayerTimes = saved;
-          _isManualPrayerMode = wasManual;
-          _locationLabel = wasManual ? 'تعديل يدوي' : 'المواقيت المحفوظة';
-        });
+      if (wasManual && !forceAutoCompute) {
+        final saved = await AzkariHubService.loadPrayerTimes();
+        if (mounted) {
+          setState(() {
+            _prayerTimes = saved;
+            _isManualPrayerMode = true;
+            _locationLabel = 'تعديل يدوي';
+          });
+        }
+        await _syncAdhanWithMap(saved);
+        return;
       }
-      await _syncAdhanWithMap(saved);
 
-      if (wasManual && !forceAutoCompute) return;
+      // جلب المواقيت من الإنترنت أولاً (بإجبار التحديث عند التعديل اليدوي السابق أو عند طلب التحديث)
+      final bool syncedFromNet = await AzkariHubService.syncPrayerTimesFromInternet(
+        force: true,
+      );
+      final onlineToday =
+          await AzkariHubService.getCachedOnlineTimesForDate(DateTime.now());
 
       Position? resolvedPos;
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (serviceEnabled) {
-        var permission = await Geolocator.checkPermission();
-        if (permission == LocationPermission.denied && forceAutoCompute) {
-          permission = await Geolocator.requestPermission();
-        }
+      try {
+        final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+        if (serviceEnabled) {
+          var permission = await Geolocator.checkPermission();
+          if (permission == LocationPermission.denied && forceAutoCompute) {
+            permission = await Geolocator.requestPermission();
+          }
 
-        if (permission == LocationPermission.always ||
-            permission == LocationPermission.whileInUse) {
-          Position? lastKnown;
-          try {
-            lastKnown = await Geolocator.getLastKnownPosition();
-          } catch (_) {}
-          try {
-            resolvedPos = await Geolocator.getCurrentPosition(
-              desiredAccuracy: LocationAccuracy.medium,
-              timeLimit: const Duration(seconds: 6),
-            );
-          } catch (_) {
-            resolvedPos = lastKnown;
+          if (permission == LocationPermission.always ||
+              permission == LocationPermission.whileInUse) {
+            Position? lastKnown;
+            try {
+              lastKnown = await Geolocator.getLastKnownPosition();
+            } catch (_) {}
+            try {
+              resolvedPos = await Geolocator.getCurrentPosition(
+                desiredAccuracy: LocationAccuracy.medium,
+                timeLimit: const Duration(seconds: 6),
+              );
+            } catch (_) {
+              resolvedPos = lastKnown;
+            }
           }
         }
-      }
+      } catch (_) {}
+
+      final double lat = resolvedPos?.latitude ?? AzkariHubService.userLatitude;
+      final double lng = resolvedPos?.longitude ?? AzkariHubService.userLongitude;
 
       if (resolvedPos != null) {
         await AzkariHubService.setUserLocation(
           latitude: resolvedPos.latitude,
           longitude: resolvedPos.longitude,
-          overrideManual: forceAutoCompute,
+          overrideManual: true,
         );
-        await AzkariHubService.syncPrayerTimesFromInternet(force: forceAutoCompute);
-        final onlineToday =
-            await AzkariHubService.getCachedOnlineTimesForDate(DateTime.now());
-        final computed = onlineToday ??
-            AzkariHubService.calculatePrayerTimesForDate(
-              latitude: resolvedPos.latitude,
-              longitude: resolvedPos.longitude,
-              date: DateTime.now(),
-            );
-        final sunriseOnly = _computePrayers(
-          resolvedPos.latitude,
-          resolvedPos.longitude,
-        )['الشروق'];
-        final merged = Map<String, TimeOfDay>.from(computed);
-        if (sunriseOnly != null) {
-          merged['الشروق'] = sunriseOnly;
-        }
-        await _setManualPrayerMode(false);
-        await AzkariHubService.syncPrayerReminders(customTimes: merged);
-        await _syncAdhanWithMap(merged);
-        if (!mounted) return;
-        setState(() {
-          _locationLabel =
-              '(${resolvedPos!.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)';
-          _prayerTimes = merged;
-        });
-        return;
       }
 
-      final syncedFromNet = await AzkariHubService.syncPrayerTimesFromInternet(
-        force: forceAutoCompute,
-      );
-      final cachedOnline =
-          await AzkariHubService.getCachedOnlineTimesForDate(DateTime.now());
-      final fallbackComputed = AzkariHubService.calculatePrayerTimesForDate(
-        latitude: AzkariHubService.userLatitude,
-        longitude: AzkariHubService.userLongitude,
+      final computedFallback = AzkariHubService.calculatePrayerTimesForDate(
+        latitude: lat,
+        longitude: lng,
         date: DateTime.now(),
         timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
       );
+
       final activeTimes = Map<String, TimeOfDay>.from(
-        cachedOnline ?? fallbackComputed,
+        onlineToday ?? computedFallback,
       );
-      final sunriseOnly = _computePrayers(
-        AzkariHubService.userLatitude,
-        AzkariHubService.userLongitude,
-      )['الشروق'];
+
+      final sunriseOnly = _computePrayers(lat, lng)['الشروق'];
       if (sunriseOnly != null) {
         activeTimes['الشروق'] = sunriseOnly;
       }
 
+      await _setManualPrayerMode(false);
       await AzkariHubService.syncPrayerReminders(customTimes: activeTimes);
       await _syncAdhanWithMap(activeTimes);
 
       if (!mounted) return;
+      final bool gotOnline = syncedFromNet || onlineToday != null;
       setState(() {
         _prayerTimes = activeTimes;
-        _locationLabel = syncedFromNet || cachedOnline != null
-            ? 'محدّث من الإنترنت (GPS متوقف)'
-            : (AzkariHubService.hasRealLocation
-                ? 'حساب تلقائي للموقع المحفوظ (GPS متوقف)'
-                : 'GPS متوقف • التوقيت الافتراضي');
+        if (gotOnline && resolvedPos != null) {
+          _locationLabel =
+              'محدّث من الإنترنت (${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)';
+        } else if (gotOnline) {
+          _locationLabel = 'محدّث من الإنترنت';
+        } else if (resolvedPos != null) {
+          _locationLabel =
+              '(${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°) • بدون نت';
+        } else {
+          _locationLabel = AzkariHubService.hasRealLocation
+              ? 'حساب تلقائي للموقع المحفوظ (بدون نت)'
+              : 'التوقيت الافتراضي (بدون نت)';
+        }
       });
     } catch (e) {
       debugPrint('تعذر تحديث مواقيت الصلاة: $e');
@@ -812,6 +810,17 @@ class _TodayTabState extends State<TodayTab> {
     return fallback;
   }
 
+  // يحسب هدفاً مرناً للدائرة بحيث لا تتوقف عند 100 فقط وتتدرج بوضوح للأرقام الكبيرة (مثل 10,000+)
+  double _dynamicRingTargetProgress(int count, int baseGoal) {
+    if (count <= 0) return 0.12;
+    int scaleGoal = baseGoal;
+    while (count > scaleGoal) {
+      scaleGoal *= 10;
+    }
+    final ratio = count / scaleGoal;
+    return (0.18 + (ratio * 0.80)).clamp(0.18, 0.98);
+  }
+
   void _openStatsSheet(
     Color primary,
     Color gold,
@@ -910,14 +919,14 @@ class _TodayTabState extends State<TodayTab> {
               _buildStatRowTile(
                 icon: Icons.spa_rounded,
                 color: const Color(0xFF0D9488),
-                label: 'الورد المكتمل',
+                label: 'قراءة الورد',
                 value: wirdCount,
                 textColor: textColor,
               ),
               _buildStatRowTile(
                 icon: Icons.menu_book_rounded,
                 color: const Color(0xFF6366F1),
-                label: 'القصص المقروءة',
+                label: 'قراءة القصص',
                 value: storiesCount,
                 textColor: textColor,
               ),
@@ -1121,6 +1130,7 @@ class _TodayTabState extends State<TodayTab> {
     final tasbihCount = _statValue(['tasbihCount', 'tasbih', 'subhanallah']);
     final wirdCount = _statValue(['wirdCompleted', 'wird', 'wirdCount']);
     final storiesCount = _statValue(['storiesRead', 'stories', 'storyRead']);
+    final wirdAndStoriesCount = wirdCount + storiesCount;
 
     final nextPrayer = _nextPrayerKey();
     final sunriseTime = _prayerTimes['الشروق'];
@@ -1490,7 +1500,7 @@ class _TodayTabState extends State<TodayTab> {
                       child: _buildGlowingStatRing(
                         label: 'الأذكار',
                         count: dhikrCount,
-                        goal: 30,
+                        baseGoal: 100,
                         diameter: 96,
                         withTicks: false,
                         icon: Icons.auto_awesome_rounded,
@@ -1505,7 +1515,7 @@ class _TodayTabState extends State<TodayTab> {
                       child: _buildGlowingStatRing(
                         label: 'تسبيح',
                         count: tasbihCount,
-                        goal: 100,
+                        baseGoal: 100,
                         diameter: 104,
                         withTicks: true,
                         icon: Icons.fingerprint_rounded,
@@ -1518,12 +1528,12 @@ class _TodayTabState extends State<TodayTab> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: _buildGlowingStatRing(
-                        label: 'ورد وقصص',
-                        count: wirdCount + storiesCount,
-                        goal: 10,
+                        label: 'الورد والقصص',
+                        count: wirdAndStoriesCount,
+                        baseGoal: 100,
                         diameter: 96,
                         withTicks: false,
-                        icon: Icons.spa_rounded,
+                        icon: Icons.auto_stories_rounded,
                         color: const Color(0xFF10B981),
                         textColor: textColor,
                         isDark: isDark,
@@ -1884,7 +1894,7 @@ class _TodayTabState extends State<TodayTab> {
   Widget _buildGlowingStatRing({
     required String label,
     required int count,
-    required int goal,
+    required int baseGoal,
     required double diameter,
     required bool withTicks,
     required IconData icon,
@@ -1893,8 +1903,11 @@ class _TodayTabState extends State<TodayTab> {
     required bool isDark,
     required VoidCallback onTap,
   }) {
-    final double targetProgress =
-        count <= 0 ? 0.14 : (count / goal).clamp(0.18, 1.0);
+    final safeCount = count < 0 ? 0 : count;
+    final double targetProgress = _dynamicRingTargetProgress(safeCount, baseGoal);
+    final int animDurationMs = safeCount == 0
+        ? 450
+        : (safeCount * 15).clamp(750, 1450);
 
     return InkWell(
       borderRadius: BorderRadius.circular(99),
@@ -1914,13 +1927,13 @@ class _TodayTabState extends State<TodayTab> {
             ],
           ),
           child: TweenAnimationBuilder<double>(
-            key: ValueKey<String>('ring_${_animSessionId}_${label}_$count'),
+            key: ValueKey<String>('ring_${_animSessionId}_${label}_$safeCount'),
             tween: Tween<double>(begin: 0.0, end: 1.0),
-            duration: const Duration(milliseconds: 1150),
+            duration: Duration(milliseconds: animDurationMs),
             curve: Curves.easeOutCubic,
             builder: (context, t, _) {
               final animatedProgress = targetProgress * t;
-              final animatedCount = (count * t).round();
+              final animatedCount = (safeCount * t).round();
               return CustomPaint(
                 painter: _StatGlowRingPainter(
                   progress: animatedProgress,
@@ -2084,8 +2097,8 @@ class _AnimatedNumberLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final safeTarget = value < 0 ? 0 : value;
     final durationMs = safeTarget == 0
-        ? 350
-        : (safeTarget * 22).clamp(600, 1400);
+        ? 450
+        : (safeTarget * 15).clamp(750, 1450);
 
     return TweenAnimationBuilder<double>(
       key: ValueKey<String>(animKey),
