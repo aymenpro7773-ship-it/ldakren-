@@ -7,8 +7,19 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.atan
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.tan
 
 data class PrayerAlarmEntry(
     val name: String,
@@ -24,6 +35,15 @@ object AdhanScheduler {
     const val PRAYERS_JSON_KEY = "scheduled_prayers_json"
     const val MASTER_ENABLED_KEY = "adhan_master_enabled"
     const val DISABLED_PRAYERS_KEY = "adhan_disabled_prayers"
+
+    private const val FLUTTER_PREFS = "FlutterSharedPreferences"
+    private const val FLUTTER_MASTER_KEY = "flutter.azkari_adhan_master_enabled_v1"
+    private const val FLUTTER_DISABLED_KEY = "flutter.azkari_adhan_disabled_prayers_v1"
+    private const val FLUTTER_MANUAL_MODE_KEY = "flutter.azkari_manual_prayers_mode_v1"
+    private const val FLUTTER_MANUAL_PRAYERS_KEY = "flutter.azkari_prayer_times_v1"
+    private const val FLUTTER_ONLINE_CACHE_KEY = "flutter.azkari_online_prayer_cache_v1"
+    private const val FLUTTER_METHOD_KEY = "flutter.azkari_prayer_calc_method_v1"
+    private const val FLUTTER_LOCATION_KEY = "flutter.azkari_user_location_v1"
 
     const val EXTRA_PRAYER_NAME = "extra_prayer_name"
     const val EXTRA_PRAYER_HOUR = "extra_prayer_hour"
@@ -53,6 +73,14 @@ object AdhanScheduler {
     }
 
     fun isMasterEnabled(context: Context): Boolean {
+        val flutterPrefs = context.getSharedPreferences(
+            FLUTTER_PREFS,
+            Context.MODE_PRIVATE
+        )
+        if (flutterPrefs.contains(FLUTTER_MASTER_KEY)) {
+            return flutterPrefs.getBoolean(FLUTTER_MASTER_KEY, true)
+        }
+
         val prefs = context.getSharedPreferences(
             PREFS_NAME,
             Context.MODE_PRIVATE
@@ -77,6 +105,13 @@ object AdhanScheduler {
             .putBoolean(MASTER_ENABLED_KEY, enabled)
             .apply()
 
+        context.getSharedPreferences(
+            FLUTTER_PREFS,
+            Context.MODE_PRIVATE
+        ).edit()
+            .putBoolean(FLUTTER_MASTER_KEY, enabled)
+            .apply()
+
         if (!enabled) {
             cancelAll(context)
         } else {
@@ -85,6 +120,24 @@ object AdhanScheduler {
     }
 
     fun getDisabledPrayers(context: Context): Set<String> {
+        val flutterPrefs = context.getSharedPreferences(
+            FLUTTER_PREFS,
+            Context.MODE_PRIVATE
+        )
+        if (flutterPrefs.contains(FLUTTER_DISABLED_KEY)) {
+            val rawFlutter = flutterPrefs.getString(FLUTTER_DISABLED_KEY, "[]") ?: "[]"
+            try {
+                val arr = JSONArray(rawFlutter)
+                val set = mutableSetOf<String>()
+                for (i in 0 until arr.length()) {
+                    val item = arr.optString(i).trim()
+                    if (item.isNotEmpty()) set.add(item)
+                }
+                return set
+            } catch (_: Exception) {
+            }
+        }
+
         val prefs = context.getSharedPreferences(
             PREFS_NAME,
             Context.MODE_PRIVATE
@@ -189,7 +242,181 @@ object AdhanScheduler {
             .apply()
     }
 
-    fun loadPrayers(context: Context): List<PrayerAlarmEntry> {
+    private fun parseHhMm(raw: String?): Pair<Int, Int>? {
+        if (raw.isNullOrBlank()) return null
+        val match = Regex("(\\d{1,2})\\s*:\\s*(\\d{2})").find(raw) ?: return null
+        val h = match.groupValues[1].toIntOrNull() ?: return null
+        val m = match.groupValues[2].toIntOrNull() ?: return null
+        if (h !in 0..23 || m !in 0..59) return null
+        return Pair(h, m)
+    }
+
+    private fun parseFiveFromJsonObject(obj: JSONObject?): List<PrayerAlarmEntry>? {
+        if (obj == null) return null
+        val entries = mutableListOf<PrayerAlarmEntry>()
+        for (name in FIVE_PRAYERS) {
+            val hm = parseHhMm(obj.optString(name, "")) ?: return null
+            entries.add(PrayerAlarmEntry(name, hm.first, hm.second))
+        }
+        return entries
+    }
+
+    private fun resolveMethodAngles(methodIdRaw: String?, lat: Double, lng: Double): Triple<Double, Double, Int> {
+        val methodId = when {
+            !methodIdRaw.isNullOrBlank() && methodIdRaw != "auto" -> methodIdRaw
+            lat in 22.0..26.5 && lng in 51.0..56.5 -> "dubai"
+            lat in 28.5..30.2 && lng in 46.5..48.7 -> "kuwait"
+            lat in 24.4..26.3 && lng in 50.7..51.7 -> "qatar"
+            (lat in 12.0..19.0 && lng in 42.5..54.0) ||
+                (lat in 16.6..26.4 && lng in 52.0..60.0) ||
+                (lat in 29.2..37.5 && lng in 34.2..48.6) ||
+                (lat in 8.0..32.0 && lng in 10.0..37.0) -> "egypt"
+            lat in 16.5..32.2 && lng in 34.5..55.7 -> "makkah"
+            lat in 35.8..42.5 && lng in 25.5..45.0 -> "turkey"
+            lat in 5.0..37.5 && lng in 60.5..97.5 -> "karachi"
+            lng < -30.0 -> "isna"
+            else -> "mwl"
+        }
+        return when (methodId) {
+            "makkah" -> Triple(18.5, 0.0, 90)
+            "qatar" -> Triple(18.0, 0.0, 90)
+            "egypt" -> Triple(19.5, 17.5, 0)
+            "dubai" -> Triple(18.2, 18.2, 0)
+            "kuwait" -> Triple(18.0, 17.5, 0)
+            "karachi" -> Triple(18.0, 18.0, 0)
+            "isna" -> Triple(15.0, 15.0, 0)
+            "turkey" -> Triple(18.0, 17.0, 0)
+            else -> Triple(18.0, 17.0, 0) // mwl
+        }
+    }
+
+    private fun computeOfflineForDate(
+        lat: Double,
+        lng: Double,
+        tzHours: Double,
+        methodIdRaw: String?,
+        date: Calendar
+    ): List<PrayerAlarmEntry> {
+        val doy = date.get(Calendar.DAY_OF_YEAR)
+        fun deg2rad(deg: Double) = deg * Math.PI / 180.0
+        fun rad2deg(rad: Double) = rad * 180.0 / Math.PI
+
+        val g = (2.0 * Math.PI / 365.0) * (doy - 1)
+        val eqTime = 229.18 * (
+            0.000075 +
+                0.001868 * cos(g) -
+                0.032077 * sin(g) -
+                0.014615 * cos(2.0 * g) -
+                0.040849 * sin(2.0 * g)
+        )
+        val decl = 0.006918 -
+            0.399912 * cos(g) +
+            0.070257 * sin(g) -
+            0.006758 * cos(2.0 * g) +
+            0.000907 * sin(2.0 * g) -
+            0.002697 * cos(3.0 * g) +
+            0.00148 * sin(3.0 * g)
+
+        val solarNoonMin = 720.0 - 4.0 * lng - eqTime + (tzHours * 60.0)
+        val latRad = deg2rad(lat)
+
+        fun hourAngleMinutes(zenithDeg: Double): Double {
+            val denom = cos(latRad) * cos(decl)
+            if (abs(denom) < 1e-9) return 0.0
+            val cosH = ((cos(deg2rad(zenithDeg)) - sin(latRad) * sin(decl)) / denom)
+                .coerceIn(-1.0, 1.0)
+            return rad2deg(acos(cosH)) * 4.0
+        }
+
+        val (fajrDeg, ishaDeg, ishaFixedMins) = resolveMethodAngles(methodIdRaw, lat, lng)
+        val fajrMin = (solarNoonMin - hourAngleMinutes(90.0 + fajrDeg)).roundToInt()
+        val dhuhrMin = solarNoonMin.roundToInt()
+
+        val tanAsr = 1.0 / (1.0 + tan(abs(latRad - decl)))
+        val asrAltRad = atan(tanAsr)
+        val cosAsrH = ((sin(asrAltRad) - sin(latRad) * sin(decl)) / (cos(latRad) * cos(decl)))
+            .coerceIn(-1.0, 1.0)
+        val asrMin = (solarNoonMin + rad2deg(acos(cosAsrH)) * 4.0).roundToInt()
+
+        val maghribMin = (solarNoonMin + hourAngleMinutes(90.833)).roundToInt()
+        val ishaMin = if (ishaFixedMins > 0) {
+            maghribMin + ishaFixedMins
+        } else {
+            (solarNoonMin + hourAngleMinutes(90.0 + ishaDeg)).roundToInt()
+        }
+
+        fun toEntry(name: String, mins: Int): PrayerAlarmEntry {
+            val norm = ((mins % 1440) + 1440) % 1440
+            return PrayerAlarmEntry(name, norm / 60, norm % 60)
+        }
+
+        return listOf(
+            toEntry("الفجر", fajrMin),
+            toEntry("الظهر", dhuhrMin),
+            toEntry("العصر", asrMin),
+            toEntry("المغرب", maghribMin),
+            toEntry("العشاء", ishaMin)
+        )
+    }
+
+    fun loadPrayersForDate(context: Context, date: Calendar = Calendar.getInstance()): List<PrayerAlarmEntry> {
+        try {
+            val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+            val manualMode = flutterPrefs.getBoolean(FLUTTER_MANUAL_MODE_KEY, false)
+
+            if (!manualMode) {
+                val cacheRaw = flutterPrefs.getString(FLUTTER_ONLINE_CACHE_KEY, null)
+                if (!cacheRaw.isNullOrBlank()) {
+                    try {
+                        val root = JSONObject(cacheRaw)
+                        val daysObj = root.optJSONObject("days")
+                        val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(date.time)
+                        val dayObj = daysObj?.optJSONObject(dateKey)
+                        val fromCache = parseFiveFromJsonObject(dayObj)
+                        if (fromCache != null && fromCache.size == FIVE_PRAYERS.size) {
+                            return fromCache
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+
+                val locRaw = flutterPrefs.getString(FLUTTER_LOCATION_KEY, null)
+                if (!locRaw.isNullOrBlank()) {
+                    try {
+                        val loc = JSONObject(locRaw)
+                        if (loc.has("lat") && loc.has("lng")) {
+                            val lat = loc.getDouble("lat")
+                            val lng = loc.getDouble("lng")
+                            val tzHours = if (loc.has("tz") && !loc.isNull("tz")) {
+                                loc.getDouble("tz")
+                            } else {
+                                TimeZone.getDefault().getOffset(date.timeInMillis) / 3_600_000.0
+                            }
+                            val methodId = flutterPrefs.getString(FLUTTER_METHOD_KEY, "auto")
+                            return computeOfflineForDate(lat, lng, tzHours, methodId, date)
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+
+            val flutterSavedRaw = flutterPrefs.getString(FLUTTER_MANUAL_PRAYERS_KEY, null)
+            if (!flutterSavedRaw.isNullOrBlank()) {
+                try {
+                    val parsed = parseFiveFromJsonObject(JSONObject(flutterSavedRaw))
+                    if (parsed != null && parsed.size == FIVE_PRAYERS.size) {
+                        return parsed
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        return loadNativeSavedPrayers(context)
+    }
+
+    private fun loadNativeSavedPrayers(context: Context): List<PrayerAlarmEntry> {
         val prefs = context.getSharedPreferences(
             PREFS_NAME,
             Context.MODE_PRIVATE
@@ -201,7 +428,7 @@ object AdhanScheduler {
         ) ?: return emptyList()
 
         return try {
-            val arr = org.json.JSONArray(raw)
+            val arr = JSONArray(raw)
             val result = mutableListOf<PrayerAlarmEntry>()
 
             for (i in 0 until arr.length()) {
@@ -222,9 +449,7 @@ object AdhanScheduler {
                 }
             }
 
-            // ضمان عدم تكرار اسم الصلاة في البيانات المخزنة
             result.distinctBy { it.name }
-
         } catch (e: Exception) {
             Log.e(
                 TAG,
@@ -234,6 +459,10 @@ object AdhanScheduler {
 
             emptyList()
         }
+    }
+
+    fun loadPrayers(context: Context): List<PrayerAlarmEntry> {
+        return loadPrayersForDate(context, Calendar.getInstance())
     }
 
     fun scheduleAll(
@@ -397,13 +626,18 @@ object AdhanScheduler {
             return
         }
 
-        val entry = PrayerAlarmEntry(
+        val tomorrow = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+        }
+        val tomorrowEntry = loadPrayersForDate(context, tomorrow)
+            .firstOrNull { it.name == prayerName }
+        val entry = tomorrowEntry ?: PrayerAlarmEntry(
             prayerName,
             hour,
             minute
         )
 
-        val saved = loadPrayers(context).toMutableList()
+        val saved = loadNativeSavedPrayers(context).toMutableList()
 
         val index = saved.indexOfFirst {
             it.name == prayerName
@@ -428,7 +662,7 @@ object AdhanScheduler {
 
         Log.d(
             TAG,
-            "Next day scheduled for $prayerName"
+            "Next day scheduled for $prayerName at ${entry.hour}:${entry.minute}"
         )
     }
 
@@ -450,33 +684,31 @@ object AdhanScheduler {
         alarmManager.cancel(pendingIntent)
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                alarmManager.canScheduleExactAlarms()
 
-                if (alarmManager.canScheduleExactAlarms()) {
-                    alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        triggerAtMillis,
-                        pendingIntent
-                    )
-                } else {
-                    alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        triggerAtMillis,
-                        pendingIntent
+            if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                val index = prayerIndex(prayer.name)
+                val showIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                    PendingIntent.getActivity(
+                        context,
+                        7200 + index,
+                        it,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
                 }
-
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent),
+                    pendingIntent
+                )
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-
-                alarmManager.setExactAndAllowWhileIdle(
+                alarmManager.setAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     triggerAtMillis,
                     pendingIntent
                 )
-
             } else {
-
-                alarmManager.setExact(
+                alarmManager.set(
                     AlarmManager.RTC_WAKEUP,
                     triggerAtMillis,
                     pendingIntent
