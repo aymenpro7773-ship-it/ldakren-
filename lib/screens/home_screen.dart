@@ -400,7 +400,7 @@ class _HomeScreenState extends State<HomeScreen> {
         nowMinutes <= (8 * 60 + 1) &&
         _lastTriggeredFridayDayKey != dayKey) {
       _lastTriggeredFridayDayKey = dayKey;
-      unawaited(NotificationService.showFridayAdhkarCircleAlertNow());
+      showFridayAdhkarCircleAlert();
     }
   }
 
