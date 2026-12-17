@@ -545,6 +545,12 @@ class _AdhkarTabState extends State<AdhkarTab> {
       audioTitle: 'الكهف • الدخان • تبارك',
       audioOptions: [
         AudioReciterOption(
+          id: 'kahf_dibrov_offline',
+          reciterName: 'محمد ديبروف (محلي)',
+          title: 'سورة الكهف (محلي)',
+          source: 'audio/kahf_dibrov.mp3',
+        ),
+        AudioReciterOption(
           id: 'kahf_afasy_online',
           reciterName: 'الكهف • العفاسي',
           title: 'سورة الكهف كاملة - مشاري العفاسي',
@@ -573,12 +579,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
           reciterName: 'تبارك • المنشاوي',
           title: 'سورة تبارك (الملك) كاملة - المنشاوي',
           source: 'https://server10.mp3quran.net/minsh/067.mp3',
-        ),
-        AudioReciterOption(
-          id: 'kahf_dibrov_offline',
-          reciterName: 'محمد ديبروف (محلي)',
-          title: 'سورة الكهف (محلي)',
-          source: 'audio/kahf_dibrov.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_dosari_online',
@@ -832,6 +832,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
   StreamSubscription<void>? _catalogSub;
   Timer? _audioProgressTimer;
   late final PageController _pageController;
+  final ScrollController _categoryTabsScrollController = ScrollController();
 
   int _selectedIndex = 0;
   int _audioPositionMs = 0;
@@ -874,12 +875,26 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   String get _activeFont => widget.fontFamily;
 
+  void _ensureSelectedCategoryTabVisible(int index) {
+    if (!_categoryTabsScrollController.hasClients) return;
+    final target = (index * 150.0).clamp(
+      0.0,
+      _categoryTabsScrollController.position.maxScrollExtent,
+    );
+    _categoryTabsScrollController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeInOutCubic,
+    );
+  }
+
   void _selectCategoryIndex(int targetIndex, {bool animatePage = true}) {
     final clamped = targetIndex.clamp(0, _allSpecs.length - 1).toInt();
     final changed = _selectedIndex != clamped;
     if (changed) {
       _resetSessionProgress();
       setState(() => _selectedIndex = clamped);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ensureSelectedCategoryTabVisible(clamped));
     }
     if (animatePage && _pageController.hasClients) {
       final currentPage =
@@ -1785,6 +1800,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
   void dispose() {
     _resetSessionProgress();
     _pageController.dispose();
+    _categoryTabsScrollController.dispose();
     _downloadUiNotifier.dispose();
     _audioSessionSub?.cancel();
     _catalogSub?.cancel();
@@ -4168,6 +4184,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         SizedBox(
           height: 50,
           child: ListView.separated(
+            controller: _categoryTabsScrollController,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             scrollDirection: Axis.horizontal,
             itemCount: _allSpecs.length + 1,
@@ -4572,6 +4589,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
               if (_selectedIndex != pageIdx) {
                 _resetSessionProgress();
                 setState(() => _selectedIndex = pageIdx);
+                WidgetsBinding.instance.addPostFrameCallback((_) => _ensureSelectedCategoryTabVisible(pageIdx));
               }
             },
             itemBuilder: (_, pageIdx) {
