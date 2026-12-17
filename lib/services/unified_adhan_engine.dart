@@ -83,11 +83,13 @@ class UnifiedAdhanEngine {
                 final prayerName = _prayerNameFromAlarmId(item.id);
                 final timeLabel =
                     _format24(TimeOfDay.fromDateTime(item.dateTime));
+                final vol =
+                    item.volumeSettings.volume ?? (audioEnabled ? 0.85 : 0.0);
                 _ringEventController.add(
                   AdhanRingEvent(
                     prayerName: prayerName,
                     timeLabel: timeLabel,
-                    playAudio: audioEnabled,
+                    playAudio: audioEnabled && vol > 0.0,
                   ),
                 );
               }
@@ -238,9 +240,12 @@ class UnifiedAdhanEngine {
             assetAudioPath: _adhanAssetPath,
             loopAudio: false,
             vibrate: true,
-            volume: audioEnabled ? savedVol : 0.0,
             warningNotificationOnKill: Platform.isIOS,
             androidFullScreenIntent: true,
+            volumeSettings: VolumeSettings.fixed(
+              volume: audioEnabled ? savedVol : 0.0,
+              volumeEnforced: audioEnabled,
+            ),
             notificationSettings: NotificationSettings(
               title: 'حان الآن موعد أذان $prayerName ($timeLabel)',
               body:
