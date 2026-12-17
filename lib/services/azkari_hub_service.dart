@@ -553,7 +553,7 @@ class AzkariHubService {
   // الإحصائيات الإجمالية
   // ==========================================
 
-  static Future<Map<String, int>> getTotalStats() async {
+  static Future> getTotalStats() async {
     final List<DailyActivityRecord> list = await loadHistory();
 
     int totalTasbih = 0;
@@ -691,7 +691,7 @@ class AzkariHubService {
   // تحميل مواقيت الصلاة
   // ==========================================
 
-  static Future<Map<String, TimeOfDay>> loadPrayerTimes() async {
+  static Future> loadPrayerTimes() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
 
     final String? raw = prefs.getString(_prayerTimesKey);
@@ -772,7 +772,12 @@ class AzkariHubService {
         return false;
       }
     }
-    return UnifiedAdhanEngine.rescheduleAll(explicitTimes: times);
+    try {
+      return await UnifiedAdhanEngine.rescheduleAll(explicitTimes: times);
+    } catch (e) {
+      debugPrint('Adhan: تعذر جدولة الأذان عبر المحرك الموحّد: $e');
+      return false;
+    }
   }
 
   // ==========================================
@@ -780,7 +785,11 @@ class AzkariHubService {
   // ==========================================
 
   static Future<void> cancelNativeAdhan() async {
-    await UnifiedAdhanEngine.cancelAll();
+    try {
+      await UnifiedAdhanEngine.cancelAll();
+    } catch (e) {
+      debugPrint('Adhan: تعذر إلغاء الأذان عبر المحرك الموحّد: $e');
+    }
   }
 
   // ==========================================
