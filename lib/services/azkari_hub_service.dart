@@ -81,6 +81,24 @@ class CompassMotionState {
   });
 }
 
+class PrayerCalculationMethod {
+  final String id;
+  final String label;
+  final int aladhanMethodId;
+  final double fajrAngle;
+  final double ishaAngle;
+  final int ishaFixedMinutesAfterMaghrib;
+
+  const PrayerCalculationMethod({
+    required this.id,
+    required this.label,
+    required this.aladhanMethodId,
+    required this.fajrAngle,
+    required this.ishaAngle,
+    this.ishaFixedMinutesAfterMaghrib = 0,
+  });
+}
+
 class AzkariHubService {
   static const String _tasbihCountKey = 'azkari_tasbih_count_v1';
   static const String _tasbihPhraseKey = 'azkari_tasbih_phrase_v1';
@@ -89,6 +107,83 @@ class AzkariHubService {
   static const String _manualPrayersKey = 'azkari_manual_prayers_mode_v1';
   static const String _locationKey = 'azkari_user_location_v1';
   static const String _onlineCacheKey = 'azkari_online_prayer_cache_v1';
+  static const String _calculationMethodKey = 'azkari_prayer_calc_method_v1';
+
+  static const List<PrayerCalculationMethod> calculationMethods =
+      <PrayerCalculationMethod>[
+    PrayerCalculationMethod(
+      id: 'auto',
+      label: 'تلقائي حسب الموقع (موصى به)',
+      aladhanMethodId: 3,
+      fajrAngle: 18.0,
+      ishaAngle: 17.0,
+    ),
+    PrayerCalculationMethod(
+      id: 'egypt',
+      label: 'الهيئة المصرية (اليمن، مصر، الشام، أفريقيا)',
+      aladhanMethodId: 5,
+      fajrAngle: 19.5,
+      ishaAngle: 17.5,
+    ),
+    PrayerCalculationMethod(
+      id: 'mwl',
+      label: 'رابطة العالم الإسلامي',
+      aladhanMethodId: 3,
+      fajrAngle: 18.0,
+      ishaAngle: 17.0,
+    ),
+    PrayerCalculationMethod(
+      id: 'makkah',
+      label: 'أم القرى (السعودية)',
+      aladhanMethodId: 4,
+      fajrAngle: 18.5,
+      ishaAngle: 0.0,
+      ishaFixedMinutesAfterMaghrib: 90,
+    ),
+    PrayerCalculationMethod(
+      id: 'dubai',
+      label: 'الإمارات (دبي)',
+      aladhanMethodId: 16,
+      fajrAngle: 18.2,
+      ishaAngle: 18.2,
+    ),
+    PrayerCalculationMethod(
+      id: 'kuwait',
+      label: 'الكويت',
+      aladhanMethodId: 9,
+      fajrAngle: 18.0,
+      ishaAngle: 17.5,
+    ),
+    PrayerCalculationMethod(
+      id: 'qatar',
+      label: 'قطر',
+      aladhanMethodId: 10,
+      fajrAngle: 18.0,
+      ishaAngle: 0.0,
+      ishaFixedMinutesAfterMaghrib: 90,
+    ),
+    PrayerCalculationMethod(
+      id: 'turkey',
+      label: 'تركيا (الشؤون الدينية)',
+      aladhanMethodId: 13,
+      fajrAngle: 18.0,
+      ishaAngle: 17.0,
+    ),
+    PrayerCalculationMethod(
+      id: 'karachi',
+      label: 'كراتشي (باكستان، الهند)',
+      aladhanMethodId: 1,
+      fajrAngle: 18.0,
+      ishaAngle: 18.0,
+    ),
+    PrayerCalculationMethod(
+      id: 'isna',
+      label: 'أمريكا الشمالية (ISNA)',
+      aladhanMethodId: 2,
+      fajrAngle: 15.0,
+      ishaAngle: 15.0,
+    ),
+  ];
 
   static const List<String> _fivePrayerNames = <String>[
     'الفجر',
@@ -103,6 +198,7 @@ class AzkariHubService {
 
   static double _userLat = 21.4225;
   static double _userLng = 39.8262;
+  static String _selectedMethodId = 'auto';
 
   static double? _customTimeZoneOffsetHours;
   static bool _hasRealLocation = false;
@@ -144,6 +240,88 @@ class AzkariHubService {
 
   static double? get customTimeZoneOffsetHours =>
       _customTimeZoneOffsetHours;
+
+  static String get selectedCalculationMethodId => _selectedMethodId;
+
+  static PrayerCalculationMethod _methodById(String id) {
+    for (final m in calculationMethods) {
+      if (m.id == id) return m;
+    }
+    return calculationMethods.firstWhere((m) => m.id == 'mwl');
+  }
+
+  static PrayerCalculationMethod resolveEffectiveMethod({
+    double? latitude,
+    double? longitude,
+    String? overrideId,
+  }) {
+    final String requested = overrideId ?? _selectedMethodId;
+    if (requested != 'auto') {
+      return _methodById(requested);
+    }
+
+    final double lat = latitude ?? _userLat;
+    final double lng = longitude ?? _userLng;
+
+    // الإمارات
+    if (lat >= 22.0 && lat <= 26.5 && lng >= 51.0 && lng <= 56.5) {
+      return _methodById('dubai');
+    }
+    // الكويت
+    if (lat >= 28.5 && lat <= 30.2 && lng >= 46.5 && lng <= 48.7) {
+      return _methodById('kuwait');
+    }
+    // قطر
+    if (lat >= 24.4 && lat <= 26.3 && lng >= 50.7 && lng <= 51.7) {
+      return _methodById('qatar');
+    }
+    // اليمن وعمان والشام والعراق ومصر والسودان وليبيا (عشاء على زاوية 17.5° تقريباً)
+    if ((lat >= 12.0 && lat <= 19.0 && lng >= 42.5 && lng <= 54.0) ||
+        (lat >= 16.6 && lat <= 26.4 && lng >= 52.0 && lng <= 60.0) ||
+        (lat >= 29.2 && lat <= 37.5 && lng >= 34.2 && lng <= 48.6) ||
+        (lat >= 8.0 && lat <= 32.0 && lng >= 10.0 && lng <= 37.0)) {
+      return _methodById('egypt');
+    }
+    // السعودية
+    if (lat >= 16.5 && lat <= 32.2 && lng >= 34.5 && lng <= 55.7) {
+      return _methodById('makkah');
+    }
+    // تركيا والبلقان
+    if (lat >= 35.8 && lat <= 42.5 && lng >= 25.5 && lng <= 45.0) {
+      return _methodById('turkey');
+    }
+    // باكستان والهند وبنغلاديش وأفغانستان
+    if (lat >= 5.0 && lat <= 37.5 && lng >= 60.5 && lng <= 97.5) {
+      return _methodById('karachi');
+    }
+    // أمريكا الشمالية
+    if (lng < -30.0) {
+      return _methodById('isna');
+    }
+    return _methodById('mwl');
+  }
+
+  static Future<String> loadCalculationMethodId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_calculationMethodKey);
+      if (saved != null &&
+          calculationMethods.any((m) => m.id == saved)) {
+        _selectedMethodId = saved;
+      }
+    } catch (_) {}
+    return _selectedMethodId;
+  }
+
+  static Future<void> setCalculationMethodId(String id) async {
+    final valid = calculationMethods.any((m) => m.id == id) ? id : 'auto';
+    _selectedMethodId = valid;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_calculationMethodKey, valid);
+      await prefs.remove(_onlineCacheKey);
+    } catch (_) {}
+  }
 
   static Future<bool> isManualPrayerModeEnabled() async {
     try {
@@ -245,6 +423,7 @@ class AzkariHubService {
 
   static Future<void> loadSavedLocation() async {
     try {
+      await loadCalculationMethodId();
       final SharedPreferences prefs =
           await SharedPreferences.getInstance();
 
@@ -307,12 +486,13 @@ class AzkariHubService {
     return TimeOfDay(hour: h, minute: m);
   }
 
-  // FIX: إرجاع نوع أوقات الصلاة مع السماح بالقيمة null.
+  // FIX: إرجاع نوع أوقات الصلاة مع التحقق من الموقع وطريقة الحساب.
   static Future<Map<String, TimeOfDay>?>
       getCachedOnlineTimesForDate(
     DateTime date,
   ) async {
     try {
+      await loadCalculationMethodId();
       final prefs = await SharedPreferences.getInstance();
 
       final raw = prefs.getString(_onlineCacheKey);
@@ -324,6 +504,14 @@ class AzkariHubService {
       final decoded = jsonDecode(raw);
 
       if (decoded is! Map) {
+        return null;
+      }
+
+      final int expectedMethod =
+          resolveEffectiveMethod().aladhanMethodId;
+      final dynamic cachedMethod = decoded['method'];
+      if (cachedMethod is num &&
+          cachedMethod.toInt() != expectedMethod) {
         return null;
       }
 
@@ -367,6 +555,11 @@ class AzkariHubService {
         result[name] = parsed;
       }
 
+      final sunrise = _parseHhMm(dayEntry['الشروق']?.toString());
+      if (sunrise != null) {
+        result['الشروق'] = sunrise;
+      }
+
       return result;
     } catch (_) {
       return null;
@@ -389,10 +582,14 @@ class AzkariHubService {
     HttpClient? client;
 
     try {
+      await loadSavedLocation();
       final prefs = await SharedPreferences.getInstance();
 
       final now = DateTime.now();
       final todayStr = _dateKey(now);
+      final PrayerCalculationMethod activeMethod =
+          resolveEffectiveMethod();
+      final int methodCode = activeMethod.aladhanMethodId;
 
       if (!force) {
         final existingRaw =
@@ -404,6 +601,7 @@ class AzkariHubService {
 
           if (decoded is Map &&
               decoded['fetchedDate'] == todayStr &&
+              decoded['method'] == methodCode &&
               decoded['days'] is Map &&
               decoded['lat'] is num &&
               decoded['lng'] is num) {
@@ -426,113 +624,127 @@ class AzkariHubService {
           _customTimeZoneOffsetHours ??
               (now.timeZoneOffset.inMinutes / 60.0);
 
-      final effectiveUri = Uri.https(
-        'api.aladhan.com',
-        '/v1/calendar/${now.year}/${now.month}',
-        <String, String>{
-          'latitude': _userLat.toString(),
-          'longitude': _userLng.toString(),
-          'method': '4',
-        },
-      );
-
       client = HttpClient()
         ..connectionTimeout =
             const Duration(seconds: 6);
 
-      final request = await client
-          .getUrl(effectiveUri)
-          .timeout(const Duration(seconds: 6));
-
-      final response = await request
-          .close()
-          .timeout(const Duration(seconds: 6));
-
-      if (response.statusCode != 200) {
-        return false;
-      }
-
-      final bodyStr = await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(const Duration(seconds: 6));
-
-      final jsonBody = jsonDecode(bodyStr);
-
-      if (jsonBody is! Map ||
-          jsonBody['data'] is! List) {
-        return false;
+      final List<(int year, int month)> monthsToFetch = <(int, int)>[
+        (now.year, now.month),
+      ];
+      final DateTime after30Days = now.add(const Duration(days: 30));
+      if (after30Days.month != now.month || after30Days.year != now.year) {
+        monthsToFetch.add((after30Days.year, after30Days.month));
       }
 
       final daysPayload = <String, dynamic>{};
-
       Map<String, TimeOfDay>? todayTimes;
 
-      for (final dayObj in jsonBody['data'] as List) {
-        if (dayObj is! Map) {
+      for (final (year, month) in monthsToFetch) {
+        final effectiveUri = Uri.https(
+          'api.aladhan.com',
+          '/v1/calendar/$year/$month',
+          <String, String>{
+            'latitude': _userLat.toString(),
+            'longitude': _userLng.toString(),
+            'method': methodCode.toString(),
+          },
+        );
+
+        final request = await client
+            .getUrl(effectiveUri)
+            .timeout(const Duration(seconds: 6));
+
+        final response = await request
+            .close()
+            .timeout(const Duration(seconds: 6));
+
+        if (response.statusCode != 200) {
+          if (year == now.year && month == now.month) {
+            return false;
+          }
           continue;
         }
 
-        final timings = dayObj['timings'];
+        final bodyStr = await response
+            .transform(utf8.decoder)
+            .join()
+            .timeout(const Duration(seconds: 6));
 
-        final gregorianDate = dayObj['date']?['gregorian']
-                ?['date']
-            ?.toString();
+        final jsonBody = jsonDecode(bodyStr);
 
-        if (timings is! Map ||
-            gregorianDate == null) {
+        if (jsonBody is! Map ||
+            jsonBody['data'] is! List) {
+          if (year == now.year && month == now.month) {
+            return false;
+          }
           continue;
         }
 
-        final parts = gregorianDate.split('-');
+        for (final dayObj in jsonBody['data'] as List) {
+          if (dayObj is! Map) {
+            continue;
+          }
 
-        if (parts.length != 3) {
-          continue;
-        }
+          final timings = dayObj['timings'];
 
-        final dateKey =
-            '${parts[2]}-${parts[1]}-${parts[0]}';
+          final gregorianDate = dayObj['date']?['gregorian']
+                  ?['date']
+              ?.toString();
 
-        final fajr =
-            _parseHhMm(timings['Fajr']?.toString());
+          if (timings is! Map ||
+              gregorianDate == null) {
+            continue;
+          }
 
-        final dhuhr =
-            _parseHhMm(timings['Dhuhr']?.toString());
+          final parts = gregorianDate.split('-');
 
-        final asr =
-            _parseHhMm(timings['Asr']?.toString());
+          if (parts.length != 3) {
+            continue;
+          }
 
-        final maghrib =
-            _parseHhMm(timings['Maghrib']?.toString());
+          final dateKey =
+              '${parts[2]}-${parts[1]}-${parts[0]}';
 
-        final isha =
-            _parseHhMm(timings['Isha']?.toString());
+          final fajr =
+              _parseHhMm(timings['Fajr']?.toString());
+          final sunrise =
+              _parseHhMm(timings['Sunrise']?.toString());
+          final dhuhr =
+              _parseHhMm(timings['Dhuhr']?.toString());
+          final asr =
+              _parseHhMm(timings['Asr']?.toString());
+          final maghrib =
+              _parseHhMm(timings['Maghrib']?.toString());
+          final isha =
+              _parseHhMm(timings['Isha']?.toString());
 
-        if (fajr == null ||
-            dhuhr == null ||
-            asr == null ||
-            maghrib == null ||
-            isha == null) {
-          continue;
-        }
+          if (fajr == null ||
+              dhuhr == null ||
+              asr == null ||
+              maghrib == null ||
+              isha == null) {
+            continue;
+          }
 
-        final dayMap = <String, TimeOfDay>{
-          'الفجر': fajr,
-          'الظهر': dhuhr,
-          'العصر': asr,
-          'المغرب': maghrib,
-          'العشاء': isha,
-        };
+          final dayMap = <String, TimeOfDay>{
+            'الفجر': fajr,
+            if (sunrise != null) 'الشروق': sunrise,
+            'الظهر': dhuhr,
+            'العصر': asr,
+            'المغرب': maghrib,
+            'العشاء': isha,
+          };
 
-        daysPayload[dateKey] = <String, String>{
-          for (final entry in dayMap.entries)
-            entry.key:
-                '${entry.value.hour.toString().padLeft(2, '0')}:'
-                '${entry.value.minute.toString().padLeft(2, '0')}',
-        };
+          daysPayload[dateKey] = <String, String>{
+            for (final entry in dayMap.entries)
+              entry.key:
+                  '${entry.value.hour.toString().padLeft(2, '0')}:'
+                  '${entry.value.minute.toString().padLeft(2, '0')}',
+          };
 
-        if (dateKey == todayStr) {
-          todayTimes = dayMap;
+          if (dateKey == todayStr) {
+            todayTimes = dayMap;
+          }
         }
       }
 
@@ -544,6 +756,8 @@ class AzkariHubService {
         _onlineCacheKey,
         jsonEncode(<String, dynamic>{
           'fetchedDate': todayStr,
+          'method': methodCode,
+          'methodId': activeMethod.id,
           'lat': _userLat,
           'lng': _userLng,
           'tz': tzHours,
@@ -916,6 +1130,7 @@ class AzkariHubService {
     required double longitude,
     DateTime? date,
     double? timeZoneOffsetHours,
+    String? calculationMethodId,
   }) {
     final DateTime targetDate = date ?? DateTime.now();
 
@@ -962,11 +1177,13 @@ class AzkariHubService {
 
     double hourAngleMinutes(double zenithDeg) {
       final double latRad = deg2rad(latitude);
+      final double denom = math.cos(latRad) * math.cos(decl);
+      if (denom.abs() < 1e-9) return 0.0;
 
       final double cosH =
           (math.cos(deg2rad(zenithDeg)) -
                   math.sin(latRad) * math.sin(decl)) /
-              (math.cos(latRad) * math.cos(decl));
+              denom;
 
       final double clamped =
           cosH.clamp(-1.0, 1.0).toDouble();
@@ -974,9 +1191,19 @@ class AzkariHubService {
       return rad2deg(math.acos(clamped)) * 4.0;
     }
 
+    final PrayerCalculationMethod method = resolveEffectiveMethod(
+      latitude: latitude,
+      longitude: longitude,
+      overrideId: calculationMethodId,
+    );
+
     final int fajrMin =
         (solarNoonMin -
-                hourAngleMinutes(90.0 + 18.5))
+                hourAngleMinutes(90.0 + method.fajrAngle))
+            .round();
+
+    final int sunriseMin =
+        (solarNoonMin - hourAngleMinutes(90.833))
             .round();
 
     final int dhuhrMin = solarNoonMin.round();
@@ -1009,7 +1236,10 @@ class AzkariHubService {
         (solarNoonMin + hourAngleMinutes(90.833))
             .round();
 
-    final int ishaMin = maghribMin + 90;
+    final int ishaMin = method.ishaFixedMinutesAfterMaghrib > 0
+        ? maghribMin + method.ishaFixedMinutesAfterMaghrib
+        : (solarNoonMin + hourAngleMinutes(90.0 + method.ishaAngle))
+            .round();
 
     TimeOfDay toTimeOfDay(int mins) {
       final int normalized =
@@ -1023,6 +1253,7 @@ class AzkariHubService {
 
     return <String, TimeOfDay>{
       'الفجر': toTimeOfDay(fajrMin),
+      'الشروق': toTimeOfDay(sunriseMin),
       'الظهر': toTimeOfDay(dhuhrMin),
       'العصر': toTimeOfDay(asrMin),
       'المغرب': toTimeOfDay(maghribMin),
