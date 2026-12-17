@@ -18,6 +18,7 @@ dependencies:
   path_provider: ^2.1.4
   flutter_compass: ^0.8.1
   geolocator: ^13.0.2
+  alarm: ^5.15.0
 
 dependency_overrides:
   geolocator_android: 4.6.1
@@ -33,7 +34,7 @@ flutter_launcher_icons:
   ios: true
   remove_alpha_ios: true
   image_path: "assets/icon/app_icon.png"
-  min_sdk_android: 21
+  min_sdk_android: 23
   adaptive_icon_background: "#0F766E"
   adaptive_icon_foreground: "assets/icon/app_icon.png"
 
