@@ -48,6 +48,12 @@ object DhikrOverlayScheduler {
         highlightColor: Int = 0,
         highlightSpeedMs: Int = 220
     ) {
+        val resolvedDayOfWeek = if (id == 8153 || sectionKey.equals("friday", ignoreCase = true)) {
+            Calendar.FRIDAY
+        } else {
+            dayOfWeek
+        }
+
         val data = JSONObject().apply {
             put("id", id)
             put("hour", hour)
@@ -74,11 +80,11 @@ object DhikrOverlayScheduler {
             put("highlightSpeedMs", highlightSpeedMs)
             put("allowLater", allowLater)
             put("scale", scale)
-            put("durationSeconds", durationSeconds.coerceIn(3, 300))
+            put("durationSeconds", if (overlayType == "circle") 0 else durationSeconds.coerceIn(3, 300))
             put("overlayType", overlayType)
             put("sectionKey", sectionKey)
             put("audioAsset", audioAsset)
-            put("dayOfWeek", dayOfWeek)
+            put("dayOfWeek", resolvedDayOfWeek)
             put("isWird", isWird)
             put("snoozeMinutes", snoozeMinutes.coerceIn(15, 240))
             put("isPeriodic", false)
@@ -219,6 +225,12 @@ object DhikrOverlayScheduler {
         val id = data.getInt("id")
         val isPeriodic = data.optBoolean("isPeriodic", false)
         val intervalMinutes = data.optInt("intervalMinutes", 0)
+        val sectionKey = data.optString("sectionKey", "")
+        val weeklyDay = if (id == 8153 || sectionKey.equals("friday", ignoreCase = true)) {
+            Calendar.FRIDAY
+        } else {
+            data.optInt("dayOfWeek", 0)
+        }
 
         val triggerAtMillis: Long = if (isPeriodic && intervalMinutes > 0) {
             System.currentTimeMillis() + intervalMinutes * 60_000L
@@ -231,11 +243,9 @@ object DhikrOverlayScheduler {
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
 
-                val weeklyDay = data.optInt("dayOfWeek", 0)
                 if (weeklyDay in Calendar.SUNDAY..Calendar.SATURDAY) {
-                    set(Calendar.DAY_OF_WEEK, weeklyDay)
-                    while (timeInMillis <= System.currentTimeMillis()) {
-                        add(Calendar.DAY_OF_YEAR, 7)
+                    while (get(Calendar.DAY_OF_WEEK) != weeklyDay || timeInMillis <= System.currentTimeMillis()) {
+                        add(Calendar.DAY_OF_YEAR, 1)
                     }
                 } else if (timeInMillis <= System.currentTimeMillis()) {
                     add(Calendar.DAY_OF_YEAR, 1)
@@ -285,9 +295,9 @@ object DhikrOverlayScheduler {
             putExtra("scale", data.optDouble("scale", 0.72))
             putExtra("durationSeconds", data.optInt("durationSeconds", 12))
             putExtra("overlayType", data.optString("overlayType", "compact"))
-            putExtra("sectionKey", data.optString("sectionKey", ""))
+            putExtra("sectionKey", sectionKey)
             putExtra("audioAsset", data.optString("audioAsset", ""))
-            putExtra("dayOfWeek", data.optInt("dayOfWeek", 0))
+            putExtra("dayOfWeek", weeklyDay)
             putExtra("isWird", data.optBoolean("isWird", false))
             putExtra("snoozeMinutes", data.optInt("snoozeMinutes", 30))
             putExtra("isPeriodic", isPeriodic)
