@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'unified_adhan_engine.dart';
 
 class DailyActivityRecord {
   final String dateKey;
@@ -87,9 +87,6 @@ class AzkariHubService {
   static const String _prayerTimesKey = 'azkari_prayer_times_v1';
   static const String _manualPrayersKey = 'azkari_manual_prayers_mode_v1';
   static const String _locationKey = 'azkari_user_location_v1';
-
-  static const MethodChannel _adhanChannel =
-      MethodChannel('muslim_adhkar/adhan_channel');
 
   static const List<String> _fivePrayerNames = <String>[
     'الفجر',
@@ -763,74 +760,19 @@ class AzkariHubService {
   }
 
   // ==========================================
-  // جدولة الأذان
+  // جدولة الأذان (المحرك الموحّد)
   // ==========================================
 
   static Future<bool> scheduleNativeAdhan(
     Map<String, TimeOfDay> times,
   ) async {
-    final List<Map<String, dynamic>> prayers = <Map<String, dynamic>>[];
-
     for (final String name in _fivePrayerNames) {
-      final TimeOfDay? time = times[name];
-
-      if (time == null) {
-        debugPrint(
-          'Adhan: وقت صلاة $name غير موجود.',
-        );
-
+      if (times[name] == null) {
+        debugPrint('Adhan: وقت صلاة $name غير موجود.');
         return false;
       }
-
-      prayers.add(<String, dynamic>{
-        'name': name,
-        'hour': time.hour,
-        'minute': time.minute,
-      });
     }
-
-    final double tzHours = _customTimeZoneOffsetHours ??
-        (DateTime.now().timeZoneOffset.inMinutes / 60.0);
-
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return false;
-    }
-
-    try {
-      final bool? result = await _adhanChannel.invokeMethod<bool>(
-        'schedulePrayerTimes',
-        <String, dynamic>{
-          'prayers': prayers,
-          'latitude': _userLat,
-          'longitude': _userLng,
-          'timezoneOffsetHours': tzHours,
-        },
-      );
-
-      debugPrint(
-        'Adhan: نتيجة جدولة الصلوات: $result',
-      );
-
-      return result == true;
-    } on PlatformException catch (e) {
-      debugPrint(
-        'Adhan scheduling error: ${e.code} - ${e.message}',
-      );
-
-      return false;
-    } on MissingPluginException catch (e) {
-      debugPrint(
-        'Adhan channel not found: $e',
-      );
-
-      return false;
-    } catch (e) {
-      debugPrint(
-        'Adhan scheduling unexpected error: $e',
-      );
-
-      return false;
-    }
+    return UnifiedAdhanEngine.rescheduleAll(explicitTimes: times);
   }
 
   // ==========================================
@@ -838,16 +780,7 @@ class AzkariHubService {
   // ==========================================
 
   static Future<void> cancelNativeAdhan() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
-    try {
-      await _adhanChannel.invokeMethod<void>(
-        'cancelPrayerTimes',
-      );
-    } catch (e) {
-      debugPrint(
-        'Adhan cancel error: $e',
-      );
-    }
+    await UnifiedAdhanEngine.cancelAll();
   }
 
   // ==========================================
