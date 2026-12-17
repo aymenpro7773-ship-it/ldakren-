@@ -260,7 +260,7 @@ class AzkariSettingsConfig {
     int? intervalMinutes,
   }) {
     final nextScale =
-        _safeDouble(cardScaleFactor ?? this.cardScaleFactor, 0.72, 0.1, 100.0);
+        _safeDouble(cardScaleFactor ?? this.cardScaleFactor, 0.72, 0.55, 1.0);
     final rawAppFont = fontFamily ?? this.fontFamily;
     final rawAlertFont = alertFontFamily ?? this.alertFontFamily;
     final safeAppFont =
@@ -273,7 +273,7 @@ class AzkariSettingsConfig {
       anchorPosition: anchorPosition ?? this.anchorPosition,
       sideAlignment: sideAlignment ?? this.sideAlignment,
       cardSize: cardSize ?? this.cardSize,
-      cardScaleFactor: computeBalancedAlertScale(nextScale),
+      cardScaleFactor: nextScale,
       colorName: (colorName ?? this.colorName).isNotEmpty
           ? (colorName ?? this.colorName)
           : 'ذهبي',
@@ -2185,8 +2185,11 @@ class NotificationService {
     final String sizeStr =
         prefs.getString(_cardSizeKey) ?? OverlayCardSize.standard.name;
 
-    final rawScale = _safeDouble(prefs.get(_cardScaleKey), 0.72, 0.1, 100.0);
-    final balancedScale = computeBalancedAlertScale(rawScale);
+    final rawScalePref = _safeDouble(prefs.get(_cardScaleKey), 0.72, 0.1, 100.0);
+    final double normalizedRawScale = rawScalePref > 1.02
+        ? (0.55 + ((rawScalePref.clamp(0.82, 1.28) - 0.82) / (1.28 - 0.82)) * 0.45)
+            .clamp(0.55, 1.0)
+        : rawScalePref.clamp(0.55, 1.0);
 
     return AzkariSettingsConfig(
       stylePreset: NotificationStylePreset.values.firstWhere(
@@ -2205,7 +2208,7 @@ class NotificationService {
         (e) => e.name == sizeStr,
         orElse: () => OverlayCardSize.standard,
       ),
-      cardScaleFactor: balancedScale,
+      cardScaleFactor: normalizedRawScale,
       colorName: (prefs.getString(_colorNameKey) ?? 'ذهبي').isNotEmpty
           ? (prefs.getString(_colorNameKey) ?? 'ذهبي')
           : 'ذهبي',
@@ -2269,14 +2272,14 @@ class NotificationService {
 
   static Future<void> saveSettingsConfig(AzkariSettingsConfig config) async {
     final safeConfig = config.copyWith(
-      cardScaleFactor: computeBalancedAlertScale(config.cardScaleFactor),
+      cardScaleFactor: config.cardScaleFactor.clamp(0.55, 1.0),
     );
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(_stylePresetKey, safeConfig.stylePreset.name);
     await prefs.setString(_anchorPosKey, safeConfig.anchorPosition.name);
     await prefs.setString(_sideAlignKey, safeConfig.sideAlignment.name);
     await prefs.setString(_cardSizeKey, safeConfig.cardSize.name);
-    await prefs.setDouble(_cardScaleKey, safeConfig.effectiveScale);
+    await prefs.setDouble(_cardScaleKey, safeConfig.cardScaleFactor);
     await prefs.setString(_colorNameKey, safeConfig.colorName);
     await prefs.setString(_iconShapeKey, safeConfig.iconShapeName);
     await prefs.setBool(_showOrnamentsKey, safeConfig.showOrnaments);
