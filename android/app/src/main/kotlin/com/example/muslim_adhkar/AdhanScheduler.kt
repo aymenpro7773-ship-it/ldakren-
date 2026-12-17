@@ -52,6 +52,8 @@ object AdhanScheduler {
 
     private const val ACTION_PREFIX =
         "com.example.muslim_adhkar.ACTION_TRIGGER_ADHAN_"
+    private const val DAYS_AHEAD = 30
+    private const val SLOT_MOD = 31
 
     val FIVE_PRAYERS = listOf(
         "الفجر",
@@ -70,6 +72,21 @@ object AdhanScheduler {
         return prayer.name in FIVE_PRAYERS &&
                 prayer.hour in 0..23 &&
                 prayer.minute in 0..59
+    }
+
+    private fun slotForCalendar(date: Calendar): Int {
+        val localMillis = date.timeInMillis + date.timeZone.getOffset(date.timeInMillis)
+        val epochDay = (localMillis / 86_400_000L).toInt()
+        return ((epochDay % SLOT_MOD) + SLOT_MOD) % SLOT_MOD
+    }
+
+    private fun isManualModeEnabled(context: Context): Boolean {
+        return try {
+            context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(FLUTTER_MANUAL_MODE_KEY, false)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun isMasterEnabled(context: Context): Boolean {
@@ -185,17 +202,7 @@ object AdhanScheduler {
 
         if (enabled) {
             if (!isMasterEnabled(context)) return
-
-            val prayer = loadPrayers(context)
-                .firstOrNull { it.name == prayerName }
-
-            if (prayer != null) {
-                schedulePrayer(
-                    context,
-                    prayer,
-                    isNextDay = false
-                )
-            }
+            rescheduleSaved(context)
         } else {
             cancelPrayer(
                 context,
@@ -465,6 +472,7 @@ object AdhanScheduler {
         return loadPrayersForDate(context, Calendar.getInstance())
     }
 
+    @Synchronized
     fun scheduleAll(
         context: Context,
         prayers: List<PrayerAlarmEntry>
@@ -486,10 +494,10 @@ object AdhanScheduler {
             return
         }
 
-        // إلغاء المواعيد القديمة قبل إنشاء الجديدة
+        // إلغاء جميع المواعيد السابقة قبل إنشاء جدول الـ 30 يوماً
         cancelAll(context)
 
-        // حفظ المواقيت الجديدة
+        // حفظ المواقيت الأساسية
         savePrayers(
             context,
             validFive
@@ -504,20 +512,35 @@ object AdhanScheduler {
             return
         }
 
-        for (prayer in validFive) {
-            schedulePrayer(
-                context,
-                prayer,
-                isNextDay = false
-            )
+        val now = Calendar.getInstance()
+        val manualMode = isManualModeEnabled(context)
+
+        for (dayOffset in 0 until DAYS_AHEAD) {
+            val targetDate = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, dayOffset)
+            }
+            val dayPrayers = when {
+                dayOffset == 0 -> validFive
+                manualMode -> validFive
+                else -> {
+                    val computed = loadPrayersForDate(context, targetDate)
+                    if (computed.size == FIVE_PRAYERS.size) computed else validFive
+                }
+            }
+
+            for (prayer in dayPrayers) {
+                if (!isPrayerEnabled(context, prayer.name)) continue
+                schedulePrayerForDate(context, prayer, targetDate, now)
+            }
         }
 
         Log.i(
             TAG,
-            "All five prayer alarms scheduled"
+            "All prayer alarms scheduled for $DAYS_AHEAD days"
         )
     }
 
+    @Synchronized
     fun rescheduleSaved(context: Context) {
         val saved = loadPrayers(context)
 
@@ -536,6 +559,41 @@ object AdhanScheduler {
         )
     }
 
+    private fun schedulePrayerForDate(
+        context: Context,
+        prayer: PrayerAlarmEntry,
+        date: Calendar,
+        now: Calendar = Calendar.getInstance()
+    ) {
+        if (!isValidPrayer(prayer)) return
+        if (!isMasterEnabled(context) || !isPrayerEnabled(context, prayer.name)) return
+
+        val target = (date.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, prayer.hour)
+            set(Calendar.MINUTE, prayer.minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        val isToday = target.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
+            target.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
+        if (isToday && AdhanPlaybackService.isSlotRecentlyTriggered(context, prayer.name)) {
+            return
+        }
+
+        if (target.timeInMillis <= now.timeInMillis + 1500L) {
+            return
+        }
+
+        val slot = slotForCalendar(target)
+        setAlarmForSlot(
+            context,
+            prayer,
+            slot,
+            target.timeInMillis
+        )
+    }
+
     fun schedulePrayer(
         context: Context,
         prayer: PrayerAlarmEntry,
@@ -550,54 +608,31 @@ object AdhanScheduler {
             return
         }
 
-        if (!isMasterEnabled(context)) {
-            cancelPrayer(
-                context,
-                prayer.name
-            )
-
-            return
-        }
-
-        if (!isPrayerEnabled(context, prayer.name)) {
-            cancelPrayer(
-                context,
-                prayer.name
-            )
-
+        if (!isMasterEnabled(context) || !isPrayerEnabled(context, prayer.name)) {
+            cancelPrayer(context, prayer.name)
             return
         }
 
         val now = Calendar.getInstance()
-
-        val target = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, prayer.hour)
-            set(Calendar.MINUTE, prayer.minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+        val targetDate = Calendar.getInstance()
+        if (isNextDay) {
+            targetDate.add(Calendar.DAY_OF_YEAR, 1)
+        } else {
+            val check = (targetDate.clone() as Calendar).apply {
+                set(Calendar.HOUR_OF_DAY, prayer.hour)
+                set(Calendar.MINUTE, prayer.minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            if (check.timeInMillis <= now.timeInMillis + 1500L) {
+                targetDate.add(Calendar.DAY_OF_YEAR, 1)
+            }
         }
 
-        /*
-         * إذا كان الموعد قد مر اليوم أو كانت الجدولة لليوم التالي،
-         * نضيف يومًا كاملًا.
-         */
-        if (
-            isNextDay ||
-            target.timeInMillis <= now.timeInMillis + 1500L
-        ) {
-            target.add(
-                Calendar.DAY_OF_YEAR,
-                1
-            )
-        }
-
-        setAlarm(
-            context,
-            prayer,
-            target.timeInMillis
-        )
+        schedulePrayerForDate(context, prayer, targetDate, now)
     }
 
+    @Synchronized
     fun scheduleNextDay(
         context: Context,
         prayerName: String,
@@ -626,49 +661,34 @@ object AdhanScheduler {
             return
         }
 
-        val tomorrow = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, 1)
+        val now = Calendar.getInstance()
+        val manualMode = isManualModeEnabled(context)
+
+        // تثبيت اليوم التالي وإضافة اليوم الثلاثين للحفاظ على نافذة 30 يوماً متواصلة
+        for (offset in listOf(1, DAYS_AHEAD)) {
+            val targetDate = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, offset)
+            }
+            val resolvedEntry = if (manualMode) {
+                PrayerAlarmEntry(prayerName, hour, minute)
+            } else {
+                loadPrayersForDate(context, targetDate)
+                    .firstOrNull { it.name == prayerName }
+                    ?: PrayerAlarmEntry(prayerName, hour, minute)
+            }
+            schedulePrayerForDate(context, resolvedEntry, targetDate, now)
         }
-        val tomorrowEntry = loadPrayersForDate(context, tomorrow)
-            .firstOrNull { it.name == prayerName }
-        val entry = tomorrowEntry ?: PrayerAlarmEntry(
-            prayerName,
-            hour,
-            minute
-        )
-
-        val saved = loadNativeSavedPrayers(context).toMutableList()
-
-        val index = saved.indexOfFirst {
-            it.name == prayerName
-        }
-
-        if (index >= 0) {
-            saved[index] = entry
-        } else {
-            saved.add(entry)
-        }
-
-        savePrayers(
-            context,
-            saved
-        )
-
-        schedulePrayer(
-            context,
-            entry,
-            isNextDay = true
-        )
 
         Log.d(
             TAG,
-            "Next day scheduled for $prayerName at ${entry.hour}:${entry.minute}"
+            "Rolling 30-day window updated for $prayerName"
         )
     }
 
-    private fun setAlarm(
+    private fun setAlarmForSlot(
         context: Context,
         prayer: PrayerAlarmEntry,
+        slot: Int,
         triggerAtMillis: Long
     ) {
         val alarmManager =
@@ -677,10 +697,10 @@ object AdhanScheduler {
 
         val pendingIntent = buildPendingIntent(
             context,
-            prayer
+            prayer,
+            slot
         )
 
-        // إزالة الموعد السابق للصلاة نفسها
         alarmManager.cancel(pendingIntent)
 
         try {
@@ -724,7 +744,7 @@ object AdhanScheduler {
 
             Log.d(
                 TAG,
-                "Scheduled ${prayer.name} at $formattedTime -> $triggerAtMillis"
+                "Scheduled ${prayer.name} slot=$slot at $formattedTime -> $triggerAtMillis"
             )
 
         } catch (e: SecurityException) {
@@ -768,29 +788,37 @@ object AdhanScheduler {
             context.getSystemService(Context.ALARM_SERVICE)
                     as? AlarmManager ?: return
 
-        val pendingIntent = buildCancellationPendingIntent(
+        val index = prayerIndex(prayerName)
+
+        // إلغاء جميع خانات الـ 31 يوماً لهذه الصلاة + الخانة القديمة إن وُجدت
+        for (slot in 0 until SLOT_MOD) {
+            val pi = buildCancellationPendingIntent(
+                context,
+                actionName = "${ACTION_PREFIX}${slot}_$index",
+                requestCode = 7100 + (slot * 10) + index
+            ) ?: continue
+            try {
+                alarmManager.cancel(pi)
+                pi.cancel()
+            } catch (_: Exception) {
+            }
+        }
+
+        val legacyPi = buildCancellationPendingIntent(
             context,
-            prayerName
-        ) ?: return
-
-        try {
-            alarmManager.cancel(pendingIntent)
-            pendingIntent.cancel()
-
-            Log.d(
-                TAG,
-                "Cancelled alarm for $prayerName"
-            )
-
-        } catch (e: Exception) {
-            Log.e(
-                TAG,
-                "Failed to cancel $prayerName",
-                e
-            )
+            actionName = ACTION_PREFIX + index,
+            requestCode = 7100 + index
+        )
+        if (legacyPi != null) {
+            try {
+                alarmManager.cancel(legacyPi)
+                legacyPi.cancel()
+            } catch (_: Exception) {
+            }
         }
     }
 
+    @Synchronized
     fun cancelAll(context: Context) {
         for (name in FIVE_PRAYERS) {
             cancelPrayer(
@@ -807,7 +835,8 @@ object AdhanScheduler {
 
     private fun buildPendingIntent(
         context: Context,
-        prayer: PrayerAlarmEntry
+        prayer: PrayerAlarmEntry,
+        slot: Int
     ): PendingIntent {
         val index = prayerIndex(prayer.name)
 
@@ -815,7 +844,7 @@ object AdhanScheduler {
             context,
             AdhanAlarmReceiver::class.java
         ).apply {
-            action = ACTION_PREFIX + index
+            action = "${ACTION_PREFIX}${slot}_$index"
 
             putExtra(
                 EXTRA_PRAYER_NAME,
@@ -844,7 +873,7 @@ object AdhanScheduler {
 
         return PendingIntent.getBroadcast(
             context,
-            7100 + index,
+            7100 + (slot * 10) + index,
             intent,
             flags
         )
@@ -852,15 +881,14 @@ object AdhanScheduler {
 
     private fun buildCancellationPendingIntent(
         context: Context,
-        prayerName: String
+        actionName: String,
+        requestCode: Int
     ): PendingIntent? {
-        val index = prayerIndex(prayerName)
-
         val intent = Intent(
             context,
             AdhanAlarmReceiver::class.java
         ).apply {
-            action = ACTION_PREFIX + index
+            action = actionName
         }
 
         val flags =
@@ -869,7 +897,7 @@ object AdhanScheduler {
 
         return PendingIntent.getBroadcast(
             context,
-            7100 + index,
+            requestCode,
             intent,
             flags
         )
