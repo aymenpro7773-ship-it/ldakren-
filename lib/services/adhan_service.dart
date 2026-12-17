@@ -120,17 +120,30 @@ class AdhanNotificationController with WidgetsBindingObserver {
 
   static const MethodChannel _platformChannel =
       MethodChannel('muslim_adhkar/overlay_channel');
+  static const MethodChannel _adhanChannel =
+      MethodChannel('muslim_adhkar/adhan_channel');
   static bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   static final AudioPlayer _player = AudioPlayer();
+  static final Set<Future<void> Function()> _extraStopCallbacks =
+      <Future<void> Function()>{};
   static final StreamController<AdhanAlertPayload?> _activeAlertController =
       StreamController<AdhanAlertPayload?>.broadcast();
 
   static StreamSubscription<AdhanRingEvent>? _unifiedRingSub;
+  static StreamSubscription<void>? _unifiedStopSub;
   static AdhanAlertPayload? _currentAlert;
   static PrayerTimesLoader? _loadPrayerTimesProvider;
   static List<PrayerSlot> _liveSlots = const [];
+
+  static void registerExtraAudioStopCallback(Future<void> Function() cb) {
+    _extraStopCallbacks.add(cb);
+  }
+
+  static void unregisterExtraAudioStopCallback(Future<void> Function() cb) {
+    _extraStopCallbacks.remove(cb);
+  }
 
   static Stream<AdhanAlertPayload?> get activeAlertStream =>
       _activeAlertController.stream;
@@ -287,6 +300,22 @@ class AdhanNotificationController with WidgetsBindingObserver {
       }
       unawaited(_pushAdhanAboveApps(payload));
     });
+
+    _unifiedStopSub?.cancel();
+    _unifiedStopSub = UnifiedAdhanEngine.onAdhanStoppedStream.listen((_) async {
+      try {
+        await _player.stop();
+      } catch (_) {}
+      for (final cb in List<Future<void> Function()>.from(_extraStopCallbacks)) {
+        try {
+          await cb();
+        } catch (_) {}
+      }
+      _currentAlert = null;
+      if (!_activeAlertController.isClosed) {
+        _activeAlertController.add(null);
+      }
+    });
   }
 
   static Future<void> syncAndCheckPrayers({
@@ -303,6 +332,8 @@ class AdhanNotificationController with WidgetsBindingObserver {
   static void stopBackgroundWatch() {
     _unifiedRingSub?.cancel();
     _unifiedRingSub = null;
+    _unifiedStopSub?.cancel();
+    _unifiedStopSub = null;
   }
 
   static Future<void> _pushAdhanAboveApps(AdhanAlertPayload payload) async {
@@ -400,9 +431,19 @@ class AdhanNotificationController with WidgetsBindingObserver {
     try {
       await _player.stop();
     } catch (_) {}
+    for (final cb in List<Future<void> Function()>.from(_extraStopCallbacks)) {
+      try {
+        await cb();
+      } catch (_) {}
+    }
     try {
-      await UnifiedAdhanEngine.stopRingingAdhan();
+      await UnifiedAdhanEngine.stopRingingAdhan(notifyNative: true);
     } catch (_) {}
+    if (_isAndroid) {
+      try {
+        await _adhanChannel.invokeMethod<void>('stopNativeAdhanAndOverlay');
+      } catch (_) {}
+    }
   }
 
   static Future<void> dismissActiveAlert({bool stopAudio = true}) async {
