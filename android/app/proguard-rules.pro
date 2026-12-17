@@ -15,3 +15,6 @@
 -dontwarn com.google.android.play.core.**
 -keep class androidx.media.** { *; }
 -keep class android.support.v4.media.** { *; }
+-keep class com.gdelataillade.alarm.** { *; }
+-keep class com.example.muslim_adhkar.** { *; }
+-dontwarn com.gdelataillade.alarm.**
