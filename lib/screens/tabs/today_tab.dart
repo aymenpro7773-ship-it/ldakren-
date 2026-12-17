@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show FontFeature;
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -75,7 +76,7 @@ class TodayTab extends StatefulWidget {
   State<TodayTab> createState() => _TodayTabState();
 }
 
-class _TodayTabState extends State<TodayTab> {
+class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
   static const String _adhanVolumesPrefKey = 'azkari_adhan_volumes_v1';
   static const String _manualPrayersModeKey = 'azkari_manual_prayers_mode_v1';
 
@@ -149,6 +150,7 @@ class _TodayTabState extends State<TodayTab> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _liveStats = Map<String, int>.from(widget.stats);
     _animSessionId++;
     _loadHijriOffset();
@@ -157,20 +159,29 @@ class _TodayTabState extends State<TodayTab> {
     _historySub = AzkariHubService.historyStream.listen((_) {
       _refreshTasbihFromHub(triggerAnim: true);
     });
+    unawaited(AzkariHubService.loadCalculationMethodId());
     _loadPrayersAndLocation(forceAutoCompute: false);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.isTabActive) {
+      _startFreshStatsAnimation();
+    }
   }
 
   @override
   void didUpdateWidget(covariant TodayTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     final bool enteredTab = !oldWidget.isTabActive && widget.isTabActive;
-    if (widget.stats != oldWidget.stats || enteredTab) {
+    if (!mapEquals(widget.stats, oldWidget.stats) || enteredTab) {
       _startFreshStatsAnimation(overrideStats: widget.stats);
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _historySub?.cancel();
     super.dispose();
   }
@@ -373,11 +384,75 @@ class _TodayTabState extends State<TodayTab> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'اضغط على الوقت لتعديله، واسحب المقياس لتحديد مستوى صوت كل أذان.',
+                      'اختر طريقة الحساب المناسبة لبلدك أو اضغط على الوقت لتعديله يدوياً.',
                       style: TextStyle(
                         fontFamily: widget.fontFamily,
                         fontSize: 12 * widget.appFontScale,
                         color: subColor,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: primary.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: primary.withOpacity(0.25)),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: AzkariHubService.selectedCalculationMethodId,
+                          isExpanded: true,
+                          icon: Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: primary,
+                          ),
+                          items: AzkariHubService.calculationMethods
+                              .map(
+                                (m) => DropdownMenuItem<String>(
+                                  value: m.id,
+                                  child: Text(
+                                    m.label,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: widget.fontFamily,
+                                      fontSize: 12.5 * widget.appFontScale,
+                                      fontWeight: FontWeight.w600,
+                                      color: textColor,
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) async {
+                            if (val == null) return;
+                            await AzkariHubService.setCalculationMethodId(val);
+                            final refreshed =
+                                AzkariHubService.calculatePrayerTimesForDate(
+                              latitude: AzkariHubService.userLatitude,
+                              longitude: AzkariHubService.userLongitude,
+                              date: DateTime.now(),
+                              timeZoneOffsetHours:
+                                  AzkariHubService.customTimeZoneOffsetHours,
+                            );
+                            if (sheetCtx.mounted) {
+                              setSheetState(() {
+                                _prayerTimes = refreshed;
+                              });
+                            }
+                            if (mounted) {
+                              setState(() {
+                                _prayerTimes = refreshed;
+                              });
+                            }
+                            unawaited(
+                              _loadPrayersAndLocation(forceAutoCompute: true),
+                            );
+                          },
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -523,6 +598,7 @@ class _TodayTabState extends State<TodayTab> {
 
     try {
       await AzkariHubService.loadSavedLocation();
+      await AzkariHubService.loadCalculationMethodId();
       final prefs = await SharedPreferences.getInstance();
       final bool wasManual = forceAutoCompute
           ? false
@@ -545,12 +621,27 @@ class _TodayTabState extends State<TodayTab> {
         return;
       }
 
-      // جلب المواقيت من الإنترنت أولاً (بإجبار التحديث عند التعديل اليدوي السابق أو عند طلب التحديث)
-      final bool syncedFromNet = await AzkariHubService.syncPrayerTimesFromInternet(
-        force: true,
+      // عرض سريع من الكاش أو الحساب الفلكي المحلي قبل طلب الموقع والإنترنت
+      final cachedBeforeSync =
+          await AzkariHubService.getCachedOnlineTimesForDate(
+        DateTime.now(),
+        includeSunrise: true,
       );
-      final onlineToday =
-          await AzkariHubService.getCachedOnlineTimesForDate(DateTime.now());
+      final initialLocalTimes = cachedBeforeSync ??
+          AzkariHubService.calculatePrayerTimesForDate(
+            latitude: AzkariHubService.userLatitude,
+            longitude: AzkariHubService.userLongitude,
+            date: DateTime.now(),
+            timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
+          );
+      if (mounted) {
+        setState(() {
+          _prayerTimes = Map<String, TimeOfDay>.from(initialLocalTimes);
+          if (cachedBeforeSync != null) {
+            _locationLabel = 'مواقيت محفوظة (${AzkariHubService.resolveEffectiveMethod().label})';
+          }
+        });
+      }
 
       Position? resolvedPos;
       try {
@@ -586,9 +677,17 @@ class _TodayTabState extends State<TodayTab> {
         await AzkariHubService.setUserLocation(
           latitude: resolvedPos.latitude,
           longitude: resolvedPos.longitude,
-          overrideManual: true,
+          overrideManual: forceAutoCompute,
         );
       }
+
+      final bool syncedFromNet = await AzkariHubService.syncPrayerTimesFromInternet(
+        force: forceAutoCompute,
+      );
+      final onlineToday = await AzkariHubService.getCachedOnlineTimesForDate(
+        DateTime.now(),
+        includeSunrise: true,
+      );
 
       final computedFallback = AzkariHubService.calculatePrayerTimesForDate(
         latitude: lat,
@@ -600,32 +699,35 @@ class _TodayTabState extends State<TodayTab> {
       final activeTimes = Map<String, TimeOfDay>.from(
         onlineToday ?? computedFallback,
       );
-
-      final sunriseOnly = _computePrayers(lat, lng)['الشروق'];
-      if (sunriseOnly != null) {
-        activeTimes['الشروق'] = sunriseOnly;
+      if (!activeTimes.containsKey('الشروق') &&
+          computedFallback['الشروق'] != null) {
+        activeTimes['الشروق'] = computedFallback['الشروق']!;
       }
 
       await _setManualPrayerMode(false);
-      await AzkariHubService.syncPrayerReminders(customTimes: activeTimes);
+      await AzkariHubService.savePrayerTimes(activeTimes, markAsManual: false);
+      await AzkariHubService.scheduleNativeAdhan(activeTimes);
       await _syncAdhanWithMap(activeTimes);
 
       if (!mounted) return;
       final bool gotOnline = syncedFromNet || onlineToday != null;
+      final String methodName =
+          AzkariHubService.resolveEffectiveMethod(latitude: lat, longitude: lng)
+              .label;
       setState(() {
         _prayerTimes = activeTimes;
         if (gotOnline && resolvedPos != null) {
           _locationLabel =
-              'محدّث من الإنترنت (${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)';
+              'محدّث من الإنترنت • $methodName (${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)';
         } else if (gotOnline) {
-          _locationLabel = 'محدّث من الإنترنت';
+          _locationLabel = 'محدّث من الإنترنت • $methodName';
         } else if (resolvedPos != null) {
           _locationLabel =
-              '(${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°) • بدون نت';
+              'تلقائي ($methodName • ${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)';
         } else {
           _locationLabel = AzkariHubService.hasRealLocation
-              ? 'حساب تلقائي للموقع المحفوظ (بدون نت)'
-              : 'التوقيت الافتراضي (بدون نت)';
+              ? 'حساب تلقائي للموقع المحفوظ ($methodName)'
+              : 'حساب فلكي تلقائي ($methodName)';
         }
       });
     } catch (e) {
@@ -635,116 +737,17 @@ class _TodayTabState extends State<TodayTab> {
     }
   }
 
-  double _degToRad(double deg) => deg * math.pi / 180.0;
-  double _radToDeg(double rad) => rad * 180.0 / math.pi;
-
-  TimeOfDay _hoursToTimeOfDay(double hours) {
-    final norm = ((hours % 24.0) + 24.0) % 24.0;
-    var h = norm.floor();
-    var m = ((norm - h) * 60.0).round();
-    if (m == 60) {
-      m = 0;
-      h = (h + 1) % 24;
-    }
-    return TimeOfDay(hour: h, minute: m);
-  }
-
-  double _hourAngleForAltitude(
-    double latRad,
-    double declRad,
-    double altitudeDeg,
-  ) {
-    final altRad = _degToRad(altitudeDeg);
-    final denom = math.cos(latRad) * math.cos(declRad);
-    if (denom.abs() < 1e-9) return 0.0;
-    final cosHa = ((math.sin(altRad) - math.sin(latRad) * math.sin(declRad)) /
-            denom)
-        .clamp(-1.0, 1.0);
-    return _radToDeg(math.acos(cosHa)) / 15.0;
-  }
-
-  double _resolveTimezoneOffsetHours(DateTime date, double lng) {
-    final offsetMins = date.timeZoneOffset.inMinutes;
-    if (offsetMins != 0) return offsetMins / 60.0;
-    return (lng / 15.0).roundToDouble();
-  }
-
-  (double eqTimeMinutes, double declRad) _solarCoordsForDayFraction(
-    int doy,
-    double approxLocalHour,
-    double tzHours,
-    double lng,
-  ) {
-    final utcHour = approxLocalHour - tzHours;
-    final g = (2.0 * math.pi / 365.0) * ((doy - 1) + ((utcHour - 12.0) / 24.0));
-    final eqTimeMinutes = 229.18 *
-        (0.000075 +
-            0.001868 * math.cos(g) -
-            0.032077 * math.sin(g) -
-            0.014615 * math.cos(2.0 * g) -
-            0.040849 * math.sin(2.0 * g));
-    final declRad = 0.006918 -
-        0.399912 * math.cos(g) +
-        0.070257 * math.sin(g) -
-        0.006758 * math.cos(2.0 * g) +
-        0.000907 * math.sin(2.0 * g) -
-        0.002697 * math.cos(3.0 * g) +
-        0.00148 * math.sin(3.0 * g);
-    return (eqTimeMinutes, declRad);
-  }
-
   Map<String, TimeOfDay> _computePrayers(
     double lat,
     double lng, {
     DateTime? date,
   }) {
-    final targetDate = date ?? DateTime.now();
-    final doy = DateTime.utc(targetDate.year, targetDate.month, targetDate.day)
-            .difference(DateTime.utc(targetDate.year, 1, 1))
-            .inDays +
-        1;
-    final latRad = _degToRad(lat);
-    final tzHours = _resolveTimezoneOffsetHours(targetDate, lng);
-
-    final (eqDhuhr, _) = _solarCoordsForDayFraction(doy, 12.0, tzHours, lng);
-    final dhuhr = 12.0 + tzHours - (lng / 15.0) - (eqDhuhr / 60.0);
-
-    final (eqSunrise, declSunrise) =
-        _solarCoordsForDayFraction(doy, 6.0, tzHours, lng);
-    final dhuhrSunrise = 12.0 + tzHours - (lng / 15.0) - (eqSunrise / 60.0);
-    final sunrise =
-        dhuhrSunrise - _hourAngleForAltitude(latRad, declSunrise, -0.833);
-
-    final (eqFajr, declFajr) =
-        _solarCoordsForDayFraction(doy, 5.0, tzHours, lng);
-    final dhuhrFajr = 12.0 + tzHours - (lng / 15.0) - (eqFajr / 60.0);
-    final fajr = dhuhrFajr - _hourAngleForAltitude(latRad, declFajr, -18.5);
-
-    final (eqAsr, declAsr) =
-        _solarCoordsForDayFraction(doy, 15.5, tzHours, lng);
-    final dhuhrAsr = 12.0 + tzHours - (lng / 15.0) - (eqAsr / 60.0);
-    final zenithDistRad = (latRad - declAsr).abs();
-    final asrAltitudeRad = math.atan(1.0 / (1.0 + math.tan(zenithDistRad)));
-    final asr = dhuhrAsr +
-        _hourAngleForAltitude(latRad, declAsr, _radToDeg(asrAltitudeRad));
-
-    final (eqSunset, declSunset) =
-        _solarCoordsForDayFraction(doy, 18.0, tzHours, lng);
-    final dhuhrSunset = 12.0 + tzHours - (lng / 15.0) - (eqSunset / 60.0);
-    final sunset =
-        dhuhrSunset + _hourAngleForAltitude(latRad, declSunset, -0.833);
-    final maghrib = sunset + (2.0 / 60.0);
-
-    final isha = maghrib + 1.5;
-
-    return {
-      'الفجر': _hoursToTimeOfDay(fajr),
-      'الشروق': _hoursToTimeOfDay(sunrise),
-      'الظهر': _hoursToTimeOfDay(dhuhr),
-      'العصر': _hoursToTimeOfDay(asr),
-      'المغرب': _hoursToTimeOfDay(maghrib),
-      'العشاء': _hoursToTimeOfDay(isha),
-    };
+    return AzkariHubService.calculatePrayerTimesForDate(
+      latitude: lat,
+      longitude: lng,
+      date: date ?? DateTime.now(),
+      timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
+    );
   }
 
   TodayHijriEvent _eventForHijriDay(int month, int day, String monthName) {
@@ -828,7 +831,9 @@ class _TodayTabState extends State<TodayTab> {
     Color textColor,
     Color subColor,
   ) {
-    _refreshTasbihFromHub(triggerAnim: true);
+    _startFreshStatsAnimation();
+    _refreshTasbihFromHub(triggerAnim: false);
+    final int sheetSession = _animSessionId;
     final dhikrCount =
         _statValue(['adhkarCompleted', 'adhkar', 'dhikr', 'totalAdhkar']);
     final tasbihCount = _statValue(['tasbihCount', 'tasbih', 'subhanallah']);
@@ -908,6 +913,7 @@ class _TodayTabState extends State<TodayTab> {
                 label: 'عدد الأذكار المكتملة',
                 value: dhikrCount,
                 textColor: textColor,
+                sessionId: sheetSession,
               ),
               _buildStatRowTile(
                 icon: Icons.fingerprint_rounded,
@@ -915,6 +921,7 @@ class _TodayTabState extends State<TodayTab> {
                 label: 'التسبيح',
                 value: tasbihCount,
                 textColor: textColor,
+                sessionId: sheetSession,
               ),
               _buildStatRowTile(
                 icon: Icons.spa_rounded,
@@ -922,6 +929,7 @@ class _TodayTabState extends State<TodayTab> {
                 label: 'قراءة الورد',
                 value: wirdCount,
                 textColor: textColor,
+                sessionId: sheetSession,
               ),
               _buildStatRowTile(
                 icon: Icons.menu_book_rounded,
@@ -929,6 +937,7 @@ class _TodayTabState extends State<TodayTab> {
                 label: 'قراءة القصص',
                 value: storiesCount,
                 textColor: textColor,
+                sessionId: sheetSession,
               ),
               const SizedBox(height: 14),
               ElevatedButton.icon(
@@ -966,6 +975,7 @@ class _TodayTabState extends State<TodayTab> {
     required String label,
     required int value,
     required Color textColor,
+    required int sessionId,
   }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -998,7 +1008,7 @@ class _TodayTabState extends State<TodayTab> {
             ),
             child: _AnimatedNumberLabel(
               value: value,
-              animKey: '$_animSessionId-$label-$value',
+              animKey: 'sheet-$sessionId-$label-$value',
               style: TextStyle(
                 fontFamily: widget.fontFamily,
                 fontWeight: FontWeight.bold,
