@@ -1372,6 +1372,7 @@ class _HomeScreenState extends State<HomeScreen> {
         largeTextScale: _appSettings.largeTextScale,
         smallTextScale: _appSettings.smallTextScale,
         showOrnamentation: _appSettings.showOrnamentation,
+        isTabActive: _tabIndex == 0,
         onOpenAdhkarSection: (idx) {
           setState(() {
             _adhkarSectionIndex = idx;
