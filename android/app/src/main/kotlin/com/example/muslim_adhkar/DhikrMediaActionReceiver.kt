@@ -87,23 +87,7 @@ class DhikrMediaActionReceiver : BroadcastReceiver() {
                 }
             }
             ACTION_STOP_ADHAN -> {
-                if (!AdhanPlaybackService.stopActiveInstance()) {
-                    try {
-                        context.stopService(Intent(context, AdhanPlaybackService::class.java))
-                    } catch (_: Exception) {
-                    }
-                }
-                try {
-                    (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).apply {
-                        cancel(7301)
-                        cancel(7302)
-                    }
-                } catch (_: Exception) {
-                }
-                try {
-                    DhikrOverlayService.hideActiveOverlay()
-                } catch (_: Exception) {
-                }
+                AdhanPlaybackService.stopAllAndNotify(context, notifyFlutter = true)
             }
         }
     }
