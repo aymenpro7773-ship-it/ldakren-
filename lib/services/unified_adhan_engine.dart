@@ -221,7 +221,6 @@ class UnifiedAdhanEngine {
             vibrate: true,
             warningNotificationOnKill: Platform.isIOS,
             androidFullScreenIntent: true,
-            androidAlarmClock: true,
             androidStopAlarmOnTermination: false,
             payload: '$prayerName|$timeLabel',
             volumeSettings: VolumeSettings.fixed(
@@ -233,7 +232,6 @@ class UnifiedAdhanEngine {
               body:
                   'حَيَّ عَلَى الصَّلَاةِ • حَيَّ عَلَى الْفَلَاحِ\nاستعد للصلاة واغتنم أجر الوقت والذكر',
               stopButton: 'إيقاف الأذان',
-              androidStopAlarmOnDismiss: true,
             ),
           );
 
