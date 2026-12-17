@@ -14,6 +14,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../data/adhkar/adhkar_my_notifications.dart';
 import '../data/adhkar/wird_items.dart';
 import '../theme/app_theme.dart';
+import 'unified_adhan_engine.dart';
 
 enum NotificationStylePreset {
   feminineFloral,
@@ -950,6 +951,7 @@ class NotificationService {
   static const int _audioPlayerNotifId = 777;
   static const String _actionToggleAudio = 'audio_toggle_pause_resume';
   static const String _actionStopAudio = 'audio_stop_dismiss';
+  static const String _actionDismissCircle = 'dismiss_circle_notif';
 
   static const String _adhkarDataAssetPath = 'assets/data/adhkar.json';
   static const String _myNotificationsCursorKey =
@@ -1663,11 +1665,11 @@ class NotificationService {
 
   static const int _morningId = 101;
   static const int _eveningId = 102;
+  static const int _fridayId = 8153;
   static const int _wirdScheduledId = 150;
   static const int _wirdCountdownNotifId = 151;
   static const int _persistentLauncherId = 200;
   static const int _periodicBaseId = 300;
-  static const int _prayerBaseId = 500;
   static const int _testNotifId = 999;
 
   static const String _wirdStateKey = 'wird_countdown_state_v2';
@@ -2005,6 +2007,10 @@ class NotificationService {
       unawaited(pauseOrResumeAudioTrack());
     } else if (response.actionId == _actionStopAudio) {
       unawaited(dismissAllAlertsAndAudioNow());
+    } else if (response.actionId == _actionDismissCircle) {
+      if (response.id != null) {
+        unawaited(_plugin.cancel(response.id!));
+      }
     }
   }
 
@@ -2017,17 +2023,30 @@ class NotificationService {
       unawaited(dismissAllAlertsAndAudioNow());
       return;
     }
+    if (response.actionId == _actionDismissCircle) {
+      dismissCurrentAlert();
+      if (response.id != null) {
+        unawaited(_plugin.cancel(response.id!));
+      }
+      return;
+    }
 
     final String payload = response.payload ?? '';
     if (payload.startsWith('dismiss_route:')) {
       final String targetRoute = payload.replaceFirst('dismiss_route:', '');
-      unawaited(dismissAllAlertsAndAudioNow());
+      dismissCurrentAlert();
+      if (response.id != null) {
+        unawaited(_plugin.cancel(response.id!));
+      }
       navigateTo(targetRoute);
       return;
     }
 
     if (payload.startsWith('route:')) {
       final String targetRoute = payload.replaceFirst('route:', '');
+      if (response.id != null) {
+        unawaited(_plugin.cancel(response.id!));
+      }
       navigateTo(targetRoute);
     }
   }
@@ -2637,6 +2656,8 @@ class NotificationService {
     bool showSystemNotif = true,
   }) async {
     if (!_initialized) await init();
+    _autoHideAlertTimer?.cancel();
+    _autoHideAlertTimer = null;
     final String rotatedDhikr = await getNextMyNotificationDhikr();
     final alert = ActiveDhikrAlert(
       id: 'morning_circle_alert',
@@ -2645,7 +2666,7 @@ class NotificationService {
       title: 'أذكار الصباح',
       body: rotatedDhikr,
       allowLater: false,
-      dismissOnTap: true,
+      dismissOnTap: false,
       isMorningEveningCircle: true,
       isEvening: false,
       circleLabel: 'أذكار الصباح',
@@ -2662,13 +2683,22 @@ class NotificationService {
         channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها',
         importance: Importance.max,
         priority: Priority.max,
-        autoCancel: true,
+        ongoing: true,
+        autoCancel: false,
         category: AndroidNotificationCategory.reminder,
+        actions: <AndroidNotificationAction>[
+          AndroidNotificationAction(
+            _actionDismissCircle,
+            'إغلاق',
+            showsUserInterface: false,
+            cancelNotification: true,
+          ),
+        ],
       );
       await _plugin.show(
         _morningId,
+        'أذكار الصباح',
         rotatedDhikr,
-        '',
         _buildNotificationDetails(details),
         payload: 'dismiss_route:/morning',
       );
@@ -2679,6 +2709,8 @@ class NotificationService {
     bool showSystemNotif = true,
   }) async {
     if (!_initialized) await init();
+    _autoHideAlertTimer?.cancel();
+    _autoHideAlertTimer = null;
     final String rotatedDhikr = await getNextMyNotificationDhikr();
     final alert = ActiveDhikrAlert(
       id: 'evening_circle_alert',
@@ -2687,7 +2719,7 @@ class NotificationService {
       title: 'أذكار المساء',
       body: rotatedDhikr,
       allowLater: false,
-      dismissOnTap: true,
+      dismissOnTap: false,
       isMorningEveningCircle: true,
       isEvening: true,
       circleLabel: 'أذكار المساء',
@@ -2704,13 +2736,22 @@ class NotificationService {
         channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها',
         importance: Importance.max,
         priority: Priority.max,
-        autoCancel: true,
+        ongoing: true,
+        autoCancel: false,
         category: AndroidNotificationCategory.reminder,
+        actions: <AndroidNotificationAction>[
+          AndroidNotificationAction(
+            _actionDismissCircle,
+            'إغلاق',
+            showsUserInterface: false,
+            cancelNotification: true,
+          ),
+        ],
       );
       await _plugin.show(
         _eveningId,
+        'أذكار المساء',
         rotatedDhikr,
-        '',
         _buildNotificationDetails(details),
         payload: 'dismiss_route:/evening',
       );
@@ -2897,75 +2938,12 @@ class NotificationService {
     if (_isSchedulingPrayers) return;
     _isSchedulingPrayers = true;
     try {
-      if (!_initialized) await init();
-      for (int i = 0; i < 12; i++) {
-        await _plugin.cancel(_prayerBaseId + i);
-      }
-
       final AzkariSettingsConfig cfg = await getSettingsConfig();
       if (!cfg.generalNotifications || !cfg.prayerTimesReminderEnabled) {
-        if (_isAndroid) {
-          try {
-            await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
-          } catch (_) {}
-        }
+        await UnifiedAdhanEngine.cancelAll();
         return;
       }
-
-      final List<Map<String, dynamic>> nativePrayers = [];
-      final Set<String> seenPrayers = {};
-
-      for (final entry in prayerTimes.entries) {
-        final String prayerName = entry.key.trim();
-        if (prayerName.isEmpty || !seenPrayers.add(prayerName)) continue;
-        final TimeOfDay tod = entry.value;
-
-        nativePrayers.add({
-          'name': prayerName,
-          'hour': tod.hour,
-          'minute': tod.minute,
-        });
-      }
-
-      if (nativePrayers.isNotEmpty) {
-        bool nativeScheduled = false;
-        if (_isAndroid) {
-          try {
-            await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
-            await _adhanChannel.invokeMethod<void>('schedulePrayerTimes', {
-              'prayers': nativePrayers,
-            });
-            nativeScheduled = true;
-          } catch (_) {}
-        }
-        if (!nativeScheduled) {
-          const AndroidNotificationDetails prayerDetails =
-              AndroidNotificationDetails(
-            _prayerChannelId,
-            'اوقات الصلوات',
-            channelDescription: 'تنبيهات اوقات الصلوات',
-            importance: Importance.high,
-            priority: Priority.high,
-            autoCancel: true,
-          );
-          for (int i = 0; i < nativePrayers.length && i < 10; i++) {
-            final p = nativePrayers[i];
-            final name = (p['name'] ?? 'الصلاة').toString();
-            final hour = (p['hour'] as int?) ?? 12;
-            final minute = (p['minute'] as int?) ?? 0;
-            final triggerTime = _nextInstanceOfTime(hour, minute);
-            await _zonedScheduleSafe(
-              id: _prayerBaseId + i,
-              title: 'حان الآن موعد أذان $name',
-              body: 'حي على الصلاة • استعد للصلاة واغتنم أجر الوقت والذكر',
-              scheduledDate: triggerTime,
-              androidDetails: prayerDetails,
-              matchDateTimeComponents: DateTimeComponents.time,
-              payload: 'route:/qibla',
-            );
-          }
-        }
-      }
+      await UnifiedAdhanEngine.rescheduleAll(explicitTimes: prayerTimes);
     } finally {
       _isSchedulingPrayers = false;
     }
@@ -3110,6 +3088,7 @@ class NotificationService {
 
       await _plugin.cancel(_morningId);
       await _plugin.cancel(_eveningId);
+      await _plugin.cancel(_fridayId);
       await _plugin.cancel(_wirdScheduledId);
       if (_isAndroid) {
         try {
@@ -3219,7 +3198,8 @@ class NotificationService {
                     'overlayType': 'circle',
                     'sectionKey': 'morning',
                     'audioAsset': morningAudio,
-                    'durationSeconds': 45,
+                    'durationSeconds': 0,
+                    'persistent': true,
                     'placement': placement,
                     'sideAlignment': sideAlignment,
                     'shapeIndex': shapeIndex,
@@ -3245,7 +3225,16 @@ class NotificationService {
           channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها',
           importance: Importance.max,
           priority: Priority.max,
-          autoCancel: true,
+          ongoing: true,
+          autoCancel: false,
+          actions: <AndroidNotificationAction>[
+            AndroidNotificationAction(
+              _actionDismissCircle,
+              'إغلاق',
+              showsUserInterface: false,
+              cancelNotification: true,
+            ),
+          ],
         );
         if (!circleScheduled) {
           await _zonedScheduleSafe(
@@ -3283,7 +3272,8 @@ class NotificationService {
                     'overlayType': 'circle',
                     'sectionKey': 'evening',
                     'audioAsset': eveningAudio,
-                    'durationSeconds': 45,
+                    'durationSeconds': 0,
+                    'persistent': true,
                     'placement': placement,
                     'sideAlignment': sideAlignment,
                     'shapeIndex': shapeIndex,
@@ -3309,7 +3299,16 @@ class NotificationService {
           channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها',
           importance: Importance.max,
           priority: Priority.max,
-          autoCancel: true,
+          ongoing: true,
+          autoCancel: false,
+          actions: <AndroidNotificationAction>[
+            AndroidNotificationAction(
+              _actionDismissCircle,
+              'إغلاق',
+              showsUserInterface: false,
+              cancelNotification: true,
+            ),
+          ],
         );
         if (!circleScheduled) {
           await _zonedScheduleSafe(
@@ -3337,16 +3336,18 @@ class NotificationService {
           fridayCircleScheduled = await _overlayChannel.invokeMethod<bool>(
                 'scheduleCircularOverlay',
                 <String, dynamic>{
-                  'id': 8153,
+                  'id': _fridayId,
                   'hour': 8,
                   'minute': 0,
                   'dayOfWeek': 6,
+                  'weeklyOnly': true,
                   'title': 'يوم الجمعة',
                   'body': 'أكثروا من الصلاة على النبي ﷺ، واقرأ سورة الكهف',
                   'overlayType': 'circle',
                   'sectionKey': 'friday',
                   'audioAsset': fridayAudio,
-                  'durationSeconds': 60,
+                  'durationSeconds': 0,
+                  'persistent': true,
                   'placement': placement,
                   'sideAlignment': sideAlignment,
                   'shapeIndex': shapeIndex,
@@ -3373,16 +3374,25 @@ class NotificationService {
           channelDescription: 'تذكير أسبوعي بسورة الكهف',
           importance: Importance.high,
           priority: Priority.high,
-          autoCancel: true,
+          ongoing: true,
+          autoCancel: false,
+          actions: <AndroidNotificationAction>[
+            AndroidNotificationAction(
+              _actionDismissCircle,
+              'إغلاق',
+              showsUserInterface: false,
+              cancelNotification: true,
+            ),
+          ],
         );
         await _zonedScheduleSafe(
-          id: 8153,
+          id: _fridayId,
           title: 'يوم الجمعة',
           body: 'أكثروا من الصلاة على النبي ﷺ، واقرأ سورة الكهف',
           scheduledDate: fridayTime,
           androidDetails: fridayDetails,
           matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-          payload: 'route:/friday',
+          payload: 'dismiss_route:/friday',
         );
       }
 
