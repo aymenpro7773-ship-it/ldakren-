@@ -35,6 +35,9 @@ class UnifiedAdhanEngine {
   static const String _disabledPrayersKey = 'azkari_adhan_disabled_prayers_v1';
   static const String _volumePrefix = 'azkari_adhan_volumes_v1_';
 
+  static const MethodChannel _adhanChannel =
+      MethodChannel('muslim_adhkar/adhan_channel');
+
   static const List<String> fivePrayers = <String>[
     'الفجر',
     'الظهر',
@@ -45,6 +48,7 @@ class UnifiedAdhanEngine {
 
   static bool _initialized = false;
   static bool _isScheduling = false;
+  static bool _isStopping = false;
   static StreamSubscription<dynamic>? _ringSub;
   static Set<int> _activeRingingIds = <int>{};
   static Timer? _autoStopRingingTimer;
@@ -54,6 +58,8 @@ class UnifiedAdhanEngine {
 
   static Stream<AdhanRingEvent> get onAdhanRingStream =>
       _ringEventController.stream;
+
+  static bool get hasActiveRingingAdhan => _activeRingingIds.isNotEmpty;
 
   static String _format24(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -66,15 +72,24 @@ class UnifiedAdhanEngine {
     return 'الصلاة';
   }
 
+  static bool _isAdhanAlarmId(int id) =>
+      id >= _alarmIdBase && id < _alarmIdBase + 500;
+
   static Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
 
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-      const MethodChannel('muslim_adhkar/adhan_channel')
-          .setMethodCallHandler((call) async {
-        if (call.method == 'volumeStopAdhanRequested') {
-          await stopRingingAdhan();
+      _adhanChannel.setMethodCallHandler((call) async {
+        switch (call.method) {
+          case 'volumeStopAdhanRequested':
+          case 'stopAdhan':
+          case 'stopAdhanAudio':
+          case 'onAdhanDismissed':
+            await stopRingingAdhan(notifyNative: false);
+            break;
+          default:
+            break;
         }
       });
 
@@ -83,11 +98,12 @@ class UnifiedAdhanEngine {
       _ringSub = Alarm.ringing.listen((alarmSet) {
         final nextIds = <int>{};
         for (final item in alarmSet.alarms) {
-          if (item.id >= _alarmIdBase && item.id < _alarmIdBase + 500) {
+          if (_isAdhanAlarmId(item.id)) {
             nextIds.add(item.id);
             if (!_activeRingingIds.contains(item.id)) {
               final prayerName = _prayerNameFromAlarmId(item.id);
-              final timeLabel = _format24(TimeOfDay.fromDateTime(item.dateTime));
+              final timeLabel =
+                  _format24(TimeOfDay.fromDateTime(item.dateTime));
               final vol = item.volumeSettings.volume ?? 0.85;
               _ringEventController.add(
                 AdhanRingEvent(
@@ -115,12 +131,34 @@ class UnifiedAdhanEngine {
     await rescheduleAll();
   }
 
+  /// يمكن استدعاؤها عند ضغط أزرار الصوت في Flutter لإيقاف الأذان إذا كان يرن
+  static Future<bool> handleVolumeButtonPressed() async {
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return false;
+    final bool ringingNow = await isAnyAdhanCurrentlyRinging();
+    if (!ringingNow) return false;
+    await stopRingingAdhan(notifyNative: true);
+    return true;
+  }
+
+  static Future<bool> isAnyAdhanCurrentlyRinging() async {
+    if (_activeRingingIds.isNotEmpty) return true;
+    try {
+      final existing = await Alarm.getAlarms();
+      for (final item in existing) {
+        if (_isAdhanAlarmId(item.id) && await Alarm.isRinging(item.id)) {
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
   static Future<void> cancelAll() async {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
     try {
       final existing = await Alarm.getAlarms();
       for (final item in existing) {
-        if (item.id >= _alarmIdBase && item.id < _alarmIdBase + 500) {
+        if (_isAdhanAlarmId(item.id)) {
           final isRingingNow = _activeRingingIds.contains(item.id) ||
               await Alarm.isRinging(item.id);
           if (!isRingingNow) {
@@ -131,22 +169,49 @@ class UnifiedAdhanEngine {
     } catch (_) {}
   }
 
-  static Future<void> stopRingingAdhan() async {
+  static Future<void> stopRingingAdhan({bool notifyNative = true}) async {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
+    if (_isStopping) return;
+    _isStopping = true;
+
     _autoStopRingingTimer?.cancel();
     _autoStopRingingTimer = null;
+
     try {
+      final now = DateTime.now();
       final existing = await Alarm.getAlarms();
+
       for (final item in existing) {
-        if (item.id >= _alarmIdBase && item.id < _alarmIdBase + 500) {
-          if (_activeRingingIds.contains(item.id) ||
-              await Alarm.isRinging(item.id)) {
+        if (!_isAdhanAlarmId(item.id)) continue;
+        final bool isActive = _activeRingingIds.contains(item.id) ||
+            await Alarm.isRinging(item.id) ||
+            !item.dateTime.isAfter(now);
+        if (isActive) {
+          try {
             await Alarm.stop(item.id);
-          }
+          } catch (_) {}
         }
       }
+
+      // إيقاف أي إنذارات مسجلة في _activeRingingIds حتى لو اختفت من getAlarms
+      for (final id in List<int>.from(_activeRingingIds)) {
+        try {
+          await Alarm.stop(id);
+        } catch (_) {}
+      }
+
       _activeRingingIds.clear();
-    } catch (_) {}
+
+      if (notifyNative && Platform.isAndroid) {
+        try {
+          await _adhanChannel.invokeMethod<void>('stopNativeAdhanAndOverlay');
+        } catch (_) {}
+      }
+    } catch (e) {
+      debugPrint('UnifiedAdhanEngine stopRingingAdhan error: $e');
+    } finally {
+      _isStopping = false;
+    }
   }
 
   static Future<Set<String>> _getDisabledPrayers(SharedPreferences prefs) async {
