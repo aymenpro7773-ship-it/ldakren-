@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,6 +12,7 @@ import '../../data/adhkar/wird_items.dart';
 import '../../services/adhan_service.dart';
 import '../../services/azkari_hub_service.dart';
 import '../../services/notification_service.dart';
+import '../../services/unified_adhan_engine.dart';
 import '../../theme/app_theme.dart';
 
 class NotificationConfigState {
@@ -346,6 +348,10 @@ class _NotificationTabState extends State<NotificationTab> {
     }
   }
 
+  static const MethodChannel _overlayChannel =
+      MethodChannel('muslim_adhkar/overlay_channel');
+  StreamSubscription<void>? _adhanStopSub;
+
   AudioPlayer _ensureAdhanPlayer() {
     final existing = _adhanAudioPlayer;
     if (existing != null) return existing;
@@ -357,11 +363,26 @@ class _NotificationTabState extends State<NotificationTab> {
     return created;
   }
 
+  Future<void> _handleExternalAdhanStop() async {
+    try {
+      await _adhanAudioPlayer?.stop();
+    } catch (_) {}
+    if (mounted) {
+      setState(() => _playingAdhanAudio = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _loadSavedStateSilently();
     _startPreviewHighlightLoop();
+    AdhanNotificationController.registerExtraAudioStopCallback(
+      _handleExternalAdhanStop,
+    );
+    _adhanStopSub = UnifiedAdhanEngine.onAdhanStoppedStream.listen((_) {
+      unawaited(_handleExternalAdhanStop());
+    });
     _wirdSub = NotificationService.wirdStateStream.listen((wirdState) {
       if (!mounted) return;
       final synced = widget.config.copyWith(
@@ -424,6 +445,10 @@ class _NotificationTabState extends State<NotificationTab> {
     _previewHighlightTimer?.cancel();
     _wirdSub?.cancel();
     _adhanCompleteSub?.cancel();
+    _adhanStopSub?.cancel();
+    AdhanNotificationController.unregisterExtraAudioStopCallback(
+      _handleExternalAdhanStop,
+    );
     try {
       _adhanAudioPlayer?.stop();
       _adhanAudioPlayer?.dispose();
@@ -526,11 +551,33 @@ class _NotificationTabState extends State<NotificationTab> {
       try {
         await AdhanNotificationController.setMasterEnabled(_adhanEnabled);
       } catch (_) {}
+
+      bool alreadyExempt = false;
+      bool launchedDialog = false;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          alreadyExempt = await _overlayChannel.invokeMethod<bool>(
+                'isIgnoringBatteryOptimizations',
+              ) ??
+              false;
+          if (!alreadyExempt) {
+            launchedDialog = await _overlayChannel.invokeMethod<bool>(
+                  'requestIgnoreBatteryOptimizations',
+                ) ??
+                false;
+          }
+        } catch (_) {}
+      }
+
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'تم تسجيل طلب استثناء البطارية — فعّل «عدم التقييد» من إعدادات البطارية للتطبيق لضمان عمل الأذكار والورد في الخلفية.',
+            alreadyExempt
+                ? 'التطبيق مستثنى بالفعل من توفير البطارية وسيعمل الأذان في الخلفية بانتظام.'
+                : launchedDialog
+                    ? 'اختر «السماح» في نافذة استثناء البطارية لضمان عمل الأذان دائماً بدون فتح التطبيق.'
+                    : 'تم تسجيل الطلب — افتح إعدادات الهاتف ← البطارية ← أذكاري واختر «عدم التقييد».',
           ),
         ),
       );
@@ -854,7 +901,7 @@ class _NotificationTabState extends State<NotificationTab> {
       try {
         await _adhanAudioPlayer?.stop();
       } catch (_) {}
-      await AdhanNotificationController.stopAdhanAudio();
+      await AdhanNotificationController.dismissActiveAlert(stopAudio: true);
       if (mounted) setState(() => _playingAdhanAudio = false);
       return;
     }
