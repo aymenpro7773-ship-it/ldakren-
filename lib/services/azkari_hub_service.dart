@@ -103,6 +103,7 @@ class AzkariHubService {
   static const String _tasbihCountKey = 'azkari_tasbih_count_v1';
   static const String _tasbihPhraseKey = 'azkari_tasbih_phrase_v1';
   static const String _historyKey = 'azkari_daily_history_v1';
+  static const String _totalsMirrorKey = 'azkari_stats_totals_mirror_v1';
   static const String _prayerTimesKey = 'azkari_prayer_times_v1';
   static const String _manualPrayersKey = 'azkari_manual_prayers_mode_v1';
   static const String _locationKey = 'azkari_user_location_v1';
@@ -222,6 +223,27 @@ class AzkariHubService {
   static final StreamController<List<DailyActivityRecord>>
       _historyController =
       StreamController<List<DailyActivityRecord>>.broadcast();
+
+  static Future<void> _mutationQueue = Future<void>.value();
+
+  static Future<T> _runSerializedMutation<T>(
+    Future<T> Function() action,
+  ) {
+    final completer = Completer<T>();
+    _mutationQueue = _mutationQueue.then((_) async {
+      try {
+        final result = await action();
+        if (!completer.isCompleted) {
+          completer.complete(result);
+        }
+      } catch (e, st) {
+        if (!completer.isCompleted) {
+          completer.completeError(e, st);
+        }
+      }
+    });
+    return completer.future;
+  }
 
   static Stream<CompassMotionState> get compassStream =>
       _compassController.stream;
@@ -900,40 +922,59 @@ class AzkariHubService {
 
   static Future<int> incrementTasbih({
     String? phrase,
-  }) async {
-    final SharedPreferences prefs =
-        await SharedPreferences.getInstance();
-
-    if (phrase != null && phrase.trim().isNotEmpty) {
-      await prefs.setString(
-        _tasbihPhraseKey,
-        phrase.trim(),
-      );
-    }
-
-    final int next =
-        (prefs.getInt(_tasbihCountKey) ?? 0) + 1;
-
-    await prefs.setInt(_tasbihCountKey, next);
-
-    await recordDailyActivity(tasbihDelta: 1);
-
-    return next;
+  }) {
+    return incrementTasbihBy(1, phrase: phrase);
   }
 
-  static Future<void> resetTasbih() async {
-    final SharedPreferences prefs =
-        await SharedPreferences.getInstance();
+  static Future<int> incrementTasbihBy(
+    int delta, {
+    String? phrase,
+  }) {
+    if (delta <= 0) {
+      return getTasbihCount();
+    }
+    return _runSerializedMutation<int>(() async {
+      final SharedPreferences prefs =
+          await SharedPreferences.getInstance();
 
-    await prefs.setInt(_tasbihCountKey, 0);
+      if (phrase != null && phrase.trim().isNotEmpty) {
+        await prefs.setString(
+          _tasbihPhraseKey,
+          phrase.trim(),
+        );
+      }
+
+      final int next =
+          (prefs.getInt(_tasbihCountKey) ?? 0) + delta;
+
+      await prefs.setInt(_tasbihCountKey, next);
+
+      await _recordDailyActivityUnlocked(
+        prefs: prefs,
+        tasbihDelta: delta,
+      );
+
+      return next;
+    });
+  }
+
+  static Future<void> resetTasbih() {
+    return _runSerializedMutation<void>(() async {
+      final SharedPreferences prefs =
+          await SharedPreferences.getInstance();
+
+      await prefs.setInt(_tasbihCountKey, 0);
+    });
   }
 
   static Future<List<DailyActivityRecord>>
-      loadHistory() async {
-    final SharedPreferences prefs =
-        await SharedPreferences.getInstance();
+      _loadHistoryUnlocked({
+    SharedPreferences? prefs,
+  }) async {
+    final SharedPreferences sp =
+        prefs ?? await SharedPreferences.getInstance();
 
-    final String? raw = prefs.getString(_historyKey);
+    final String? raw = sp.getString(_historyKey);
 
     final List<DailyActivityRecord> records =
         <DailyActivityRecord>[];
@@ -960,12 +1001,17 @@ class AzkariHubService {
         DailyActivityRecord(dateKey: _todayKey()),
       ];
 
-      await _saveHistory(initial, prefs: prefs);
+      await _saveHistory(initial, prefs: sp);
 
       return initial;
     }
 
     return records;
+  }
+
+  static Future<List<DailyActivityRecord>>
+      loadHistory() async {
+    return _loadHistoryUnlocked();
   }
 
   static Future<void> _saveHistory(
@@ -1003,18 +1049,16 @@ class AzkariHubService {
     return DailyActivityRecord(dateKey: today);
   }
 
-  static Future<void> recordDailyActivity({
+  static Future<void> _recordDailyActivityUnlocked({
+    required SharedPreferences prefs,
     int tasbihDelta = 0,
     int storiesDelta = 0,
     int adhkarDelta = 0,
     int wirdDelta = 0,
   }) async {
-    final SharedPreferences prefs =
-        await SharedPreferences.getInstance();
-
     final List<DailyActivityRecord> list =
         List<DailyActivityRecord>.from(
-      await loadHistory(),
+      await _loadHistoryUnlocked(prefs: prefs),
     );
 
     final String today = _todayKey();
@@ -1064,6 +1108,103 @@ class AzkariHubService {
     }
 
     await _saveHistory(list, prefs: prefs);
+    await _syncTotalsMirror(
+      prefs,
+      list: list,
+      tasbihDelta: tasbihDelta,
+      storiesDelta: storiesDelta,
+      adhkarDelta: adhkarDelta,
+      wirdDelta: wirdDelta,
+    );
+  }
+
+  static Map<String, int> _readTotalsMirrorMap(SharedPreferences prefs) {
+    final result = <String, int>{
+      'adhkarCompleted': 0,
+      'tasbihCount': 0,
+      'wirdCompleted': 0,
+      'storiesRead': 0,
+      'activeDays': 1,
+    };
+    final String? raw = prefs.getString(_totalsMirrorKey);
+    if (raw == null || raw.isEmpty) return result;
+    try {
+      final dynamic decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        for (final k in result.keys) {
+          final dynamic val = decoded[k];
+          if (val is num && val.toInt() > result[k]!) {
+            result[k] = val.toInt();
+          }
+        }
+      }
+    } catch (_) {}
+    return result;
+  }
+
+  static Future<void> _syncTotalsMirror(
+    SharedPreferences prefs, {
+    required List<DailyActivityRecord> list,
+    int tasbihDelta = 0,
+    int storiesDelta = 0,
+    int adhkarDelta = 0,
+    int wirdDelta = 0,
+  }) async {
+    int sumTasbih = 0;
+    int sumStories = 0;
+    int sumAdhkar = 0;
+    int sumWird = 0;
+    for (final DailyActivityRecord rec in list) {
+      sumTasbih += rec.tasbihCount;
+      sumStories += rec.storiesRead;
+      sumAdhkar += rec.adhkarCompleted;
+      sumWird += rec.wirdCompleted;
+    }
+
+    final prev = _readTotalsMirrorMap(prefs);
+    final int directTasbih = prefs.getInt(_tasbihCountKey) ?? 0;
+    final int daysCount = list.isEmpty ? 1 : list.length;
+
+    final nextMirror = <String, int>{
+      'adhkarCompleted': math.max(
+        sumAdhkar,
+        math.max(0, (prev['adhkarCompleted'] ?? 0) + math.max(0, adhkarDelta)),
+      ),
+      'tasbihCount': math.max(
+        math.max(sumTasbih, directTasbih),
+        math.max(0, (prev['tasbihCount'] ?? 0) + math.max(0, tasbihDelta)),
+      ),
+      'wirdCompleted': math.max(
+        sumWird,
+        math.max(0, (prev['wirdCompleted'] ?? 0) + math.max(0, wirdDelta)),
+      ),
+      'storiesRead': math.max(
+        sumStories,
+        math.max(0, (prev['storiesRead'] ?? 0) + math.max(0, storiesDelta)),
+      ),
+      'activeDays': math.max(daysCount, prev['activeDays'] ?? 1),
+    };
+
+    await prefs.setString(_totalsMirrorKey, jsonEncode(nextMirror));
+  }
+
+  static Future<void> recordDailyActivity({
+    int tasbihDelta = 0,
+    int storiesDelta = 0,
+    int adhkarDelta = 0,
+    int wirdDelta = 0,
+  }) {
+    return _runSerializedMutation<void>(() async {
+      final SharedPreferences prefs =
+          await SharedPreferences.getInstance();
+      await _recordDailyActivityUnlocked(
+        prefs: prefs,
+        tasbihDelta: tasbihDelta,
+        storiesDelta: storiesDelta,
+        adhkarDelta: adhkarDelta,
+        wirdDelta: wirdDelta,
+      );
+    });
   }
 
   static Future<void> recordStoryRead({
@@ -1100,8 +1241,9 @@ class AzkariHubService {
 
   // FIX: إرجاع Map<String, int> صراحة.
   static Future<Map<String, int>> getTotalStats() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
     final List<DailyActivityRecord> list =
-        await loadHistory();
+        await _loadHistoryUnlocked(prefs: prefs);
 
     int totalTasbih = 0;
     int totalStories = 0;
@@ -1115,13 +1257,30 @@ class AzkariHubService {
       totalWird += rec.wirdCompleted;
     }
 
-    return <String, int>{
-      'adhkarCompleted': totalAdhkar,
-      'tasbihCount': totalTasbih,
-      'wirdCompleted': totalWird,
-      'storiesRead': totalStories,
-      'activeDays': list.isEmpty ? 1 : list.length,
+    final int directTasbih = prefs.getInt(_tasbihCountKey) ?? 0;
+    final int activeDays = list.isEmpty ? 1 : list.length;
+    final prevMirror = _readTotalsMirrorMap(prefs);
+
+    final merged = <String, int>{
+      'adhkarCompleted': math.max(totalAdhkar, prevMirror['adhkarCompleted'] ?? 0),
+      'tasbihCount': math.max(
+        math.max(totalTasbih, directTasbih),
+        prevMirror['tasbihCount'] ?? 0,
+      ),
+      'wirdCompleted': math.max(totalWird, prevMirror['wirdCompleted'] ?? 0),
+      'storiesRead': math.max(totalStories, prevMirror['storiesRead'] ?? 0),
+      'activeDays': math.max(activeDays, prevMirror['activeDays'] ?? 1),
     };
+
+    if (merged['adhkarCompleted'] != prevMirror['adhkarCompleted'] ||
+        merged['tasbihCount'] != prevMirror['tasbihCount'] ||
+        merged['wirdCompleted'] != prevMirror['wirdCompleted'] ||
+        merged['storiesRead'] != prevMirror['storiesRead'] ||
+        merged['activeDays'] != prevMirror['activeDays']) {
+      await prefs.setString(_totalsMirrorKey, jsonEncode(merged));
+    }
+
+    return merged;
   }
 
   static Map<String, TimeOfDay>
