@@ -46,6 +46,7 @@ class UnifiedAdhanEngine {
   static bool _isScheduling = false;
   static StreamSubscription<dynamic>? _ringSub;
   static Set<int> _activeRingingIds = <int>{};
+  static Timer? _autoStopRingingTimer;
 
   static final StreamController<AdhanRingEvent> _ringEventController =
       StreamController<AdhanRingEvent>.broadcast();
@@ -87,10 +88,18 @@ class UnifiedAdhanEngine {
                   playAudio: vol > 0.0,
                 ),
               );
+              _autoStopRingingTimer?.cancel();
+              _autoStopRingingTimer = Timer(const Duration(minutes: 4), () {
+                unawaited(stopRingingAdhan());
+              });
             }
           }
         }
         _activeRingingIds = nextIds;
+        if (_activeRingingIds.isEmpty) {
+          _autoStopRingingTimer?.cancel();
+          _autoStopRingingTimer = null;
+        }
       });
     }
 
@@ -104,18 +113,29 @@ class UnifiedAdhanEngine {
       final existing = await Alarm.getAlarms();
       for (final item in existing) {
         if (item.id >= _alarmIdBase && item.id < _alarmIdBase + 500) {
-          await Alarm.stop(item.id);
+          final isRingingNow = _activeRingingIds.contains(item.id) ||
+              await Alarm.isRinging(item.id);
+          if (!isRingingNow) {
+            await Alarm.stop(item.id);
+          }
         }
       }
-      _activeRingingIds.clear();
     } catch (_) {}
   }
 
   static Future<void> stopRingingAdhan() async {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
+    _autoStopRingingTimer?.cancel();
+    _autoStopRingingTimer = null;
     try {
-      for (final id in _activeRingingIds.toList()) {
-        await Alarm.stop(id);
+      final existing = await Alarm.getAlarms();
+      for (final item in existing) {
+        if (item.id >= _alarmIdBase && item.id < _alarmIdBase + 500) {
+          if (_activeRingingIds.contains(item.id) ||
+              await Alarm.isRinging(item.id)) {
+            await Alarm.stop(item.id);
+          }
+        }
       }
       _activeRingingIds.clear();
     } catch (_) {}
