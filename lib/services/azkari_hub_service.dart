@@ -331,13 +331,10 @@ class AzkariHubService {
       final double tzHours = _customTimeZoneOffsetHours ??
           (now.timeZoneOffset.inMinutes / 60.0);
       final timestampSec = now.millisecondsSinceEpoch ~/ 1000;
-      final uri = Uri.parse(
-        'https://api.aladhan.com/v1/timings/$timestampSec'
-        '?latitude=$_userLat&longitude=$_userLng&method=2'
-        '&timezonestring=&adjustment=0',
-      );
-      final effectiveUri = uri.replace(
-        queryParameters: <String, String>{
+      final effectiveUri = Uri.https(
+        'api.aladhan.com',
+        '/v1/timings/$timestampSec',
+        <String, String>{
           'latitude': _userLat.toString(),
           'longitude': _userLng.toString(),
           'method': '2',
