@@ -61,6 +61,11 @@ class _HomeScreenState extends State<HomeScreen> {
   static const MethodChannel _overlayChannel =
       MethodChannel('muslim_adhkar/overlay_channel');
 
+  static const String _dismissedMorningPrefKey =
+      'azkari_dismissed_morning_day_v1';
+  static const String _dismissedEveningPrefKey =
+      'azkari_dismissed_evening_day_v1';
+
   int _tabIndex = 0;
   int _adhkarSectionIndex = 0;
   bool _showFastingTab = true;
@@ -112,6 +117,9 @@ class _HomeScreenState extends State<HomeScreen> {
   void _onExternalRoute(String routeName) {
     if (!mounted) return;
     setState(() {
+      if (_primaryAlert?.isMorningEveningCircle == true) {
+        _primaryAlert = null;
+      }
       if (routeName == '/fasting') {
         if (!_showFastingTab) {
           _showFastingTab = true;
@@ -169,6 +177,9 @@ class _HomeScreenState extends State<HomeScreen> {
         final args = call.arguments as Map<dynamic, dynamic>?;
         final category = (args?['categoryIndex'] as num?)?.toInt() ?? 0;
         setState(() {
+          if (_primaryAlert?.isMorningEveningCircle == true) {
+            _primaryAlert = null;
+          }
           _adhkarSectionIndex = category.clamp(0, 20);
           _tabIndex = 1;
         });
@@ -225,6 +236,9 @@ class _HomeScreenState extends State<HomeScreen> {
               -1;
       if (idx >= 0 && mounted) {
         setState(() {
+          if (_primaryAlert?.isMorningEveningCircle == true) {
+            _primaryAlert = null;
+          }
           _adhkarSectionIndex = idx.clamp(0, 20);
           _tabIndex = 1;
         });
@@ -251,8 +265,32 @@ class _HomeScreenState extends State<HomeScreen> {
     return NotificationService.getNextMyNotificationDhikr();
   }
 
+  Future<void> _loadDismissedDayKeys() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _dismissedMorningDayKey = prefs.getString(_dismissedMorningPrefKey);
+      _dismissedEveningDayKey = prefs.getString(_dismissedEveningPrefKey);
+    } catch (_) {}
+  }
+
+  Future<void> _persistDismissedDayKey({required bool evening}) async {
+    final now = DateTime.now();
+    final dayKey = '${now.year}-${now.month}-${now.day}';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (evening) {
+        _dismissedEveningDayKey = dayKey;
+        await prefs.setString(_dismissedEveningPrefKey, dayKey);
+      } else {
+        _dismissedMorningDayKey = dayKey;
+        await prefs.setString(_dismissedMorningPrefKey, dayKey);
+      }
+    } catch (_) {}
+  }
+
   Future<void> _loadInitialAppSettings() async {
     try {
+      await _loadDismissedDayKeys();
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString('azkari_settings_tab_state_v1');
       final rawSound = prefs.getBool('notifSoundEnabled');
@@ -307,15 +345,6 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {}
   }
 
-  bool _isEveningScheduleWindow(int nowMin, int morningMin, int eveningMin) {
-    if (morningMin < eveningMin) {
-      return nowMin >= eveningMin || nowMin < morningMin;
-    } else if (eveningMin < morningMin) {
-      return nowMin >= eveningMin && nowMin < morningMin;
-    }
-    return nowMin >= (16 * 60 + 30);
-  }
-
   void _checkMorningEveningSchedule() {
     if (!mounted) return;
     final now = DateTime.now();
@@ -327,10 +356,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final eTime = _appSettings.eveningAdhkarTime;
     final eMinutes = eTime.hour * 60 + eTime.minute;
 
-    final bool inEveningWindow =
-        _isEveningScheduleWindow(nowMinutes, mMinutes, eMinutes);
+    final bool isEveningTimeReached =
+        nowMinutes >= eMinutes && nowMinutes <= (eMinutes + 1);
+    final bool isMorningTimeReached =
+        nowMinutes >= mMinutes && nowMinutes <= (mMinutes + 1);
 
-    if (inEveningWindow) {
+    if (isEveningTimeReached) {
       if (_primaryAlert?.isMorningEveningCircle == true &&
           !_primaryAlert!.isEvening &&
           !_primaryAlert!.isFriday) {
@@ -339,9 +370,15 @@ class _HomeScreenState extends State<HomeScreen> {
       if (_lastTriggeredEveningDayKey != dayKey &&
           _dismissedEveningDayKey != dayKey) {
         _lastTriggeredEveningDayKey = dayKey;
-        showEveningAdhkarCircleAlert();
+        unawaited(
+          NotificationService.showEveningAdhkarCircleAlertNow(
+            showSystemNotif: true,
+          ),
+        );
       }
-    } else {
+    }
+
+    if (isMorningTimeReached) {
       if (_primaryAlert?.isMorningEveningCircle == true &&
           _primaryAlert!.isEvening &&
           !_primaryAlert!.isFriday) {
@@ -350,7 +387,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (_lastTriggeredMorningDayKey != dayKey &&
           _dismissedMorningDayKey != dayKey) {
         _lastTriggeredMorningDayKey = dayKey;
-        showMorningAdhkarCircleAlert();
+        unawaited(
+          NotificationService.showMorningAdhkarCircleAlertNow(
+            showSystemNotif: true,
+          ),
+        );
       }
     }
 
@@ -359,7 +400,7 @@ class _HomeScreenState extends State<HomeScreen> {
         nowMinutes <= (8 * 60 + 1) &&
         _lastTriggeredFridayDayKey != dayKey) {
       _lastTriggeredFridayDayKey = dayKey;
-      showFridayAdhkarCircleAlert();
+      unawaited(NotificationService.showFridayAdhkarCircleAlertNow());
     }
   }
 
@@ -1123,14 +1164,8 @@ class _HomeScreenState extends State<HomeScreen> {
           onTap: () {
             _alertAutoHideTimer?.cancel();
             _circleProgressTimer?.cancel();
-            final now = DateTime.now();
-            final dayKey = '${now.year}-${now.month}-${now.day}';
+            unawaited(_persistDismissedDayKey(evening: !friday && evening));
             setState(() {
-              if (!friday && evening) {
-                _dismissedEveningDayKey = dayKey;
-              } else if (!friday) {
-                _dismissedMorningDayKey = dayKey;
-              }
               _primaryAlert = null;
             });
           },
