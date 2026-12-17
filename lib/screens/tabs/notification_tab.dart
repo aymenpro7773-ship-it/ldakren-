@@ -406,7 +406,21 @@ class _NotificationTabState extends State<NotificationTab> {
     final words =
         RegExp(r'\S+').allMatches(widget.config.selectedWirdText).toList();
     final totalWords = words.length.clamp(1, 120);
-    final ms = widget.config.highlightSpeedMs.clamp(100, 450);
+    final totalMs = widget.config.wirdDisplaySeconds.clamp(4, 300) * 1000;
+    final holdMs = math.min(1600, math.max(500, (totalMs * 0.22).round()));
+    final budgetMs = math.max(600, totalMs - 150 - holdMs);
+    final safePref = widget.config.highlightSpeedMs.clamp(90, 650);
+    final rawTotalMs = totalWords * safePref;
+    final int ms;
+    if (rawTotalMs > budgetMs) {
+      ms = (budgetMs / totalWords).round().clamp(55, safePref);
+    } else if (rawTotalMs < (budgetMs * 0.45).round() && totalMs >= 6000) {
+      final targetSpan = (budgetMs * 0.65).round();
+      ms = math.min(520, math.max(safePref, (targetSpan / totalWords).round()));
+    } else {
+      ms = safePref;
+    }
+    final int holdTicks = math.max(3, (holdMs / ms).round().clamp(3, 12));
 
     int step = 0;
     _previewHighlightTimer =
@@ -418,7 +432,7 @@ class _NotificationTabState extends State<NotificationTab> {
       step++;
       if (step <= totalWords) {
         setState(() => _previewWordCount = step);
-      } else if (step <= totalWords + 3) {
+      } else if (step <= totalWords + holdTicks) {
         // تثبيت لحظي عند اكتمال التلوين
       } else {
         timer.cancel();
@@ -434,6 +448,8 @@ class _NotificationTabState extends State<NotificationTab> {
             widget.config.progressiveHighlightEnabled ||
         oldWidget.config.selectedWirdText != widget.config.selectedWirdText ||
         oldWidget.config.highlightSpeedMs != widget.config.highlightSpeedMs ||
+        oldWidget.config.wirdDisplaySeconds !=
+            widget.config.wirdDisplaySeconds ||
         oldWidget.config.highlightColorValue !=
             widget.config.highlightColorValue) {
       _startPreviewHighlightLoop();
@@ -505,9 +521,26 @@ class _NotificationTabState extends State<NotificationTab> {
   ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final isDark = mounted && Theme.of(context).brightness == Brightness.dark;
+      final accentVal = _resolveAccentColor(state.colorName, isDark).value;
       await prefs.setInt('highlightColorValue', state.highlightColorValue);
       await prefs.setInt('highlightSpeedMs', state.highlightSpeedMs);
       await prefs.setInt('borderLineStyle', state.borderLineStyle);
+      await prefs.setInt('primaryColorValue', accentVal);
+      await prefs.setInt('templateColorValue', state.templateColorValue);
+      await prefs.setInt('textColorValue', state.textColorValue);
+      await prefs.setInt('iconColorValue', state.iconColorValue);
+      await prefs.setString('alertFontFamily', state.alertFontFamily);
+      await prefs.setString('colorName', state.colorName);
+      await prefs.setString('iconShapeName', state.iconShapeName);
+      await prefs.setInt(
+        'wirdDisplaySeconds',
+        state.wirdDisplaySeconds.clamp(4, 60),
+      );
+      await prefs.setDouble(
+        'notifSizeScale',
+        state.notifSizeScale.clamp(0.55, 1.0),
+      );
       if (state.wirdOrder.isNotEmpty) {
         await prefs.setString(
           'wird_custom_order_v1',
@@ -1017,7 +1050,7 @@ class _NotificationTabState extends State<NotificationTab> {
 
     final cfg = widget.config;
     final clampedScale = cfg.notifSizeScale.clamp(0.55, 1.0);
-    final dynamicScale = clampedScale / 0.72;
+    final dynamicScale = computeBalancedAlertScale(clampedScale);
     final effectiveFontScale = widget.appFontScale;
 
     final accent = _resolveAccentColor(cfg.colorName, isDark);
@@ -1081,11 +1114,19 @@ class _NotificationTabState extends State<NotificationTab> {
       case 'مسجد':
         previewIconData = Icons.mosque_rounded;
         break;
+      case 'قلب':
+        previewIconData = Icons.favorite_rounded;
+        break;
       case 'هلال':
       default:
         previewIconData = Icons.nights_stay_rounded;
         break;
     }
+    final Color previewIconInk = iconColor.computeLuminance() > 0.56
+        ? const Color(0xFF0F172A)
+        : Colors.white;
+    final double previewBadgeDim = (26.0 * dynamicScale).clamp(20.0, 36.0);
+    final double previewIconDim = (14.5 * dynamicScale).clamp(11.5, 20.0);
 
     Alignment horizontalPreviewAlign = Alignment.center;
     if (cfg.sideAlignment == 'يمين') {
@@ -1240,12 +1281,12 @@ class _NotificationTabState extends State<NotificationTab> {
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
                                       CircleAvatar(
-                                        radius: 12,
+                                        radius: previewBadgeDim * 0.5,
                                         backgroundColor: iconColor,
                                         child: Icon(
                                           previewIconData,
-                                          color: Colors.white,
-                                          size: 13,
+                                          color: previewIconInk,
+                                          size: previewIconDim,
                                         ),
                                       ),
                                       const SizedBox(height: 5),
@@ -1315,8 +1356,8 @@ class _NotificationTabState extends State<NotificationTab> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Container(
-                                      width: 24,
-                                      height: 24,
+                                      width: previewBadgeDim,
+                                      height: previewBadgeDim,
                                       decoration: BoxDecoration(
                                         color: iconColor,
                                         shape: cfg.shapeIndex == 2
@@ -1328,8 +1369,8 @@ class _NotificationTabState extends State<NotificationTab> {
                                       ),
                                       child: Icon(
                                         previewIconData,
-                                        color: Colors.white,
-                                        size: 13.5,
+                                        color: previewIconInk,
+                                        size: previewIconDim,
                                       ),
                                     ),
                                     const SizedBox(width: 8),
@@ -1339,8 +1380,8 @@ class _NotificationTabState extends State<NotificationTab> {
                                         text: TextSpan(
                                           style: _resolveAlertTextStyle(
                                             cfg.alertFontFamily,
-                                            fontSize: 13.5 *
-                                                dynamicScale.clamp(0.85, 1.18),
+                                            fontSize: (14.5 * dynamicScale)
+                                                .clamp(11.5, 20.0),
                                             color: inkColor,
                                           ),
                                           children: [
