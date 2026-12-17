@@ -202,9 +202,15 @@ jobs:
           plist['NSLocationWhenInUseUsageDescription'] = 'يحتاج التطبيق إلى موقعك لحساب اتجاه القبلة ومواقيت الصلاة بدقة.'
           plist['NSMotionUsageDescription'] = 'يحتاج التطبيق إلى مستشعر الاتجاه لتشغيل بوصلة القبلة بدقة.'
           modes = list(plist.get('UIBackgroundModes', []))
-          if 'audio' not in modes:
-              modes.append('audio')
+          for mode in ('audio', 'fetch'):
+              if mode not in modes:
+                  modes.append(mode)
           plist['UIBackgroundModes'] = modes
+
+          bg_ids = list(plist.get('BGTaskSchedulerPermittedIdentifiers', []))
+          if 'com.gdelataillade.fetch' not in bg_ids:
+              bg_ids.append('com.gdelataillade.fetch')
+          plist['BGTaskSchedulerPermittedIdentifiers'] = bg_ids
 
           with open(plist_path, 'wb') as f:
               plistlib.dump(plist, f)
