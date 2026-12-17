@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/home_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/notification_service.dart';
+import 'services/unified_adhan_engine.dart';
 import 'theme/app_theme.dart';
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
@@ -29,6 +30,7 @@ void main() {
 
 Future<void> _initializeNotificationsSafely() async {
   try {
+    await UnifiedAdhanEngine.init();
     await NotificationService.init(
       onNavigate: (routeName) {
         final nav = appNavigatorKey.currentState;
