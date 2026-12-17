@@ -48,11 +48,13 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Calendar
 
 class DhikrOverlayReceiver : BroadcastReceiver() {
 
     companion object {
         private var overlayView: View? = null
+        private var circleOverlayView: View? = null
         private var windowManager: WindowManager? = null
         private val mainHandler = Handler(Looper.getMainLooper())
         private var autoDismissRunnable: Runnable? = null
@@ -80,13 +82,11 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             "سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَلَا إِلَهَ إِلَّا اللَّهُ، وَاللَّهُ أَكْبَرُ."
         )
 
-        fun hideOverlay() {
+        fun hideBannerOverlay() {
             autoDismissRunnable?.let { mainHandler.removeCallbacks(it) }
             autoDismissRunnable = null
             highlightRunnable?.let { mainHandler.removeCallbacks(it) }
             highlightRunnable = null
-            audioPollRunnable?.let { mainHandler.removeCallbacks(it) }
-            audioPollRunnable = null
             try {
                 overlayView?.let { view ->
                     view.animate().cancel()
@@ -96,6 +96,25 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             } finally {
                 overlayView = null
             }
+        }
+
+        fun hideCircleOverlay() {
+            audioPollRunnable?.let { mainHandler.removeCallbacks(it) }
+            audioPollRunnable = null
+            try {
+                circleOverlayView?.let { view ->
+                    view.animate().cancel()
+                    windowManager?.removeView(view)
+                }
+            } catch (_: Exception) {
+            } finally {
+                circleOverlayView = null
+            }
+        }
+
+        fun hideOverlay() {
+            hideBannerOverlay()
+            hideCircleOverlay()
         }
     }
 
@@ -222,6 +241,17 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             DhikrOverlayScheduler.reschedule(context, scheduledId)
         }
 
+        val sectionKeyRaw = intent.getStringExtra("sectionKey") ?: ""
+        val expectedDay = if (scheduledId == 8153 || sectionKeyRaw.equals("friday", ignoreCase = true)) {
+            Calendar.FRIDAY
+        } else {
+            intent.getIntExtra("dayOfWeek", 0)
+        }
+        if (expectedDay in Calendar.SUNDAY..Calendar.SATURDAY) {
+            val today = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+            if (today != expectedDay) return
+        }
+
         if (isPeriodic && scheduledId >= 0) {
             val nowMs = System.currentTimeMillis()
             val lastMs = readPrefLong(prefs, "flutter.azkari_last_periodic_ms_v1", 0L)
@@ -252,6 +282,9 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
 
         if (body.isEmpty()) return
 
+        val overlayType = intent.getStringExtra("overlayType") ?: "compact"
+        val isPersistentCircle = overlayType == "circle"
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             !Settings.canDrawOverlays(context)
         ) {
@@ -260,7 +293,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 rawTitle,
                 if (isWird) "$body (المتبقي: $wirdRemaining من $wirdTarget)" else body,
                 if (scheduledId >= 0) scheduledId else 8160,
-                intent.getStringExtra("sectionKey") ?: ""
+                sectionKeyRaw,
+                persistent = isPersistentCircle
             )
             return
         }
@@ -307,8 +341,6 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             ?: Color.WHITE
         val textColor = parseColorFlexible(extras?.get("textColor")) ?: 0xFF0A192F.toInt()
         val iconColor = parseColorFlexible(extras?.get("iconColor")) ?: accentColor
-        val overlayType = intent.getStringExtra("overlayType") ?: "compact"
-        val sectionKey = intent.getStringExtra("sectionKey") ?: ""
         val audioAsset = intent.getStringExtra("audioAsset") ?: ""
 
         val resolvedHighlightColor = resolveHighlightColor(
@@ -321,14 +353,14 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
 
         playConfiguredFeedback(prefs, context)
 
-        if (overlayType == "circle") {
+        if (isPersistentCircle) {
             showCircleAudioOverlay(
                 context = context,
                 title = rawTitle,
                 body = body,
                 sideAlignment = sideAlignment,
                 fontFamily = fontFamily,
-                sectionKey = sectionKey,
+                sectionKey = sectionKeyRaw,
                 audioAsset = audioAsset
             )
         } else {
@@ -352,7 +384,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 border = accentColor,
                 text = textColor,
                 iconColor = iconColor,
-                sectionKey = sectionKey,
+                sectionKey = sectionKeyRaw,
                 isWird = isWird,
                 wirdRemaining = wirdRemaining,
                 wirdTarget = wirdTarget,
@@ -611,7 +643,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         sectionKey: String,
         audioAsset: String
     ) {
-        hideOverlay()
+        hideCircleOverlay()
         val appContext = context.applicationContext
         val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         windowManager = wm
@@ -719,14 +751,14 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 setColor(0xE60B1220.toInt())
                 setStroke((1.3f * density).toInt().coerceAtLeast(1), neonAccent)
             }
-            setOnClickListener { hideOverlay() }
+            setOnClickListener { hideCircleOverlay() }
         }
         rootContainer.addView(closeBtn, LinearLayout.LayoutParams(closeBtnSize, closeBtnSize).apply { topMargin = (5 * density).toInt() })
 
         val triggerPlayAction = {
             if (audioAsset.isEmpty()) {
                 if (sectionKey.isNotEmpty()) openSection(appContext, sectionKey)
-                hideOverlay()
+                hideCircleOverlay()
             } else {
                 val audioIntent = Intent(appContext, DhikrMediaPlaybackService::class.java)
                 if (!started || DhikrMediaPlaybackService.readProgress() == null) {
@@ -746,7 +778,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
 
         val triggerOpenAction = {
             if (sectionKey.isNotEmpty()) openSection(appContext, sectionKey)
-            hideOverlay()
+            hideCircleOverlay()
         }
 
         val touchSlop = ViewConfiguration.get(appContext).scaledTouchSlop
@@ -814,7 +846,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         if (audioAsset.isNotEmpty()) {
             val pollTask = object : Runnable {
                 override fun run() {
-                    if (overlayView == null) return
+                    if (circleOverlayView == null) return
                     val snap = DhikrMediaPlaybackService.readProgress()
                     if (snap != null) {
                         val pos = snap["positionMs"] ?: 0
@@ -834,12 +866,12 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         }
 
         try {
-            overlayView = rootContainer
+            circleOverlayView = rootContainer
             wm.addView(rootContainer, params)
         } catch (error: Exception) {
             Log.e("DhikrOverlayReceiver", "Circle overlay failed", error)
-            hideOverlay()
-            showFallbackNotification(appContext, title, body, 8161, sectionKey)
+            hideCircleOverlay()
+            showFallbackNotification(appContext, title, body, 8161, sectionKey, persistent = true)
         }
     }
 
@@ -869,7 +901,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         wirdTarget: Int,
         snoozeMinutes: Int
     ) {
-        hideOverlay()
+        hideBannerOverlay()
 
         val appContext = context.applicationContext
         val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -1092,7 +1124,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 }
                 setOnClickListener {
                     DhikrOverlayScheduler.scheduleOneOff(appContext, DhikrOverlayScheduler.WIRD_ID, snoozeMinutes)
-                    hideOverlay()
+                    hideBannerOverlay()
                 }
             }
             val closeBtn = TextView(appContext).apply {
@@ -1106,7 +1138,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                     setColor(surface)
                     setStroke((1.1f * density).toInt().coerceAtLeast(1), (border and 0x00FFFFFF) or 0x66000000)
                 }
-                setOnClickListener { hideOverlay() }
+                setOnClickListener { hideBannerOverlay() }
             }
             laterCol.addView(laterBtn, wrapLp())
             laterCol.addView(closeBtn, LinearLayout.LayoutParams((26 * density).toInt(), (26 * density).toInt()).apply { topMargin = (5 * density).toInt() })
@@ -1126,9 +1158,9 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 decrementWird(appContext, bodyView, countdownRing, countdownLabel)
             } else if (sectionKey.isNotEmpty()) {
                 openSection(appContext, sectionKey)
-                hideOverlay()
+                hideBannerOverlay()
             } else {
-                hideOverlay()
+                hideBannerOverlay()
             }
         }
 
@@ -1213,14 +1245,14 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             )
 
             if (!isWird) {
-                val dismissTask = Runnable { hideOverlay() }
+                val dismissTask = Runnable { hideBannerOverlay() }
                 autoDismissRunnable = dismissTask
                 mainHandler.postDelayed(dismissTask, durationSeconds * 1000L)
             }
         } catch (error: Exception) {
             Log.e("DhikrOverlayReceiver", "Window overlay failed; using notification fallback", error)
-            hideOverlay()
-            showFallbackNotification(appContext, title, body, 8160, sectionKey)
+            hideBannerOverlay()
+            showFallbackNotification(appContext, title, body, 8160, sectionKey, persistent = false)
         }
     }
 
@@ -1229,7 +1261,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         title: String,
         body: String,
         id: Int,
-        sectionKey: String
+        sectionKey: String,
+        persistent: Boolean = false
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -1264,7 +1297,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
-                .setAutoCancel(true)
+                .setOngoing(persistent)
+                .setAutoCancel(!persistent)
                 .setContentIntent(pending)
                 .build()
             NotificationManagerCompat.from(context).notify(id.coerceAtLeast(0) + 20000, notification)
@@ -1385,3 +1419,4 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         }
     }
 }
+
