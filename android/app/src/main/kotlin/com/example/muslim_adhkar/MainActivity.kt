@@ -436,6 +436,11 @@ class MainActivity : FlutterActivity() {
             adhanChannel
         )
         adhanMethodChannel = adhanMethod
+        AdhanPlaybackService.registerExternalStopListener {
+            runOnUiThread {
+                adhanMethodChannel?.invokeMethod("stopAdhanAudio", null)
+            }
+        }
         adhanMethod.setMethodCallHandler { call, result ->
             when (call.method) {
                 "playAdhan", "playAdhanAudio" -> {
@@ -524,22 +529,35 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun stopAdhanServiceAndOverlay() {
-        val intent = Intent(
-            this,
-            AdhanPlaybackService::class.java
-        ).apply {
-            action = AdhanPlaybackService.ACTION_STOP
+        AdhanPlaybackService.stopAllAndNotify(this, notifyFlutter = false)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isAnyNativeOrAlarmAdhanActive(): Boolean {
+        if (AdhanPlaybackService.isPlayingNow) return true
+        return try {
+            val am = getSystemService(ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val running = am?.getRunningServices(100) ?: emptyList()
+            running.any { info ->
+                info.service.packageName == packageName &&
+                    (info.service.className.contains("AlarmService", ignoreCase = true) ||
+                        info.service.className.contains("com.gdelataillade.alarm", ignoreCase = true))
+            }
+        } catch (_: Exception) {
+            false
         }
-        try { startService(intent) } catch (_: Exception) {}
-        try { DhikrOverlayService.hideActiveOverlay() } catch (_: Exception) {}
-        try { DhikrOverlayReceiver.hideOverlay() } catch (_: Exception) {}
     }
 
     private fun handleVolumeStopIfActive(): Boolean {
-        val wasPlayingNative = AdhanPlaybackService.isPlayingNow
+        val wasPlayingNativeOrAlarm = isAnyNativeOrAlarmAdhanActive()
         stopAdhanServiceAndOverlay()
         adhanMethodChannel?.invokeMethod("volumeStopAdhanRequested", null)
-        return wasPlayingNative
+        return wasPlayingNativeOrAlarm
+    }
+
+    override fun onDestroy() {
+        AdhanPlaybackService.registerExternalStopListener(null)
+        super.onDestroy()
     }
 
     private fun importSelectedAudio(uri: Uri): Map<String, String> {
