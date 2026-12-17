@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -87,6 +88,7 @@ class AzkariHubService {
   static const String _prayerTimesKey = 'azkari_prayer_times_v1';
   static const String _manualPrayersKey = 'azkari_manual_prayers_mode_v1';
   static const String _locationKey = 'azkari_user_location_v1';
+  static const String _onlineCacheKey = 'azkari_online_prayer_cache_v1';
 
   static const List<String> _fivePrayerNames = <String>[
     'الفجر',
@@ -104,6 +106,7 @@ class AzkariHubService {
 
   static double? _customTimeZoneOffsetHours;
   static bool _hasRealLocation = false;
+  static bool _isSyncingOnline = false;
 
   static double _lastAccelX = 0.0;
   static double _lastAccelY = 0.0;
@@ -158,15 +161,14 @@ class AzkariHubService {
   // التاريخ
   // ==========================================
 
-  static String _todayKey() {
-    final DateTime now = DateTime.now();
-
-    final String y = now.year.toString().padLeft(4, '0');
-    final String m = now.month.toString().padLeft(2, '0');
-    final String d = now.day.toString().padLeft(2, '0');
-
+  static String _dateKey(DateTime dt) {
+    final String y = dt.year.toString().padLeft(4, '0');
+    final String m = dt.month.toString().padLeft(2, '0');
+    final String d = dt.day.toString().padLeft(2, '0');
     return '$y-$m-$d';
   }
+
+  static String _todayKey() => _dateKey(DateTime.now());
 
   // ==========================================
   // الموقع الجغرافي
@@ -180,28 +182,20 @@ class AzkariHubService {
     bool overrideManual = false,
   }) async {
     _userLat = latitude.clamp(-90.0, 90.0).toDouble();
-
     _userLng = ((longitude + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
-
     _customTimeZoneOffsetHours = timeZoneOffsetHours;
     _hasRealLocation = true;
 
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-
       final Map<String, dynamic> payload = <String, dynamic>{
         'lat': _userLat,
         'lng': _userLng,
       };
-
       if (timeZoneOffsetHours != null) {
         payload['tz'] = timeZoneOffsetHours;
       }
-
-      await prefs.setString(
-        _locationKey,
-        jsonEncode(payload),
-      );
+      await prefs.setString(_locationKey, jsonEncode(payload));
     } catch (_) {}
 
     final bool manualMode = await isManualPrayerModeEnabled();
@@ -236,30 +230,187 @@ class AzkariHubService {
   static Future<void> loadSavedLocation() async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-
       final String? raw = prefs.getString(_locationKey);
-
-      if (raw == null || raw.isEmpty) {
-        return;
-      }
+      if (raw == null || raw.isEmpty) return;
 
       final dynamic decoded = jsonDecode(raw);
-
       if (decoded is Map) {
         final dynamic lat = decoded['lat'];
         final dynamic lng = decoded['lng'];
         final dynamic tz = decoded['tz'];
 
         if (lat is num && lng is num) {
-          _userLat = lat.toDouble();
-          _userLng = lng.toDouble();
-
+          _userLat = lat.toDouble().clamp(-90.0, 90.0).toDouble();
+          _userLng = ((lng.toDouble() + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
           _customTimeZoneOffsetHours = tz is num ? tz.toDouble() : null;
-
           _hasRealLocation = true;
         }
       }
     } catch (_) {}
+  }
+
+  // ==========================================
+  // مزامنة سريعة من الإنترنت عند توفره + كاش محلي
+  // ==========================================
+
+  static TimeOfDay? _parseHhMm(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    final match = RegExp(r'(\d{1,2})\s*:\s*(\d{2})').firstMatch(raw);
+    if (match == null) return null;
+    final int? h = int.tryParse(match.group(1)!);
+    final int? m = int.tryParse(match.group(2)!);
+    if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+      return null;
+    }
+    return TimeOfDay(hour: h, minute: m);
+  }
+
+  static Future?> getCachedOnlineTimesForDate(
+    DateTime date,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_onlineCacheKey);
+      if (raw == null || raw.isEmpty) return null;
+
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+
+      final cachedLat = decoded['lat'];
+      final cachedLng = decoded['lng'];
+      if (cachedLat is! num || cachedLng is! num) return null;
+
+      final dist = (cachedLat.toDouble() - _userLat).abs() +
+          (cachedLng.toDouble() - _userLng).abs();
+      if (dist > 0.05) return null;
+
+      final daysMap = decoded['days'];
+      if (daysMap is! Map) return null;
+
+      final dayEntry = daysMap[_dateKey(date)];
+      if (dayEntry is! Map) return null;
+
+      final result = <String, TimeOfDay>{};
+      for (final name in _fivePrayerNames) {
+        final parsed = _parseHhMm(dayEntry[name]?.toString());
+        if (parsed == null) return null;
+        result[name] = parsed;
+      }
+      return result;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> syncPrayerTimesFromInternet({
+    bool force = false,
+  }) async {
+    if (_isSyncingOnline) return false;
+    if (!_hasRealLocation) return false;
+    if (await isManualPrayerModeEnabled()) return false;
+
+    _isSyncingOnline = true;
+    HttpClient? client;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final now = DateTime.now();
+      final todayStr = _dateKey(now);
+
+      if (!force) {
+        final existingRaw = prefs.getString(_onlineCacheKey);
+        if (existingRaw != null && existingRaw.isNotEmpty) {
+          final decoded = jsonDecode(existingRaw);
+          if (decoded is Map &&
+              decoded['fetchedDate'] == todayStr &&
+              decoded['days'] is Map) {
+            return true;
+          }
+        }
+      }
+
+      final double tzHours = _customTimeZoneOffsetHours ??
+          (now.timeZoneOffset.inMinutes / 60.0);
+      final timestampSec = now.millisecondsSinceEpoch ~/ 1000;
+      final uri = Uri.parse(
+        'https://api.aladhan.com/v1/timings/$timestampSec'
+        '?latitude=$_userLat&longitude=$_userLng&method=2'
+        '&timezonestring=&adjustment=0',
+      );
+      final effectiveUri = uri.replace(
+        queryParameters: <String, String>{
+          'latitude': _userLat.toString(),
+          'longitude': _userLng.toString(),
+          'method': '2',
+        },
+      );
+
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+      final request = await client
+          .getUrl(effectiveUri)
+          .timeout(const Duration(seconds: 4));
+      final response = await request.close().timeout(const Duration(seconds: 4));
+      if (response.statusCode != 200) return false;
+
+      final bodyStr = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 4));
+      final jsonBody = jsonDecode(bodyStr);
+      if (jsonBody is! Map || jsonBody['data'] is! Map) return false;
+
+      final timings = jsonBody['data']['timings'];
+      if (timings is! Map) return false;
+
+      final fajr = _parseHhMm(timings['Fajr']?.toString());
+      final dhuhr = _parseHhMm(timings['Dhuhr']?.toString());
+      final asr = _parseHhMm(timings['Asr']?.toString());
+      final maghrib = _parseHhMm(timings['Maghrib']?.toString());
+      final isha = _parseHhMm(timings['Isha']?.toString());
+
+      if (fajr == null ||
+          dhuhr == null ||
+          asr == null ||
+          maghrib == null ||
+          isha == null) {
+        return false;
+      }
+
+      final todayTimes = <String, TimeOfDay>{
+        'الفجر': fajr,
+        'الظهر': dhuhr,
+        'العصر': asr,
+        'المغرب': maghrib,
+        'العشاء': isha,
+      };
+
+      final serializedDay = <String, String>{
+        for (final entry in todayTimes.entries)
+          entry.key:
+              '${entry.value.hour.toString().padLeft(2, '0')}:${entry.value.minute.toString().padLeft(2, '0')}',
+      };
+
+      await prefs.setString(
+        _onlineCacheKey,
+        jsonEncode(<String, dynamic>{
+          'fetchedDate': todayStr,
+          'lat': _userLat,
+          'lng': _userLng,
+          'tz': tzHours,
+          'days': <String, dynamic>{
+            todayStr: serializedDay,
+          },
+        }),
+      );
+
+      await savePrayerTimes(todayTimes, markAsManual: false);
+      await UnifiedAdhanEngine.rescheduleAll(explicitTimes: todayTimes);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      client?.close(force: true);
+      _isSyncingOnline = false;
+    }
   }
 
   // ==========================================
@@ -312,16 +463,13 @@ class AzkariHubService {
 
     if (gNorm > 0.001) {
       final double cosTilt = (accelZ.abs() / gNorm).clamp(0.0, 1.0).toDouble();
-
       tilt = math.acos(cosTilt) * 180.0 / math.pi;
     }
 
     final double needle = (qibla - normalizedHeading + 360.0) % 360.0;
-
     final bool aligned = needle <= 5.0 || needle >= 355.0;
 
     String status;
-
     if (!_hasRealLocation) {
       status = 'جارٍ التقاط موقع الهاتف تلقائياً لتحديد القبلة...';
     } else if (aligned) {
@@ -351,19 +499,16 @@ class AzkariHubService {
 
   static Future<int> getTasbihCount() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-
     return prefs.getInt(_tasbihCountKey) ?? 0;
   }
 
   static Future<String> getTasbihPhrase() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-
     return prefs.getString(_tasbihPhraseKey) ?? 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ';
   }
 
   static Future<void> setTasbihPhrase(String phrase) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-
     await prefs.setString(_tasbihPhraseKey, phrase);
   }
 
@@ -371,26 +516,17 @@ class AzkariHubService {
     String? phrase,
   }) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-
     if (phrase != null && phrase.trim().isNotEmpty) {
-      await prefs.setString(
-        _tasbihPhraseKey,
-        phrase.trim(),
-      );
+      await prefs.setString(_tasbihPhraseKey, phrase.trim());
     }
-
     final int next = (prefs.getInt(_tasbihCountKey) ?? 0) + 1;
-
     await prefs.setInt(_tasbihCountKey, next);
-
     await recordDailyActivity(tasbihDelta: 1);
-
     return next;
   }
 
   static Future<void> resetTasbih() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-
     await prefs.setInt(_tasbihCountKey, 0);
   }
 
@@ -400,21 +536,16 @@ class AzkariHubService {
 
   static Future<List<DailyActivityRecord>> loadHistory() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-
     final String? raw = prefs.getString(_historyKey);
-
     final List<DailyActivityRecord> records = <DailyActivityRecord>[];
 
     if (raw != null && raw.isNotEmpty) {
       try {
         final dynamic decoded = jsonDecode(raw);
-
         if (decoded is List) {
           for (final dynamic item in decoded) {
             if (item is Map) {
-              records.add(
-                DailyActivityRecord.fromMap(item),
-              );
+              records.add(DailyActivityRecord.fromMap(item));
             }
           }
         }
@@ -425,9 +556,7 @@ class AzkariHubService {
       final List<DailyActivityRecord> initial = <DailyActivityRecord>[
         DailyActivityRecord(dateKey: _todayKey()),
       ];
-
       await _saveHistory(initial, prefs: prefs);
-
       return initial;
     }
 
@@ -439,23 +568,16 @@ class AzkariHubService {
     SharedPreferences? prefs,
   }) async {
     final SharedPreferences sp = prefs ?? await SharedPreferences.getInstance();
-
-    final String encoded = jsonEncode(
-      list.map((e) => e.toMap()).toList(),
-    );
-
+    final String encoded = jsonEncode(list.map((e) => e.toMap()).toList());
     await sp.setString(_historyKey, encoded);
 
     if (!_historyController.isClosed) {
-      _historyController.add(
-        List<DailyActivityRecord>.unmodifiable(list),
-      );
+      _historyController.add(List<DailyActivityRecord>.unmodifiable(list));
     }
   }
 
   static Future<DailyActivityRecord> getTodayRecord() async {
     final List<DailyActivityRecord> list = await loadHistory();
-
     final String today = _todayKey();
 
     for (final DailyActivityRecord r in list) {
@@ -463,7 +585,6 @@ class AzkariHubService {
         return r;
       }
     }
-
     return DailyActivityRecord(dateKey: today);
   }
 
@@ -474,15 +595,12 @@ class AzkariHubService {
     int wirdDelta = 0,
   }) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-
     final List<DailyActivityRecord> list = List<DailyActivityRecord>.from(
       await loadHistory(),
     );
-
     final String today = _todayKey();
 
     int foundIndex = -1;
-
     for (int i = 0; i < list.length; i++) {
       if (list[i].dateKey == today) {
         foundIndex = i;
@@ -492,7 +610,6 @@ class AzkariHubService {
 
     if (foundIndex >= 0) {
       final DailyActivityRecord existing = list[foundIndex];
-
       list[foundIndex] = existing.copyWith(
         tasbihCount: math.max(0, existing.tasbihCount + tasbihDelta).toInt(),
         storiesRead: math.max(0, existing.storiesRead + storiesDelta).toInt(),
@@ -516,31 +633,24 @@ class AzkariHubService {
     await _saveHistory(list, prefs: prefs);
   }
 
-  static Future<void> recordStoryRead({
-    int delta = 1,
-  }) async {
+  static Future<void> recordStoryRead({int delta = 1}) async {
     await recordDailyActivity(storiesDelta: delta);
   }
 
-  static Future<void> recordDhikrCompleted({
-    int delta = 1,
-  }) async {
+  static Future<void> recordDhikrCompleted({int delta = 1}) async {
     await recordDailyActivity(adhkarDelta: delta);
   }
 
-  static Future<void> recordWirdCompleted({
-    int delta = 1,
-  }) async {
+  static Future<void> recordWirdCompleted({int delta = 1}) async {
     await recordDailyActivity(wirdDelta: delta);
   }
 
   // ==========================================
-  // إحصائيات اليوم
+  // إحصائيات اليوم والإجمالية
   // ==========================================
 
-  static Future getTodayStats() async {
+  static Future> getTodayStats() async {
     final DailyActivityRecord rec = await getTodayRecord();
-
     return <String, int>{
       'adhkarCompleted': rec.adhkarCompleted,
       'tasbihCount': rec.tasbihCount,
@@ -549,13 +659,8 @@ class AzkariHubService {
     };
   }
 
-  // ==========================================
-  // الإحصائيات الإجمالية
-  // ==========================================
-
   static Future> getTotalStats() async {
     final List<DailyActivityRecord> list = await loadHistory();
-
     int totalTasbih = 0;
     int totalStories = 0;
     int totalAdhkar = 0;
@@ -578,7 +683,7 @@ class AzkariHubService {
   }
 
   // ==========================================
-  // حساب مواقيت الصلاة
+  // حساب مواقيت الصلاة فلكياً
   // ==========================================
 
   static Map<String, TimeOfDay> calculatePrayerTimesForDate({
@@ -594,11 +699,9 @@ class AzkariHubService {
         (targetDate.timeZoneOffset.inMinutes / 60.0);
 
     final DateTime startOfYear = DateTime(targetDate.year, 1, 1);
-
     final int dayOfYear = targetDate.difference(startOfYear).inDays + 1;
 
     double deg2rad(double deg) => deg * math.pi / 180.0;
-
     double rad2deg(double rad) => rad * 180.0 / math.pi;
 
     final double g = (2.0 * math.pi / 365.0) * (dayOfYear - 1);
@@ -623,46 +726,32 @@ class AzkariHubService {
 
     double hourAngleMinutes(double zenithDeg) {
       final double latRad = deg2rad(latitude);
-
       final double cosH = (math.cos(deg2rad(zenithDeg)) -
               math.sin(latRad) * math.sin(decl)) /
           (math.cos(latRad) * math.cos(decl));
-
       final double clamped = cosH.clamp(-1.0, 1.0).toDouble();
-
       return rad2deg(math.acos(clamped)) * 4.0;
     }
 
     final int fajrMin = (solarNoonMin - hourAngleMinutes(90.0 + 18.5)).round();
-
     final int dhuhrMin = solarNoonMin.round();
 
     final double latRad = deg2rad(latitude);
-
     final double tanAsr = 1.0 / (1.0 + math.tan((latRad - decl).abs()));
-
     final double asrAltRad = math.atan(tanAsr);
-
     final double cosAsrH =
         (math.sin(asrAltRad) - math.sin(latRad) * math.sin(decl)) /
             (math.cos(latRad) * math.cos(decl));
 
     final int asrMin = (solarNoonMin +
-            rad2deg(
-                  math.acos(
-                    cosAsrH.clamp(-1.0, 1.0),
-                  ),
-                ) *
-                4.0)
+            rad2deg(math.acos(cosAsrH.clamp(-1.0, 1.0))) * 4.0)
         .round();
 
     final int maghribMin = (solarNoonMin + hourAngleMinutes(90.833)).round();
-
     final int ishaMin = maghribMin + 90;
 
     TimeOfDay toTimeOfDay(int mins) {
       final int normalized = ((mins % 1440) + 1440) % 1440;
-
       return TimeOfDay(
         hour: normalized ~/ 60,
         minute: normalized % 60,
@@ -688,12 +777,11 @@ class AzkariHubService {
   }
 
   // ==========================================
-  // تحميل مواقيت الصلاة
+  // تحميل وحفظ وجدولة ومزامنة الأذان
   // ==========================================
 
   static Future> loadPrayerTimes() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-
     final String? raw = prefs.getString(_prayerTimesKey);
 
     final Map<String, TimeOfDay> defaults = Map<String, TimeOfDay>.from(
@@ -706,16 +794,13 @@ class AzkariHubService {
 
     try {
       final dynamic decoded = jsonDecode(raw);
-
       if (decoded is Map) {
         decoded.forEach((dynamic key, dynamic value) {
           if (value is String && value.contains(':')) {
             final List<String> parts = value.split(':');
-
             if (parts.length >= 2) {
               final int? h = int.tryParse(parts[0]);
               final int? m = int.tryParse(parts[1]);
-
               if (h != null &&
                   m != null &&
                   h >= 0 &&
@@ -733,16 +818,11 @@ class AzkariHubService {
     return defaults;
   }
 
-  // ==========================================
-  // حفظ مواقيت الصلاة
-  // ==========================================
-
   static Future<void> savePrayerTimes(
     Map<String, TimeOfDay> times, {
     bool markAsManual = true,
   }) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-
     final Map<String, String> serialized = <String, String>{};
 
     times.forEach((String name, TimeOfDay tod) {
@@ -750,18 +830,11 @@ class AzkariHubService {
           '${tod.minute.toString().padLeft(2, '0')}';
     });
 
-    await prefs.setString(
-      _prayerTimesKey,
-      jsonEncode(serialized),
-    );
+    await prefs.setString(_prayerTimesKey, jsonEncode(serialized));
     if (markAsManual) {
       await prefs.setBool(_manualPrayersKey, true);
     }
   }
-
-  // ==========================================
-  // جدولة الأذان (المحرك الموحّد)
-  // ==========================================
 
   static Future<bool> scheduleNativeAdhan(
     Map<String, TimeOfDay> times,
@@ -780,10 +853,6 @@ class AzkariHubService {
     }
   }
 
-  // ==========================================
-  // إلغاء الأذان
-  // ==========================================
-
   static Future<void> cancelNativeAdhan() async {
     try {
       await UnifiedAdhanEngine.cancelAll();
@@ -792,17 +861,11 @@ class AzkariHubService {
     }
   }
 
-  // ==========================================
-  // مزامنة تذكيرات الصلاة
-  // ==========================================
-
   static Future<void> syncPrayerReminders({
     Map<String, TimeOfDay>? customTimes,
   }) async {
     final Map<String, TimeOfDay> times = customTimes ?? await loadPrayerTimes();
-
     await savePrayerTimes(times, markAsManual: customTimes != null);
-
     await scheduleNativeAdhan(times);
   }
 }
