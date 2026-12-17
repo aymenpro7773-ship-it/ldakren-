@@ -68,36 +68,46 @@ class UnifiedAdhanEngine {
     if (_initialized) return;
     _initialized = true;
 
-    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-      await Alarm.init();
-      final prefs = await SharedPreferences.getInstance();
-      final audioEnabled = prefs.getBool(_audioEnabledKey) ?? true;
-      _ringSub?.cancel();
-      _ringSub = Alarm.ringing.listen((alarmSet) {
-        final nextIds = <int>{};
-        for (final item in alarmSet.alarms) {
-          if (item.id >= _alarmIdBase && item.id < _alarmIdBase + _idSpan) {
-            nextIds.add(item.id);
-            if (!_activeRingingIds.contains(item.id)) {
-              final prayerName = _prayerNameFromAlarmId(item.id);
-              final timeLabel = _format24(TimeOfDay.fromDateTime(item.dateTime));
-              final vol = item.volumeSettings.volume ?? (audioEnabled ? 0.85 : 0.0);
-              _ringEventController.add(
-                AdhanRingEvent(
-                  prayerName: prayerName,
-                  timeLabel: timeLabel,
-                  playAudio: audioEnabled && vol > 0.0,
-                ),
-              );
+    try {
+      if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+        await Alarm.init();
+        final prefs = await SharedPreferences.getInstance();
+        final audioEnabled = prefs.getBool(_audioEnabledKey) ?? true;
+        _ringSub?.cancel();
+        _ringSub = Alarm.ringing.listen((alarmSet) {
+          final nextIds = <int>{};
+          for (final item in alarmSet.alarms) {
+            if (item.id >= _alarmIdBase && item.id < _alarmIdBase + _idSpan) {
+              nextIds.add(item.id);
+              if (!_activeRingingIds.contains(item.id)) {
+                final prayerName = _prayerNameFromAlarmId(item.id);
+                final timeLabel =
+                    _format24(TimeOfDay.fromDateTime(item.dateTime));
+                _ringEventController.add(
+                  AdhanRingEvent(
+                    prayerName: prayerName,
+                    timeLabel: timeLabel,
+                    playAudio: audioEnabled,
+                  ),
+                );
+              }
             }
           }
-        }
-        _activeRingingIds = nextIds;
-      });
+          _activeRingingIds = nextIds;
+        });
+      }
+    } catch (e) {
+      debugPrint('UnifiedAdhanEngine init alarm warning: $e');
     }
 
     await AzkariHubService.loadSavedLocation();
     await rescheduleAll();
+
+    unawaited(() async {
+      try {
+        await AzkariHubService.syncPrayerTimesFromInternet();
+      } catch (_) {}
+    }());
   }
 
   static Future<void> cancelAll() async {
@@ -189,12 +199,15 @@ class UnifiedAdhanEngine {
         } else if (manualMode || !AzkariHubService.hasRealLocation) {
           dayTimes = fallbackTimes;
         } else {
-          dayTimes = AzkariHubService.calculatePrayerTimesForDate(
-            latitude: AzkariHubService.userLatitude,
-            longitude: AzkariHubService.userLongitude,
-            date: targetDate,
-            timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
-          );
+          final cachedOnline =
+              await AzkariHubService.getCachedOnlineTimesForDate(targetDate);
+          dayTimes = cachedOnline ??
+              AzkariHubService.calculatePrayerTimesForDate(
+                latitude: AzkariHubService.userLatitude,
+                longitude: AzkariHubService.userLongitude,
+                date: targetDate,
+                timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
+              );
         }
 
         for (int prayerIdx = 0; prayerIdx < fivePrayers.length; prayerIdx++) {
@@ -225,12 +238,9 @@ class UnifiedAdhanEngine {
             assetAudioPath: _adhanAssetPath,
             loopAudio: false,
             vibrate: true,
+            volume: audioEnabled ? savedVol : 0.0,
             warningNotificationOnKill: Platform.isIOS,
             androidFullScreenIntent: true,
-            volumeSettings: VolumeSettings.fixed(
-              volume: audioEnabled ? savedVol : 0.0,
-              volumeEnforced: audioEnabled,
-            ),
             notificationSettings: NotificationSettings(
               title: 'حان الآن موعد أذان $prayerName ($timeLabel)',
               body:
