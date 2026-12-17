@@ -17,8 +17,10 @@ import android.content.pm.ServiceInfo
 import android.content.res.AssetFileDescriptor
 import android.database.ContentObserver
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.VolumeProvider
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
@@ -51,7 +53,7 @@ class AdhanPlaybackService : Service() {
         private const val NOTIFICATION_ID = 7301
         private const val DUA_NOTIFICATION_ID = 7309
 
-        private const val DUPLICATE_GUARD_MS = 120_000L
+        private const val DUPLICATE_GUARD_MS = 180_000L
         private const val TEST_GUARD_MS = 3000L
 
         private const val VOLUMES_PREF_PREFIX =
@@ -72,8 +74,17 @@ class AdhanPlaybackService : Service() {
         private const val LAST_TIME_MS_KEY =
             "flutter.azkari_last_adhan_time_ms_v1"
 
+        private const val LAST_PRAYER_NAME_KEY =
+            "flutter.azkari_last_adhan_prayer_name_v1"
+
+        private const val LAST_PRAYER_MS_KEY =
+            "flutter.azkari_last_adhan_prayer_ms_v1"
+
         const val ACTION_FLUTTER_STOP_ADHAN =
             "com.example.muslim_adhkar.FLUTTER_STOP_ADHAN"
+
+        private val slotLock = Any()
+        private val serviceLock = Any()
 
         @Volatile
         var isPlayingNow: Boolean = false
@@ -85,8 +96,26 @@ class AdhanPlaybackService : Service() {
         @Volatile
         private var onExternalStopListener: (() -> Unit)? = null
 
+        @Volatile
+        private var onExternalStartListener: ((String, String, Boolean) -> Unit)? = null
+
         fun registerExternalStopListener(listener: (() -> Unit)?) {
             onExternalStopListener = listener
+        }
+
+        fun registerExternalStartListener(listener: ((String, String, Boolean) -> Unit)?) {
+            onExternalStartListener = listener
+        }
+
+        fun notifyFlutterStart(
+            prayerName: String,
+            prayerTime: String,
+            playAudio: Boolean
+        ) {
+            try {
+                onExternalStartListener?.invoke(prayerName, prayerTime, playAudio)
+            } catch (_: Exception) {
+            }
         }
 
         fun stopActiveInstance(
@@ -165,12 +194,15 @@ class AdhanPlaybackService : Service() {
             context: Context,
             notifyFlutter: Boolean = true
         ) {
+            cancelAdhanNotifications(context)
+
             val active = stopActiveInstance(
                 showPostDua = true,
                 notifyFlutter = notifyFlutter
             )
 
             if (!active) {
+                isPlayingNow = false
                 try {
                     context.stopService(
                         Intent(context, AdhanPlaybackService::class.java)
@@ -210,40 +242,69 @@ class AdhanPlaybackService : Service() {
             }
         }
 
+        fun isSlotRecentlyTriggered(
+            context: Context,
+            prayerName: String
+        ): Boolean {
+            if (prayerName.isBlank()) return false
+            synchronized(slotLock) {
+                return try {
+                    val prefs = context.getSharedPreferences(
+                        "FlutterSharedPreferences",
+                        Context.MODE_PRIVATE
+                    )
+                    val lastName = prefs.getString(LAST_PRAYER_NAME_KEY, null)
+                    val lastPrayerMs = prefs.getLong(LAST_PRAYER_MS_KEY, 0L)
+                    val elapsed = System.currentTimeMillis() - lastPrayerMs
+                    lastName == prayerName && elapsed in 0L until DUPLICATE_GUARD_MS
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }
+
         fun claimPrayerSlotIfFresh(
             context: Context,
             prayerName: String,
             prayerTime: String
         ): Boolean {
-            if (prayerTime.isBlank()) return true
+            synchronized(slotLock) {
+                val nowMs = System.currentTimeMillis()
+                val slotKey = "$prayerName|$prayerTime"
 
-            val slotKey = "$prayerName|$prayerTime"
-            val nowMs = System.currentTimeMillis()
+                return try {
+                    val prefs = context.getSharedPreferences(
+                        "FlutterSharedPreferences",
+                        Context.MODE_PRIVATE
+                    )
 
-            return try {
-                val prefs = context.getSharedPreferences(
-                    "FlutterSharedPreferences",
-                    Context.MODE_PRIVATE
-                )
+                    val lastKey = prefs.getString(LAST_SLOT_KEY, null)
+                    val lastMs = prefs.getLong(LAST_TIME_MS_KEY, 0L)
+                    val lastPrayer = prefs.getString(LAST_PRAYER_NAME_KEY, null)
+                    val lastPrayerMs = prefs.getLong(LAST_PRAYER_MS_KEY, 0L)
 
-                val lastKey = prefs.getString(LAST_SLOT_KEY, null)
-                val lastMs = prefs.getLong(LAST_TIME_MS_KEY, 0L)
+                    val sameSlotDuplicate = prayerTime.isNotBlank() &&
+                        lastKey == slotKey &&
+                        (nowMs - lastMs) in 0L until DUPLICATE_GUARD_MS
 
-                if (
-                    lastKey == slotKey &&
-                    (nowMs - lastMs) in 0L until DUPLICATE_GUARD_MS
-                ) {
-                    false
-                } else {
-                    prefs.edit()
-                        .putString(LAST_SLOT_KEY, slotKey)
-                        .putLong(LAST_TIME_MS_KEY, nowMs)
-                        .apply()
+                    val samePrayerDuplicate = prayerName.isNotBlank() &&
+                        lastPrayer == prayerName &&
+                        (nowMs - lastPrayerMs) in 0L until DUPLICATE_GUARD_MS
 
+                    if (sameSlotDuplicate || samePrayerDuplicate) {
+                        false
+                    } else {
+                        prefs.edit()
+                            .putString(LAST_SLOT_KEY, slotKey)
+                            .putLong(LAST_TIME_MS_KEY, nowMs)
+                            .putString(LAST_PRAYER_NAME_KEY, prayerName)
+                            .putLong(LAST_PRAYER_MS_KEY, nowMs)
+                            .commit()
+                        true
+                    }
+                } catch (_: Exception) {
                     true
                 }
-            } catch (_: Exception) {
-                true
             }
         }
     }
@@ -252,13 +313,15 @@ class AdhanPlaybackService : Service() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var lastStartElapsedMs: Long = -10_000L
+    private var lastStartElapsedMs: Long = -DUPLICATE_GUARD_MS
     private var lastStartedPrayer: String = ""
     private var playbackStartedElapsedMs: Long = 0L
 
     private var volumeObserver: ContentObserver? = null
     private var volumeBroadcastReceiver: BroadcastReceiver? = null
     private var mediaSession: MediaSession? = null
+    private var audioFocusRequestObj: AudioFocusRequest? = null
+    private val legacyAudioFocusListener = AudioManager.OnAudioFocusChangeListener { }
 
     private var initialAlarmVol = -1
     private var initialMusicVol = -1
@@ -445,7 +508,47 @@ class AdhanPlaybackService : Service() {
     }
 
     private fun isPastVolumeGracePeriod(): Boolean {
-        return (SystemClock.elapsedRealtime() - playbackStartedElapsedMs) >= 600L
+        return (SystemClock.elapsedRealtime() - playbackStartedElapsedMs) >= 300L
+    }
+
+    private fun acquireAdhanAudioFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener(legacyAudioFocusListener, mainHandler)
+                    .build()
+                audioFocusRequestObj = req
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(
+                    legacyAudioFocusListener,
+                    AudioManager.STREAM_ALARM,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun abandonAdhanAudioFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequestObj?.let { am.abandonAudioFocusRequest(it) }
+                audioFocusRequestObj = null
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(legacyAudioFocusListener)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun registerVolumeButtonObserver() {
@@ -512,17 +615,13 @@ class AdhanPlaybackService : Service() {
                         act == "android.media.INTERNAL_RINGER_MODE_CHANGED_ACTION"
                     ) {
                         val streamType = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
-                        val newVol = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
-                        val prevVol = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE_PREV",
-                            intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
-                        )
                         val relevantStream = streamType == -1 ||
                             streamType == AudioManager.STREAM_ALARM ||
                             streamType == AudioManager.STREAM_MUSIC ||
                             streamType == AudioManager.STREAM_RING ||
                             streamType == AudioManager.STREAM_NOTIFICATION ||
                             streamType == AudioManager.STREAM_SYSTEM
-                        if (relevantStream || newVol != prevVol) {
+                        if (relevantStream) {
                             stopAllAndNotify(applicationContext, notifyFlutter = true)
                         }
                     }
@@ -548,12 +647,21 @@ class AdhanPlaybackService : Service() {
             try {
                 mediaSession?.release()
                 val session = MediaSession(this, "azkari_adhan_session").apply {
-                    setPlaybackToLocal(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
+                    @Suppress("DEPRECATION")
+                    setFlags(
+                        MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
+                            MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
                     )
+                    val volumeProvider = object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 100, 50) {
+                        override fun onAdjustVolume(direction: Int) {
+                            if (direction != 0 && isPlayingNow && isPastVolumeGracePeriod()) {
+                                mainHandler.post {
+                                    stopAllAndNotify(applicationContext, notifyFlutter = true)
+                                }
+                            }
+                        }
+                    }
+                    setPlaybackToRemote(volumeProvider)
                     setPlaybackState(
                         PlaybackState.Builder()
                             .setActions(
@@ -632,24 +740,34 @@ class AdhanPlaybackService : Service() {
         volume: Float
     ) {
 
-        val nowElapsed = SystemClock.elapsedRealtime()
+        synchronized(serviceLock) {
+            val nowElapsed = SystemClock.elapsedRealtime()
 
-        val guardWindow = if (prayerTime.isNotBlank()) {
-            DUPLICATE_GUARD_MS
-        } else {
-            TEST_GUARD_MS
+            val guardWindow = if (prayerTime.isNotBlank()) {
+                DUPLICATE_GUARD_MS
+            } else {
+                TEST_GUARD_MS
+            }
+
+            if (
+                (isPlayingNow || mediaPlayer != null) &&
+                prayerName == lastStartedPrayer &&
+                (nowElapsed - lastStartElapsedMs) < guardWindow
+            ) {
+                return
+            }
+
+            if (
+                prayerTime.isNotBlank() &&
+                prayerName == lastStartedPrayer &&
+                (nowElapsed - lastStartElapsedMs) < guardWindow
+            ) {
+                return
+            }
+
+            lastStartElapsedMs = nowElapsed
+            lastStartedPrayer = prayerName
         }
-
-        if (
-            mediaPlayer?.isPlaying == true &&
-            prayerName == lastStartedPrayer &&
-            (nowElapsed - lastStartElapsedMs) < guardWindow
-        ) {
-            return
-        }
-
-        lastStartElapsedMs = nowElapsed
-        lastStartedPrayer = prayerName
 
         createNotificationChannel()
 
@@ -741,8 +859,10 @@ class AdhanPlaybackService : Service() {
                 if (safeVol > 0.0f) {
                     isPlayingNow = true
                     playbackStartedElapsedMs = SystemClock.elapsedRealtime()
+                    acquireAdhanAudioFocus()
                     registerVolumeButtonObserver()
                     start()
+                    notifyFlutterStart(prayerName, prayerTime, true)
                 } else {
                     stopAdhan(showPostDua = false)
                 }
@@ -946,6 +1066,7 @@ class AdhanPlaybackService : Service() {
         isPlayingNow = false
 
         unregisterVolumeButtonObserver()
+        abandonAdhanAudioFocus()
 
         try {
             mediaPlayer?.stop()
