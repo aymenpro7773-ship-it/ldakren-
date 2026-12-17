@@ -50,6 +50,8 @@ class TodayTab extends StatefulWidget {
   final double smallTextScale;
   final bool showOrnamentation;
   final bool isTabActive;
+  final TimeOfDay morningAdhkarTime;
+  final TimeOfDay eveningAdhkarTime;
   final void Function(int sectionIndex) onOpenAdhkarSection;
   final VoidCallback onOpenTasbih;
   final VoidCallback onOpenQibla;
@@ -65,6 +67,8 @@ class TodayTab extends StatefulWidget {
     required this.smallTextScale,
     required this.showOrnamentation,
     this.isTabActive = true,
+    this.morningAdhkarTime = const TimeOfDay(hour: 6, minute: 0),
+    this.eveningAdhkarTime = const TimeOfDay(hour: 16, minute: 30),
     required this.onOpenAdhkarSection,
     required this.onOpenTasbih,
     required this.onOpenQibla,
@@ -93,8 +97,11 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
   bool _isManualPrayerMode = false;
   int _hijriDayOffset = 0;
   int _animSessionId = 0;
+  int _lastAnimTriggerMs = 0;
+  int _statsFetchSeq = 0;
   Map<String, int> _liveStats = <String, int>{};
   StreamSubscription<dynamic>? _historySub;
+  Timer? _clockRefreshTimer;
 
   Map<String, double> _adhanVolumes = {
     'الفجر': 0.75,
@@ -134,16 +141,35 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     ),
   ];
 
-  void _startFreshStatsAnimation({Map<String, int>? overrideStats}) {
+  Map<String, int> _mergeMonotonicStats(
+    Map<String, int> base,
+    Map<String, int> incoming,
+  ) {
+    final merged = Map<String, int>.from(base);
+    incoming.forEach((key, val) {
+      final prev = merged[key] ?? 0;
+      merged[key] = val > prev ? val : prev;
+    });
+    return merged;
+  }
+
+  void _startFreshStatsAnimation({
+    Map<String, int>? overrideStats,
+    bool force = false,
+  }) {
     if (!mounted) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final bool allowBump = force || (nowMs - _lastAnimTriggerMs) > 280;
+    if (allowBump) {
+      _lastAnimTriggerMs = nowMs;
+    }
     setState(() {
       if (overrideStats != null) {
-        _liveStats = {
-          ..._liveStats,
-          ...overrideStats,
-        };
+        _liveStats = _mergeMonotonicStats(_liveStats, overrideStats);
       }
-      _animSessionId++;
+      if (allowBump) {
+        _animSessionId++;
+      }
     });
   }
 
@@ -152,12 +178,18 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _liveStats = Map<String, int>.from(widget.stats);
+    _lastAnimTriggerMs = DateTime.now().millisecondsSinceEpoch;
     _animSessionId++;
     _loadHijriOffset();
     _loadAdhanVolumes();
-    _refreshTasbihFromHub(triggerAnim: true);
+    _refreshAllStatsFromHub(triggerAnim: false);
     _historySub = AzkariHubService.historyStream.listen((_) {
-      _refreshTasbihFromHub(triggerAnim: true);
+      _refreshAllStatsFromHub(triggerAnim: false);
+    });
+    _clockRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted && widget.isTabActive) {
+        setState(() {});
+      }
     });
     unawaited(AzkariHubService.loadCalculationMethodId());
     _loadPrayersAndLocation(forceAutoCompute: false);
@@ -166,7 +198,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && widget.isTabActive) {
-      _startFreshStatsAnimation();
+      unawaited(_refreshAllStatsFromHub(triggerAnim: true));
     }
   }
 
@@ -174,8 +206,13 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
   void didUpdateWidget(covariant TodayTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     final bool enteredTab = !oldWidget.isTabActive && widget.isTabActive;
-    if (!mapEquals(widget.stats, oldWidget.stats) || enteredTab) {
-      _startFreshStatsAnimation(overrideStats: widget.stats);
+    final bool statsChanged = !mapEquals(widget.stats, oldWidget.stats);
+    if (statsChanged || enteredTab) {
+      _startFreshStatsAnimation(
+        overrideStats: widget.stats,
+        force: enteredTab,
+      );
+      unawaited(_refreshAllStatsFromHub(triggerAnim: enteredTab));
     }
   }
 
@@ -183,24 +220,47 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _historySub?.cancel();
+    _clockRefreshTimer?.cancel();
     super.dispose();
   }
 
-  Future<void> _refreshTasbihFromHub({bool triggerAnim = false}) async {
+  Future<void> _refreshAllStatsFromHub({bool triggerAnim = false}) async {
+    final int seq = ++_statsFetchSeq;
     try {
-      final int tasbihTotal = await AzkariHubService.getTasbihCount();
-      if (!mounted) return;
-      final current =
-          _liveStats['tasbihCount'] ?? widget.stats['tasbihCount'] ?? 0;
-      final nextTasbih = tasbihTotal > current ? tasbihTotal : current;
-      final changed = nextTasbih != current;
+      final results = await Future.wait<dynamic>([
+        AzkariHubService.getTotalStats(),
+        AzkariHubService.getTasbihCount(),
+      ]);
+      if (!mounted || seq != _statsFetchSeq) return;
+
+      final Map<String, int> totalMap =
+          results[0] is Map<String, int>
+              ? (results[0] as Map<String, int>)
+              : Map<String, int>.from(
+                  (results[0] as Map).map(
+                    (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
+                  ),
+                );
+      final int directTasbih = (results[1] as int?) ?? 0;
+      final int historyTasbih = totalMap['tasbihCount'] ?? 0;
+
+      final mergedIncoming = <String, int>{
+        ...widget.stats,
+        ...totalMap,
+        'tasbihCount':
+            historyTasbih > directTasbih ? historyTasbih : directTasbih,
+      };
+
+      final nextStats = _mergeMonotonicStats(_liveStats, mergedIncoming);
+      final changed = !mapEquals(_liveStats, nextStats);
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final bool shouldBumpAnim =
+          triggerAnim && (nowMs - _lastAnimTriggerMs) > 280;
+
       setState(() {
-        _liveStats = {
-          ..._liveStats,
-          ...widget.stats,
-          'tasbihCount': nextTasbih,
-        };
-        if (triggerAnim || changed) {
+        _liveStats = nextStats;
+        if (shouldBumpAnim || (changed && _animSessionId == 0)) {
+          _lastAnimTriggerMs = nowMs;
           _animSessionId++;
         }
       });
@@ -804,6 +864,18 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     return (0.18 + (ratio * 0.80)).clamp(0.18, 0.98);
   }
 
+  int _readStatFromMap(
+    Map<String, int> map,
+    List<String> keys, {
+    int fallback = 0,
+  }) {
+    for (final k in keys) {
+      final v = map[k];
+      if (v != null && v > 0) return v;
+    }
+    return fallback;
+  }
+
   void _openStatsSheet(
     Color primary,
     Color gold,
@@ -811,16 +883,19 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     Color textColor,
     Color subColor,
   ) {
-    _startFreshStatsAnimation();
-    _refreshTasbihFromHub(triggerAnim: false);
+    _startFreshStatsAnimation(force: true);
     final int sheetSession = _animSessionId;
-    final dhikrCount =
-        _statValue(['adhkarCompleted', 'adhkar', 'dhikr', 'totalAdhkar']);
-    final tasbihCount = _statValue(['tasbihCount', 'tasbih', 'subhanallah']);
-    final storiesCount = _statValue(['storiesRead', 'stories', 'storyRead']);
-    final wirdCount = _statValue(['wirdCompleted', 'wird', 'wirdCount']);
-    final activeDays = _statValue(['activeDays'], fallback: 1);
-    final totalAll = dhikrCount + tasbihCount + storiesCount + wirdCount;
+    final sheetStatsNotifier = ValueNotifier<Map<String, int>>(
+      _mergeMonotonicStats(widget.stats, _liveStats),
+    );
+    unawaited(
+      _refreshAllStatsFromHub(triggerAnim: false).then((_) {
+        if (mounted) {
+          sheetStatsNotifier.value =
+              _mergeMonotonicStats(widget.stats, _liveStats);
+        }
+      }),
+    );
 
     showModalBottomSheet<void>(
       context: context,
@@ -831,122 +906,151 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
       ),
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.withOpacity(0.35),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
+        child: ValueListenableBuilder<Map<String, int>>(
+          valueListenable: sheetStatsNotifier,
+          builder: (_, sheetMap, __) {
+            final dhikrCount = _readStatFromMap(
+              sheetMap,
+              const ['adhkarCompleted', 'adhkar', 'dhikr', 'totalAdhkar'],
+            );
+            final tasbihCount = _readStatFromMap(
+              sheetMap,
+              const ['tasbihCount', 'tasbih', 'subhanallah'],
+            );
+            final storiesCount = _readStatFromMap(
+              sheetMap,
+              const ['storiesRead', 'stories', 'storyRead'],
+            );
+            final wirdCount = _readStatFromMap(
+              sheetMap,
+              const ['wirdCompleted', 'wird', 'wirdCount'],
+            );
+            final activeDays = _readStatFromMap(
+              sheetMap,
+              const ['activeDays'],
+              fallback: 1,
+            );
+            final totalAll = dhikrCount + tasbihCount + storiesCount + wirdCount;
+
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: primary.withOpacity(0.14),
-                      borderRadius: BorderRadius.circular(14),
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.withOpacity(0.35),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
-                    child: Icon(Icons.insights_rounded, color: primary),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'إحصائيات الذكر والتسبيح',
-                          style: TextStyle(
-                            fontFamily: widget.fontFamily,
-                            fontWeight: FontWeight.bold,
-                            fontSize:
-                                17 * widget.appFontScale * widget.largeTextScale,
-                            color: textColor,
-                          ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: primary.withOpacity(0.14),
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        Text(
-                          'مجموع التفاعل: $totalAll • أيام النشاط: $activeDays',
-                          style: TextStyle(
-                            fontFamily: widget.fontFamily,
-                            fontSize: 12.5 * widget.appFontScale,
-                            color: subColor,
-                          ),
+                        child: Icon(Icons.insights_rounded, color: primary),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'إحصائيات الذكر والتسبيح',
+                              style: TextStyle(
+                                fontFamily: widget.fontFamily,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 17 *
+                                    widget.appFontScale *
+                                    widget.largeTextScale,
+                                color: textColor,
+                              ),
+                            ),
+                            Text(
+                              'مجموع التفاعل: $totalAll • أيام النشاط: $activeDays',
+                              style: TextStyle(
+                                fontFamily: widget.fontFamily,
+                                fontSize: 12.5 * widget.appFontScale,
+                                color: subColor,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _buildStatRowTile(
+                    icon: Icons.auto_awesome_rounded,
+                    color: primary,
+                    label: 'عدد الأذكار المكتملة',
+                    value: dhikrCount,
+                    textColor: textColor,
+                    sessionId: sheetSession,
+                  ),
+                  _buildStatRowTile(
+                    icon: Icons.fingerprint_rounded,
+                    color: gold,
+                    label: 'التسبيح',
+                    value: tasbihCount,
+                    textColor: textColor,
+                    sessionId: sheetSession,
+                  ),
+                  _buildStatRowTile(
+                    icon: Icons.spa_rounded,
+                    color: const Color(0xFF0D9488),
+                    label: 'قراءة الورد',
+                    value: wirdCount,
+                    textColor: textColor,
+                    sessionId: sheetSession,
+                  ),
+                  _buildStatRowTile(
+                    icon: Icons.menu_book_rounded,
+                    color: const Color(0xFF6366F1),
+                    label: 'قراءة القصص',
+                    value: storiesCount,
+                    textColor: textColor,
+                    sessionId: sheetSession,
+                  ),
+                  const SizedBox(height: 14),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      widget.onOpenTasbih();
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.fingerprint_rounded),
+                    label: Text(
+                      'الانتقال إلى المسبحة الذكية',
+                      style: TextStyle(
+                        fontFamily: widget.fontFamily,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              _buildStatRowTile(
-                icon: Icons.auto_awesome_rounded,
-                color: primary,
-                label: 'عدد الأذكار المكتملة',
-                value: dhikrCount,
-                textColor: textColor,
-                sessionId: sheetSession,
-              ),
-              _buildStatRowTile(
-                icon: Icons.fingerprint_rounded,
-                color: gold,
-                label: 'التسبيح',
-                value: tasbihCount,
-                textColor: textColor,
-                sessionId: sheetSession,
-              ),
-              _buildStatRowTile(
-                icon: Icons.spa_rounded,
-                color: const Color(0xFF0D9488),
-                label: 'قراءة الورد',
-                value: wirdCount,
-                textColor: textColor,
-                sessionId: sheetSession,
-              ),
-              _buildStatRowTile(
-                icon: Icons.menu_book_rounded,
-                color: const Color(0xFF6366F1),
-                label: 'قراءة القصص',
-                value: storiesCount,
-                textColor: textColor,
-                sessionId: sheetSession,
-              ),
-              const SizedBox(height: 14),
-              ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  widget.onOpenTasbih();
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                icon: const Icon(Icons.fingerprint_rounded),
-                label: Text(
-                  'الانتقال إلى المسبحة الذكية',
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
-    );
+    ).whenComplete(sheetStatsNotifier.dispose);
   }
 
   Widget _buildStatRowTile({
@@ -1009,7 +1113,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     Color cardColor,
   ) async {
     await widget.onStoryRead();
-    await _refreshTasbihFromHub(triggerAnim: true);
+    await _refreshAllStatsFromHub(triggerAnim: true);
     if (!mounted) return;
 
     showModalBottomSheet<void>(
@@ -1085,7 +1189,16 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final isMorning = now.hour >= 3 && now.hour < 15;
+    final nowMinutes = now.hour * 60 + now.minute;
+    final mMinutes =
+        widget.morningAdhkarTime.hour * 60 + widget.morningAdhkarTime.minute;
+    final eMinutes =
+        widget.eveningAdhkarTime.hour * 60 + widget.eveningAdhkarTime.minute;
+    final bool isMorning = mMinutes < eMinutes
+        ? (nowMinutes >= mMinutes && nowMinutes < eMinutes)
+        : (eMinutes < mMinutes
+            ? !(nowMinutes >= eMinutes && nowMinutes < mMinutes)
+            : (now.hour >= 3 && now.hour < 16));
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
