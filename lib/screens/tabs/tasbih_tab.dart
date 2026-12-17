@@ -25,6 +25,7 @@ class TasbihTab extends StatefulWidget {
 
 class _TasbihTabState extends State<TasbihTab> {
   static const String _customPhrasesPrefsKey = 'azkari_custom_tasbih_phrases_v1';
+  static const String _cycleBaseTotalKey = 'azkari_tasbih_cycle_base_v1';
 
   static const List<String> _defaultPhrases = <String>[
     'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
@@ -49,10 +50,19 @@ class _TasbihTabState extends State<TasbihTab> {
   int _selectedPhraseIndex = 0;
   int _targetCount = 33;
   int _cycleCount = 0;
+  int _cycleBaseTotal = 0;
   int _totalCount = 0;
   int _lastMilestoneHit = 0;
   bool _soundEnabled = true;
   bool _vibrateEnabled = true;
+
+  int _computeCycleCount(int total, int target, int baseTotal) {
+    final int progress = total - baseTotal;
+    if (progress <= 0) return 0;
+    if (target <= 0) return progress;
+    final int mod = progress % target;
+    return mod == 0 ? target : mod;
+  }
 
   @override
   void initState() {
@@ -118,15 +128,19 @@ class _TasbihTabState extends State<TasbihTab> {
 
   Future<void> _loadInitialState() async {
     await _loadCustomPhrases();
+    final prefs = await SharedPreferences.getInstance();
     final total = await AzkariHubService.getTasbihCount();
     final phrase = await AzkariHubService.getTasbihPhrase();
     if (!mounted) return;
 
     final int safeTotal = total is int ? total : 0;
+    final int savedBase =
+        (prefs.getInt(_cycleBaseTotalKey) ?? 0).clamp(0, safeTotal);
     final int phraseIdx = phrase is String ? _phrases.indexOf(phrase) : -1;
     setState(() {
       _totalCount = safeTotal;
-      _cycleCount = _targetCount > 0 ? safeTotal % _targetCount : safeTotal;
+      _cycleBaseTotal = savedBase;
+      _cycleCount = _computeCycleCount(safeTotal, _targetCount, savedBase);
       _lastMilestoneHit =
           _targetCount > 0 ? (safeTotal ~/ _targetCount) * _targetCount : 0;
       if (phraseIdx >= 0) {
@@ -185,7 +199,8 @@ class _TasbihTabState extends State<TasbihTab> {
     if (!mounted) return;
     setState(() {
       _totalCount = safeTotal;
-      _cycleCount = _targetCount > 0 ? safeTotal % _targetCount : safeTotal;
+      _cycleCount =
+          _computeCycleCount(safeTotal, _targetCount, _cycleBaseTotal);
     });
 
     _checkAndNotifyMilestones(prevTotal, safeTotal);
@@ -257,7 +272,7 @@ class _TasbihTabState extends State<TasbihTab> {
     setState(() {
       _totalCount = latestTotal;
       _cycleCount =
-          _targetCount > 0 ? latestTotal % _targetCount : latestTotal;
+          _computeCycleCount(latestTotal, _targetCount, _cycleBaseTotal);
     });
 
     _checkAndNotifyMilestones(prevTotal, latestTotal);
@@ -317,16 +332,22 @@ class _TasbihTabState extends State<TasbihTab> {
   }
 
   Future<void> _onResetCycle() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_cycleBaseTotalKey, _totalCount);
     if (!mounted) return;
     setState(() {
+      _cycleBaseTotal = _totalCount;
       _cycleCount = 0;
     });
   }
 
   Future<void> _onResetAll() async {
     await AzkariHubService.resetTasbih();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_cycleBaseTotalKey);
     if (!mounted) return;
     setState(() {
+      _cycleBaseTotal = 0;
       _cycleCount = 0;
       _totalCount = 0;
       _lastMilestoneHit = 0;
@@ -348,8 +369,8 @@ class _TasbihTabState extends State<TasbihTab> {
 
     const int beadsCount = 33;
     final int activeBeads = _targetCount > 0
-        ? (((_cycleCount % _targetCount) / _targetCount) * beadsCount)
-            .floor()
+        ? ((_cycleCount / _targetCount) * beadsCount)
+            .round()
             .clamp(0, beadsCount)
         : 0;
     final int progressPercent = _targetCount > 0
@@ -483,7 +504,8 @@ class _TasbihTabState extends State<TasbihTab> {
                   onSelected: (_) {
                     setState(() {
                       _targetCount = t;
-                      _cycleCount = _totalCount % t;
+                      _cycleCount =
+                          _computeCycleCount(_totalCount, t, _cycleBaseTotal);
                       _lastMilestoneHit = (_totalCount ~/ t) * t;
                     });
                   },
@@ -555,13 +577,16 @@ class _TasbihTabState extends State<TasbihTab> {
                               color: Colors.white.withOpacity(0.22),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Text(
-                              '$_targetCount /',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
-                                fontSize: 13 * scale,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
+                            child: Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(
+                                '$_cycleCount / $_targetCount',
+                                style: TextStyle(
+                                  fontFamily: widget.fontFamily,
+                                  fontSize: 13 * scale,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ),
