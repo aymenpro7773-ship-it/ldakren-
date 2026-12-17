@@ -2,13 +2,16 @@
 package com.example.muslim_adhkar
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.AssetFileDescriptor
@@ -16,12 +19,16 @@ import android.database.ContentObserver
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -65,6 +72,9 @@ class AdhanPlaybackService : Service() {
         private const val LAST_TIME_MS_KEY =
             "flutter.azkari_last_adhan_time_ms_v1"
 
+        const val ACTION_FLUTTER_STOP_ADHAN =
+            "com.example.muslim_adhkar.FLUTTER_STOP_ADHAN"
+
         @Volatile
         var isPlayingNow: Boolean = false
             private set
@@ -72,14 +82,132 @@ class AdhanPlaybackService : Service() {
         @Volatile
         private var activeInstance: AdhanPlaybackService? = null
 
-        fun stopActiveInstance(): Boolean {
+        @Volatile
+        private var onExternalStopListener: (() -> Unit)? = null
+
+        fun registerExternalStopListener(listener: (() -> Unit)?) {
+            onExternalStopListener = listener
+        }
+
+        fun stopActiveInstance(
+            showPostDua: Boolean = true,
+            notifyFlutter: Boolean = true
+        ): Boolean {
             val inst = activeInstance ?: return false
 
             inst.mainHandler.post {
-                inst.stopAdhan(showPostDua = true)
+                inst.stopAdhan(
+                    showPostDua = showPostDua,
+                    notifyFlutter = notifyFlutter
+                )
             }
 
             return true
+        }
+
+        @Suppress("DEPRECATION")
+        fun stopExternalAlarmPluginServices(context: Context) {
+            try {
+                context.stopService(
+                    Intent().setClassName(
+                        context.packageName,
+                        "com.gdelataillade.alarm.alarm.AlarmService"
+                    )
+                )
+            } catch (_: Exception) {
+            }
+
+            try {
+                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                val running = am?.getRunningServices(100) ?: emptyList()
+                for (info in running) {
+                    val comp = info.service
+                    if (comp.packageName == context.packageName) {
+                        val cls = comp.className
+                        if (
+                            cls.contains("AlarmService", ignoreCase = true) ||
+                            cls.contains("com.gdelataillade.alarm", ignoreCase = true)
+                        ) {
+                            try {
+                                context.stopService(Intent().setComponent(comp))
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
+            cancelAdhanNotifications(context)
+        }
+
+        fun cancelAdhanNotifications(context: Context) {
+            try {
+                val manager =
+                    context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                manager.cancel(NOTIFICATION_ID)
+                manager.cancel(7302)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    try {
+                        for (sbn in manager.activeNotifications) {
+                            if (sbn.id in 8500..8999 || sbn.id == NOTIFICATION_ID || sbn.id == 7302) {
+                                manager.cancel(sbn.tag, sbn.id)
+                            }
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        fun stopAllAndNotify(
+            context: Context,
+            notifyFlutter: Boolean = true
+        ) {
+            val active = stopActiveInstance(
+                showPostDua = true,
+                notifyFlutter = notifyFlutter
+            )
+
+            if (!active) {
+                try {
+                    context.stopService(
+                        Intent(context, AdhanPlaybackService::class.java)
+                    )
+                } catch (_: Exception) {
+                }
+            }
+
+            stopExternalAlarmPluginServices(context)
+
+            try {
+                DhikrOverlayService.hideActiveOverlay()
+            } catch (_: Exception) {
+            }
+
+            try {
+                DhikrOverlayReceiver.hideOverlay()
+            } catch (_: Exception) {
+            }
+
+            if (!active && notifyFlutter) {
+                notifyFlutterStop(context)
+            }
+        }
+
+        private fun notifyFlutterStop(context: Context) {
+            try {
+                onExternalStopListener?.invoke()
+            } catch (_: Exception) {
+            }
+            try {
+                val broadcast = Intent(ACTION_FLUTTER_STOP_ADHAN).apply {
+                    setPackage(context.packageName)
+                }
+                context.sendBroadcast(broadcast)
+            } catch (_: Exception) {
+            }
         }
 
         fun claimPrayerSlotIfFresh(
@@ -126,12 +254,17 @@ class AdhanPlaybackService : Service() {
 
     private var lastStartElapsedMs: Long = -10_000L
     private var lastStartedPrayer: String = ""
+    private var playbackStartedElapsedMs: Long = 0L
 
     private var volumeObserver: ContentObserver? = null
+    private var volumeBroadcastReceiver: BroadcastReceiver? = null
+    private var mediaSession: MediaSession? = null
 
     private var initialAlarmVol = -1
     private var initialMusicVol = -1
     private var initialRingVol = -1
+    private var initialNotifVol = -1
+    private var initialSystemVol = -1
 
     override fun onCreate() {
         super.onCreate()
@@ -149,7 +282,12 @@ class AdhanPlaybackService : Service() {
         when (intent?.action) {
 
             ACTION_STOP -> {
-                stopAdhan(showPostDua = true)
+                val notifyFlutter =
+                    intent.getBooleanExtra("notify_flutter", true)
+                stopAdhan(
+                    showPostDua = true,
+                    notifyFlutter = notifyFlutter
+                )
                 return START_NOT_STICKY
             }
 
@@ -199,7 +337,7 @@ class AdhanPlaybackService : Service() {
 
             val masterEnabled = prefs.getBoolean(
                 MASTER_ENABLED_KEY,
-                false
+                true
             )
 
             if (!masterEnabled) {
@@ -306,8 +444,11 @@ class AdhanPlaybackService : Service() {
         return null
     }
 
-    private fun registerVolumeButtonObserver() {
+    private fun isPastVolumeGracePeriod(): Boolean {
+        return (SystemClock.elapsedRealtime() - playbackStartedElapsedMs) >= 600L
+    }
 
+    private fun registerVolumeButtonObserver() {
         unregisterVolumeButtonObserver()
 
         try {
@@ -316,36 +457,35 @@ class AdhanPlaybackService : Service() {
 
             initialAlarmVol =
                 audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-
             initialMusicVol =
                 audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-
             initialRingVol =
                 audioManager.getStreamVolume(AudioManager.STREAM_RING)
+            initialNotifVol =
+                audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION)
+            initialSystemVol =
+                audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM)
 
             val observer = object : ContentObserver(mainHandler) {
-
                 override fun onChange(selfChange: Boolean) {
                     super.onChange(selfChange)
-
-                    if (!isPlayingNow) return
+                    if (!isPlayingNow || !isPastVolumeGracePeriod()) return
 
                     try {
-                        val curAlarm =
-                            audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-
-                        val curMusic =
-                            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-
-                        val curRing =
-                            audioManager.getStreamVolume(AudioManager.STREAM_RING)
+                        val curAlarm = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+                        val curMusic = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        val curRing = audioManager.getStreamVolume(AudioManager.STREAM_RING)
+                        val curNotif = audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION)
+                        val curSys = audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM)
 
                         if (
                             curAlarm != initialAlarmVol ||
                             curMusic != initialMusicVol ||
-                            curRing != initialRingVol
+                            curRing != initialRingVol ||
+                            curNotif != initialNotifVol ||
+                            curSys != initialSystemVol
                         ) {
-                            stopAdhan(showPostDua = true)
+                            stopAllAndNotify(applicationContext, notifyFlutter = true)
                         }
                     } catch (_: Exception) {
                     }
@@ -357,23 +497,133 @@ class AdhanPlaybackService : Service() {
                 true,
                 observer
             )
-
             volumeObserver = observer
-
         } catch (_: Exception) {
+        }
+
+        try {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    if (!isPlayingNow || !isPastVolumeGracePeriod()) return
+                    val act = intent?.action ?: return
+                    if (
+                        act == "android.media.VOLUME_CHANGED_ACTION" ||
+                        act == AudioManager.RINGER_MODE_CHANGED_ACTION ||
+                        act == "android.media.INTERNAL_RINGER_MODE_CHANGED_ACTION"
+                    ) {
+                        val streamType = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
+                        val newVol = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
+                        val prevVol = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE_PREV",
+                            intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
+                        )
+                        val relevantStream = streamType == -1 ||
+                            streamType == AudioManager.STREAM_ALARM ||
+                            streamType == AudioManager.STREAM_MUSIC ||
+                            streamType == AudioManager.STREAM_RING ||
+                            streamType == AudioManager.STREAM_NOTIFICATION ||
+                            streamType == AudioManager.STREAM_SYSTEM
+                        if (relevantStream || newVol != prevVol) {
+                            stopAllAndNotify(applicationContext, notifyFlutter = true)
+                        }
+                    }
+                }
+            }
+
+            val filter = IntentFilter().apply {
+                addAction("android.media.VOLUME_CHANGED_ACTION")
+                addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+                addAction("android.media.INTERNAL_RINGER_MODE_CHANGED_ACTION")
+            }
+            ContextCompat.registerReceiver(
+                this,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            volumeBroadcastReceiver = receiver
+        } catch (_: Exception) {
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            try {
+                mediaSession?.release()
+                val session = MediaSession(this, "azkari_adhan_session").apply {
+                    setPlaybackToLocal(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    setPlaybackState(
+                        PlaybackState.Builder()
+                            .setActions(
+                                PlaybackState.ACTION_STOP or
+                                    PlaybackState.ACTION_PAUSE or
+                                    PlaybackState.ACTION_PLAY_PAUSE
+                            )
+                            .setState(PlaybackState.STATE_PLAYING, 0L, 1.0f)
+                            .build()
+                    )
+                    setCallback(object : MediaSession.Callback() {
+                        override fun onStop() {
+                            if (isPlayingNow) {
+                                stopAllAndNotify(applicationContext, notifyFlutter = true)
+                            }
+                        }
+
+                        override fun onPause() {
+                            if (isPlayingNow) {
+                                stopAllAndNotify(applicationContext, notifyFlutter = true)
+                            }
+                        }
+
+                        override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+                            val keyEvent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                            } else {
+                                @Suppress("DEPRECATION")
+                                mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                            }
+                            if (isPlayingNow && keyEvent?.action == KeyEvent.ACTION_DOWN) {
+                                stopAllAndNotify(applicationContext, notifyFlutter = true)
+                                return true
+                            }
+                            return super.onMediaButtonEvent(mediaButtonIntent)
+                        }
+                    }, mainHandler)
+                    isActive = true
+                }
+                mediaSession = session
+            } catch (_: Exception) {
+            }
         }
     }
 
     private fun unregisterVolumeButtonObserver() {
-
-        val obs = volumeObserver ?: return
-
-        try {
-            contentResolver.unregisterContentObserver(obs)
-        } catch (_: Exception) {
+        volumeObserver?.let { obs ->
+            try {
+                contentResolver.unregisterContentObserver(obs)
+            } catch (_: Exception) {
+            }
+            volumeObserver = null
         }
 
-        volumeObserver = null
+        volumeBroadcastReceiver?.let { rec ->
+            try {
+                unregisterReceiver(rec)
+            } catch (_: Exception) {
+            }
+            volumeBroadcastReceiver = null
+        }
+
+        mediaSession?.let { session ->
+            try {
+                session.isActive = false
+                session.release()
+            } catch (_: Exception) {
+            }
+            mediaSession = null
+        }
     }
 
     private fun startAdhan(
@@ -458,6 +708,8 @@ class AdhanPlaybackService : Service() {
 
             mediaPlayer = MediaPlayer().apply {
 
+                setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
@@ -488,6 +740,7 @@ class AdhanPlaybackService : Service() {
 
                 if (safeVol > 0.0f) {
                     isPlayingNow = true
+                    playbackStartedElapsedMs = SystemClock.elapsedRealtime()
                     registerVolumeButtonObserver()
                     start()
                 } else {
@@ -708,7 +961,8 @@ class AdhanPlaybackService : Service() {
     }
 
     private fun stopAdhan(
-        showPostDua: Boolean = true
+        showPostDua: Boolean = true,
+        notifyFlutter: Boolean = true
     ) {
 
         val wasActive =
@@ -724,15 +978,18 @@ class AdhanPlaybackService : Service() {
         }
 
         try {
-            val manager =
-                getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-
-            manager.cancel(NOTIFICATION_ID)
+            DhikrOverlayReceiver.hideOverlay()
         } catch (_: Exception) {
         }
 
+        stopExternalAlarmPluginServices(applicationContext)
+
         if (showPostDua && wasActive) {
             showPostAdhanDuaNotification()
+        }
+
+        if (notifyFlutter) {
+            notifyFlutterStop(applicationContext)
         }
 
         try {
