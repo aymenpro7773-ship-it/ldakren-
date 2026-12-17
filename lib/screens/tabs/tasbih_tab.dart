@@ -53,6 +53,7 @@ class _TasbihTabState extends State<TasbihTab> {
   int _cycleBaseTotal = 0;
   int _totalCount = 0;
   int _lastMilestoneHit = 0;
+  int _resetEpoch = 0;
   bool _soundEnabled = true;
   bool _vibrateEnabled = true;
 
@@ -190,21 +191,35 @@ class _TasbihTabState extends State<TasbihTab> {
     }
 
     final int prevTotal = _totalCount;
+    final int epoch = _resetEpoch;
     final currentPhrase = _phrases[_selectedPhraseIndex];
+
+    // تحديث فوري متفائل على الشاشة حتى لا يرتد العداد للخلف عند النقر السريع
+    if (mounted) {
+      final optimistic = prevTotal + 1;
+      setState(() {
+        _totalCount = optimistic;
+        _cycleCount =
+            _computeCycleCount(optimistic, _targetCount, _cycleBaseTotal);
+      });
+      _checkAndNotifyMilestones(prevTotal, optimistic);
+    }
+
     final nextTotal = await AzkariHubService.incrementTasbih(
       phrase: currentPhrase,
     );
-    final int safeTotal = nextTotal is int ? nextTotal : _totalCount + 1;
+    final int safeTotal = nextTotal is int ? nextTotal : prevTotal + 1;
 
-    if (!mounted) return;
-    setState(() {
-      _totalCount = safeTotal;
-      _cycleCount =
-          _computeCycleCount(safeTotal, _targetCount, _cycleBaseTotal);
-    });
+    if (!mounted || epoch != _resetEpoch) return;
+    if (safeTotal > _totalCount) {
+      setState(() {
+        _totalCount = safeTotal;
+        _cycleCount =
+            _computeCycleCount(safeTotal, _targetCount, _cycleBaseTotal);
+      });
+    }
 
-    _checkAndNotifyMilestones(prevTotal, safeTotal);
-    widget.onTasbihUpdated?.call(safeTotal);
+    widget.onTasbihUpdated?.call(_totalCount > safeTotal ? _totalCount : safeTotal);
   }
 
   Future<void> _showAddManualCountDialog() async {
@@ -259,16 +274,14 @@ class _TasbihTabState extends State<TasbihTab> {
     if (added == null || added <= 0) return;
 
     final int prevTotal = _totalCount;
+    final int epoch = _resetEpoch;
     final String currentPhrase = _phrases[_selectedPhraseIndex];
-    int latestTotal = prevTotal;
+    final int latestTotal = await AzkariHubService.incrementTasbihBy(
+      added,
+      phrase: currentPhrase,
+    );
 
-    // إضافة العدد تدريجياً لضمان تسجيله بدقة في الخدمة وتفعيل تنبيه أي نقطة هدف تم عبورها
-    for (int i = 0; i < added; i++) {
-      final res = await AzkariHubService.incrementTasbih(phrase: currentPhrase);
-      latestTotal = res is int ? res : (latestTotal + 1);
-    }
-
-    if (!mounted) return;
+    if (!mounted || epoch != _resetEpoch) return;
     setState(() {
       _totalCount = latestTotal;
       _cycleCount =
@@ -342,6 +355,7 @@ class _TasbihTabState extends State<TasbihTab> {
   }
 
   Future<void> _onResetAll() async {
+    _resetEpoch++;
     await AzkariHubService.resetTasbih();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_cycleBaseTotalKey);
