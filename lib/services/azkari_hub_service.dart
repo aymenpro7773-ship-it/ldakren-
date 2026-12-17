@@ -232,7 +232,8 @@ class AzkariHubService {
 
         if (lat is num && lng is num) {
           _userLat = lat.toDouble().clamp(-90.0, 90.0).toDouble();
-          _userLng = ((lng.toDouble() + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
+          _userLng =
+              ((lng.toDouble() + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
           _customTimeZoneOffsetHours = tz is num ? tz.toDouble() : null;
           _hasRealLocation = true;
         }
@@ -253,7 +254,7 @@ class AzkariHubService {
     return TimeOfDay(hour: h, minute: m);
   }
 
-  static Future<Map<String, TimeOfDay>?> getCachedOnlineTimesForDate(
+  static Future?> getCachedOnlineTimesForDate(
     DateTime date,
   ) async {
     try {
@@ -270,7 +271,7 @@ class AzkariHubService {
 
       final dist = (cachedLat.toDouble() - _userLat).abs() +
           (cachedLng.toDouble() - _userLng).abs();
-      if (dist > 0.05) return null;
+      if (dist > 0.25) return null;
 
       final daysMap = decoded['days'];
       if (daysMap is! Map) return null;
@@ -294,7 +295,6 @@ class AzkariHubService {
     bool force = false,
   }) async {
     if (_isSyncingOnline) return false;
-    if (!_hasRealLocation) return false;
     if (await isManualPrayerModeEnabled()) return false;
 
     _isSyncingOnline = true;
@@ -317,7 +317,7 @@ class AzkariHubService {
             final dist =
                 ((decoded['lat'] as num).toDouble() - _userLat).abs() +
                     ((decoded['lng'] as num).toDouble() - _userLng).abs();
-            if (dist <= 0.05) {
+            if (dist <= 0.25) {
               return true;
             }
           }
@@ -357,7 +357,8 @@ class AzkariHubService {
       for (final dayObj in jsonBody['data'] as List) {
         if (dayObj is! Map) continue;
         final timings = dayObj['timings'];
-        final gregorianDate = dayObj['date']?['gregorian']?['date']?.toString();
+        final gregorianDate =
+            dayObj['date']?['gregorian']?['date']?.toString();
         if (timings is! Map || gregorianDate == null) continue;
 
         final parts = gregorianDate.split('-');
@@ -631,7 +632,7 @@ class AzkariHubService {
     await recordDailyActivity(wirdDelta: delta);
   }
 
-  static Future<Map<String, int>> getTodayStats() async {
+  static Future> getTodayStats() async {
     final DailyActivityRecord rec = await getTodayRecord();
     return <String, int>{
       'adhkarCompleted': rec.adhkarCompleted,
@@ -641,7 +642,7 @@ class AzkariHubService {
     };
   }
 
-  static Future<Map<String, int>> getTotalStats() async {
+  static Future> getTotalStats() async {
     final List<DailyActivityRecord> list = await loadHistory();
 
     int totalTasbih = 0;
@@ -754,7 +755,7 @@ class AzkariHubService {
     );
   }
 
-  static Future<Map<String, TimeOfDay>> loadPrayerTimes() async {
+  static Future> loadPrayerTimes() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final String? raw = prefs.getString(_prayerTimesKey);
     final Map<String, TimeOfDay> defaults =
