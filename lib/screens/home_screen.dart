@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/adhan_service.dart';
@@ -85,7 +87,10 @@ class _HomeScreenState extends State<HomeScreen> {
   double _circleAudioProgress = 0.0;
   String? _lastTriggeredMorningDayKey;
   String? _lastTriggeredEveningDayKey;
+  String? _dismissedMorningDayKey;
+  String? _dismissedEveningDayKey;
   String? _lastTriggeredFridayDayKey;
+  int _statsRefreshSeq = 0;
 
   ({
     String title,
@@ -177,6 +182,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     _suppressBlackBar();
     _refreshStats();
+    _loadInitialAppSettings();
     _reschedulePeriodicAlert();
     _startMorningEveningWatch();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -245,36 +251,123 @@ class _HomeScreenState extends State<HomeScreen> {
     return NotificationService.getNextMyNotificationDhikr();
   }
 
-  void _startMorningEveningWatch() {
-    _periodWatchTimer?.cancel();
-    _periodWatchTimer = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (!mounted) return;
-      final now = DateTime.now();
-      final dayKey = '${now.year}-${now.month}-${now.day}';
-
-      final mTime = _appSettings.morningAdhkarTime;
-      if (now.hour == mTime.hour &&
-          now.minute == mTime.minute &&
-          _lastTriggeredMorningDayKey != dayKey) {
-        _lastTriggeredMorningDayKey = dayKey;
-        showMorningAdhkarCircleAlert();
+  Future<void> _loadInitialAppSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('azkari_settings_tab_state_v1');
+      final rawSound = prefs.getBool('notifSoundEnabled');
+      final rawVibration = prefs.getBool('notifVibrationEnabled');
+      var next = _appSettings.copyWith(
+        notifSoundEnabled: rawSound ?? _appSettings.notifSoundEnabled,
+        notifVibrationEnabled:
+            rawVibration ?? _appSettings.notifVibrationEnabled,
+      );
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          next = next.copyWith(
+            themeMode: (decoded['themeMode'] as String?) ?? next.themeMode,
+            fontFamily: (decoded['fontFamily'] as String?) ?? next.fontFamily,
+            appFontScale:
+                ((decoded['appFontScale'] as num?) ?? next.appFontScale)
+                    .toDouble(),
+            largeTextScale:
+                ((decoded['largeTextScale'] as num?) ?? next.largeTextScale)
+                    .toDouble(),
+            smallTextScale:
+                ((decoded['smallTextScale'] as num?) ?? next.smallTextScale)
+                    .toDouble(),
+            showOrnamentation: (decoded['showOrnamentation'] as bool?) ??
+                next.showOrnamentation,
+            notifSoundEnabled: (decoded['notifSoundEnabled'] as bool?) ??
+                rawSound ??
+                next.notifSoundEnabled,
+            notifVibrationEnabled:
+                (decoded['notifVibrationEnabled'] as bool?) ??
+                    rawVibration ??
+                    next.notifVibrationEnabled,
+            morningAdhkarTime: TimeOfDay(
+              hour: (decoded['morningHour'] as int?) ??
+                  next.morningAdhkarTime.hour,
+              minute: (decoded['morningMinute'] as int?) ??
+                  next.morningAdhkarTime.minute,
+            ),
+            eveningAdhkarTime: TimeOfDay(
+              hour: (decoded['eveningHour'] as int?) ??
+                  next.eveningAdhkarTime.hour,
+              minute: (decoded['eveningMinute'] as int?) ??
+                  next.eveningAdhkarTime.minute,
+            ),
+          );
+        }
       }
+      if (!mounted) return;
+      setState(() => _appSettings = next);
+      _checkMorningEveningSchedule();
+    } catch (_) {}
+  }
 
-      final eTime = _appSettings.eveningAdhkarTime;
-      if (now.hour == eTime.hour &&
-          now.minute == eTime.minute &&
-          _lastTriggeredEveningDayKey != dayKey) {
+  bool _isEveningScheduleWindow(int nowMin, int morningMin, int eveningMin) {
+    if (morningMin < eveningMin) {
+      return nowMin >= eveningMin || nowMin < morningMin;
+    } else if (eveningMin < morningMin) {
+      return nowMin >= eveningMin && nowMin < morningMin;
+    }
+    return nowMin >= (16 * 60 + 30);
+  }
+
+  void _checkMorningEveningSchedule() {
+    if (!mounted) return;
+    final now = DateTime.now();
+    final dayKey = '${now.year}-${now.month}-${now.day}';
+    final nowMinutes = now.hour * 60 + now.minute;
+
+    final mTime = _appSettings.morningAdhkarTime;
+    final mMinutes = mTime.hour * 60 + mTime.minute;
+    final eTime = _appSettings.eveningAdhkarTime;
+    final eMinutes = eTime.hour * 60 + eTime.minute;
+
+    final bool inEveningWindow =
+        _isEveningScheduleWindow(nowMinutes, mMinutes, eMinutes);
+
+    if (inEveningWindow) {
+      if (_primaryAlert?.isMorningEveningCircle == true &&
+          !_primaryAlert!.isEvening &&
+          !_primaryAlert!.isFriday) {
+        setState(() => _primaryAlert = null);
+      }
+      if (_lastTriggeredEveningDayKey != dayKey &&
+          _dismissedEveningDayKey != dayKey) {
         _lastTriggeredEveningDayKey = dayKey;
         showEveningAdhkarCircleAlert();
       }
-
-      if (now.weekday == DateTime.friday &&
-          now.hour == 8 &&
-          now.minute == 0 &&
-          _lastTriggeredFridayDayKey != dayKey) {
-        _lastTriggeredFridayDayKey = dayKey;
-        showFridayAdhkarCircleAlert();
+    } else {
+      if (_primaryAlert?.isMorningEveningCircle == true &&
+          _primaryAlert!.isEvening &&
+          !_primaryAlert!.isFriday) {
+        setState(() => _primaryAlert = null);
       }
+      if (_lastTriggeredMorningDayKey != dayKey &&
+          _dismissedMorningDayKey != dayKey) {
+        _lastTriggeredMorningDayKey = dayKey;
+        showMorningAdhkarCircleAlert();
+      }
+    }
+
+    if (now.weekday == DateTime.friday &&
+        nowMinutes >= (8 * 60) &&
+        nowMinutes <= (8 * 60 + 1) &&
+        _lastTriggeredFridayDayKey != dayKey) {
+      _lastTriggeredFridayDayKey = dayKey;
+      showFridayAdhkarCircleAlert();
+    }
+  }
+
+  void _startMorningEveningWatch() {
+    _periodWatchTimer?.cancel();
+    _checkMorningEveningSchedule();
+    _periodWatchTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      _checkMorningEveningSchedule();
     });
   }
 
@@ -307,14 +400,36 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _startAlertProgressiveHighlight(String body) {
+  int _computeSyncedHighlightStepMs(int wordCount, int durationSeconds) {
+    final safePref = _notifConfig.highlightSpeedMs.clamp(90, 650);
+    if (wordCount <= 0) return safePref;
+    final totalMs = durationSeconds.clamp(4, 300) * 1000;
+    const leadMs = 150;
+    final holdMs = math.min(1600, math.max(500, (totalMs * 0.22).round()));
+    final budgetMs = math.max(600, totalMs - leadMs - holdMs);
+    final rawTotalMs = wordCount * safePref;
+    if (rawTotalMs > budgetMs) {
+      return (budgetMs / wordCount).round().clamp(55, safePref);
+    }
+    if (rawTotalMs < (budgetMs * 0.45).round() && totalMs >= 6000) {
+      final targetSpan = (budgetMs * 0.65).round();
+      return math.min(520, math.max(safePref, (targetSpan / wordCount).round()));
+    }
+    return safePref;
+  }
+
+  void _startAlertProgressiveHighlight(
+    String body, {
+    int durationSeconds = 12,
+  }) {
     _alertHighlightTimer?.cancel();
     _alertWordMatches = RegExp(r'\S+').allMatches(body).toList();
     _alertActiveWordIndex = -1;
     if (!_notifConfig.progressiveHighlightEnabled || _alertWordMatches.isEmpty) {
       return;
     }
-    final ms = _notifConfig.highlightSpeedMs.clamp(100, 450);
+    final ms =
+        _computeSyncedHighlightStepMs(_alertWordMatches.length, durationSeconds);
     int step = 0;
     _alertHighlightTimer = Timer.periodic(Duration(milliseconds: ms), (timer) {
       if (!mounted ||
@@ -324,15 +439,10 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
       if (step < _alertWordMatches.length) {
-        setState(() => _alertActiveWordIndex = step);
+        setState(() => _alertActiveWordIndex = step + 1);
         step++;
       } else {
         timer.cancel();
-        Future.delayed(const Duration(milliseconds: 280), () {
-          if (mounted) {
-            setState(() => _alertActiveWordIndex = -1);
-          }
-        });
       }
     });
   }
@@ -461,12 +571,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _refreshStats() async {
-    final total = await AzkariHubService.getTotalStats();
-    final tasbih = await AzkariHubService.getTasbihCount();
-    await AdhanNotificationController.syncAndCheckPrayers(
-      loadPrayerTimesFn: _loadPrayerSlots,
-    );
-    if (!mounted) return;
+    final int reqSeq = ++_statsRefreshSeq;
+    final results = await Future.wait<dynamic>([
+      AzkariHubService.getTotalStats(),
+      AzkariHubService.getTasbihCount(),
+    ]);
+    if (!mounted || reqSeq != _statsRefreshSeq) return;
+    final dynamic total = results[0];
+    final dynamic tasbih = results[1];
     final Map<dynamic, dynamic>? totalMap = total is Map ? total : null;
     final int fromHistory = _readInt(totalMap, 'tasbihCount', 0);
     final int tasbihInt = tasbih is int ? tasbih : 0;
@@ -541,6 +653,9 @@ class _HomeScreenState extends State<HomeScreen> {
       targetWird = wirdState.targetCount;
     }
 
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final int accentColorValue = _resolveAccentColor(isDark).value;
+
     bool shownNative = false;
     try {
       shownNative = await _overlayChannel.invokeMethod<bool>(
@@ -556,6 +671,8 @@ class _HomeScreenState extends State<HomeScreen> {
               'colorName': _notifConfig.colorName,
               'iconShapeName': _notifConfig.iconShapeName,
               'fontFamily': _notifConfig.alertFontFamily,
+              'primaryColor': accentColorValue,
+              'borderColor': accentColorValue,
               'templateColor': _notifConfig.templateColorValue,
               'textColor': _notifConfig.textColorValue,
               'iconColor': _notifConfig.iconColorValue,
@@ -593,10 +710,16 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     });
     if (!isWird) {
-      _startAlertProgressiveHighlight(resolvedBody);
+      _startAlertProgressiveHighlight(
+        resolvedBody,
+        durationSeconds: durationSeconds,
+      );
       _armAlertAutoHide(durationSeconds);
     } else {
-      _startAlertProgressiveHighlight(resolvedBody);
+      _startAlertProgressiveHighlight(
+        resolvedBody,
+        durationSeconds: durationSeconds,
+      );
     }
   }
 
@@ -827,23 +950,23 @@ class _HomeScreenState extends State<HomeScreen> {
   Color _resolveAccentColor(bool isDark) {
     switch (_notifConfig.colorName) {
       case 'برتقالي عصري':
-        return isDark ? const Color(0xFFC26D3A) : const Color(0xFF9A4E22);
+        return isDark ? const Color(0xFFFB923C) : const Color(0xFFEA580C);
       case 'بنفسجي سوسني':
-        return isDark ? const Color(0xFF7E579E) : const Color(0xFF5B3A78);
+        return isDark ? const Color(0xFFC084FC) : const Color(0xFF7E22CE);
       case 'رمادي ثلجي نيوني':
-        return isDark ? const Color(0xFF64748B) : const Color(0xFF3E4C5E);
+        return isDark ? const Color(0xFFE2E8F0) : const Color(0xFF475569);
       case 'بني متوهج':
-        return isDark ? const Color(0xFF8C583A) : const Color(0xFF633B24);
+        return isDark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
       case 'نيون مبيض':
-        return isDark ? const Color(0xFF7A8596) : const Color(0xFF334155);
+        return isDark ? const Color(0xFFF8FAFC) : const Color(0xFF1E293B);
       case 'دم الغزال':
-        return isDark ? const Color(0xFF8F3B4C) : const Color(0xFF6B2735);
+        return isDark ? const Color(0xFFFB7185) : const Color(0xFFBE123C);
       case 'زمردي':
-        return isDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
+        return const Color(0xFF10B981);
       case 'فيروزي':
-        return isDark ? const Color(0xFF2A7B76) : const Color(0xFF1F635F);
+        return const Color(0xFF14B8A6);
       case 'كحلي':
-        return isDark ? const Color(0xFF355C8C) : const Color(0xFF244269);
+        return const Color(0xFF3B82F6);
       case 'ذهبي':
       default:
         return isDark ? AppColors.darkGold : AppColors.warmGold;
@@ -851,12 +974,24 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   TextStyle _resolveAlertBodyStyle(double fontSize, Color color) {
+    final fontName = _notifConfig.alertFontFamily;
+    if (fontName == 'Readex Pro' || fontName == 'Noto Naskh Arabic') {
+      try {
+        return GoogleFonts.getFont(
+          fontName,
+          fontSize: fontSize,
+          height: 1.4,
+          color: color,
+          fontWeight: FontWeight.w700,
+        );
+      } catch (_) {}
+    }
     return AppTheme.resolveFontStyle(
-      _notifConfig.alertFontFamily,
+      fontName,
       fontSize: fontSize,
-      height: 1.35,
+      height: 1.4,
       color: color,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w700,
     );
   }
 
@@ -988,7 +1123,16 @@ class _HomeScreenState extends State<HomeScreen> {
           onTap: () {
             _alertAutoHideTimer?.cancel();
             _circleProgressTimer?.cancel();
-            setState(() => _primaryAlert = null);
+            final now = DateTime.now();
+            final dayKey = '${now.year}-${now.month}-${now.day}';
+            setState(() {
+              if (!friday && evening) {
+                _dismissedEveningDayKey = dayKey;
+              } else if (!friday) {
+                _dismissedMorningDayKey = dayKey;
+              }
+              _primaryAlert = null;
+            });
           },
           customBorder: const CircleBorder(),
           child: Container(
@@ -1086,11 +1230,20 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'مسجد':
         alertIconData = Icons.mosque_rounded;
         break;
+      case 'قلب':
+        alertIconData = Icons.favorite_rounded;
+        break;
       case 'هلال':
       default:
         alertIconData = Icons.nights_stay_rounded;
         break;
     }
+
+    final Color iconContrastInk = customIcon.computeLuminance() > 0.56
+        ? const Color(0xFF0F172A)
+        : Colors.white;
+    final double syncedBadgeSize = (26.0 * s).clamp(20.0, 36.0);
+    final double syncedIconSize = (14.5 * s).clamp(11.5, 20.0);
 
     final BorderRadius radius = switch (idx) {
       0 => BorderRadius.circular(999),
@@ -1106,11 +1259,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final double screenH = MediaQuery.sizeOf(context).height;
     final double maxCardWidth = ((idx == 0 ? 310.0 : 325.0) * s)
         .clamp(200.0, (screenW - 24.0).clamp(210.0, 385.0));
-    final double bodyFontSize = computeBalancedAlertFontSize(
-      baseSize: idx == 4 ? 13.0 : 13.0,
-      alertScale: _notifConfig.notifSizeScale,
-      appFontScale: _appSettings.appFontScale,
-    );
+    final double bodyFontSize = (14.5 * s).clamp(11.5, 20.0);
 
     Widget buildRichBody({
       required TextAlign align,
@@ -1118,12 +1267,14 @@ class _HomeScreenState extends State<HomeScreen> {
       required double fontSize,
     }) {
       if (_notifConfig.progressiveHighlightEnabled &&
-          _alertActiveWordIndex >= 0 &&
-          _alertActiveWordIndex < _alertWordMatches.length) {
-        final m = _alertWordMatches[_alertActiveWordIndex];
-        final before = alert.body.substring(0, m.start);
-        final currentWord = alert.body.substring(m.start, m.end);
-        final after = alert.body.substring(m.end);
+          _alertActiveWordIndex > 0 &&
+          _alertWordMatches.isNotEmpty) {
+        final matchIdx = (_alertActiveWordIndex - 1)
+            .clamp(0, _alertWordMatches.length - 1);
+        final highlightEnd =
+            _alertWordMatches[matchIdx].end.clamp(0, alert.body.length);
+        final litPart = alert.body.substring(0, highlightEnd);
+        final restPart = alert.body.substring(highlightEnd);
         return RichText(
           textAlign: align,
           maxLines: maxLines,
@@ -1131,13 +1282,12 @@ class _HomeScreenState extends State<HomeScreen> {
           text: TextSpan(
             style: _resolveAlertBodyStyle(fontSize, customInk),
             children: [
-              if (before.isNotEmpty) TextSpan(text: before),
-              TextSpan(
-                text: currentWord,
-                style: _resolveAlertBodyStyle(fontSize, highlightColor)
-                    .copyWith(fontWeight: FontWeight.bold),
-              ),
-              if (after.isNotEmpty) TextSpan(text: after),
+              if (litPart.isNotEmpty)
+                TextSpan(
+                  text: litPart,
+                  style: _resolveAlertBodyStyle(fontSize, highlightColor),
+                ),
+              if (restPart.isNotEmpty) TextSpan(text: restPart),
             ],
           ),
         );
@@ -1207,9 +1357,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     CircleAvatar(
-                      radius: 12,
+                      radius: (13.0 * s).clamp(10.0, 18.0),
                       backgroundColor: customIcon,
-                      child: Icon(alertIconData, color: Colors.white, size: 13),
+                      child: Icon(
+                        alertIconData,
+                        color: iconContrastInk,
+                        size: syncedIconSize,
+                      ),
                     ),
                     const SizedBox(height: 5),
                     Flexible(
@@ -1258,14 +1412,18 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 24,
-              height: 24,
+              width: syncedBadgeSize,
+              height: syncedBadgeSize,
               decoration: BoxDecoration(
                 color: customIcon,
                 shape: idx == 2 ? BoxShape.rectangle : BoxShape.circle,
                 borderRadius: idx == 2 ? BorderRadius.circular(7) : null,
               ),
-              child: Icon(alertIconData, color: Colors.white, size: 13.5),
+              child: Icon(
+                alertIconData,
+                color: iconContrastInk,
+                size: syncedIconSize,
+              ),
             ),
             const SizedBox(width: 8),
             Flexible(
@@ -1373,6 +1531,8 @@ class _HomeScreenState extends State<HomeScreen> {
         smallTextScale: _appSettings.smallTextScale,
         showOrnamentation: _appSettings.showOrnamentation,
         isTabActive: _tabIndex == 0,
+        morningAdhkarTime: _appSettings.morningAdhkarTime,
+        eveningAdhkarTime: _appSettings.eveningAdhkarTime,
         onOpenAdhkarSection: (idx) {
           setState(() {
             _adhkarSectionIndex = idx;
@@ -1465,6 +1625,8 @@ class _HomeScreenState extends State<HomeScreen> {
             _appSettings = nextState;
             _lastTriggeredMorningDayKey = null;
             _lastTriggeredEveningDayKey = null;
+            _dismissedMorningDayKey = null;
+            _dismissedEveningDayKey = null;
           });
           _startMorningEveningWatch();
           if (!nextState.adhanNotificationEnabled) {
@@ -1745,7 +1907,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       _appSettings.appFontScale *
                       _appSettings.smallTextScale,
                 ),
-                onTap: (i) => setState(() => _tabIndex = i),
+                onTap: (i) {
+                  setState(() => _tabIndex = i);
+                  if (i == 0) {
+                    unawaited(_refreshStats());
+                  }
+                },
                 items: [
                   const BottomNavigationBarItem(
                     icon: Icon(Icons.home_outlined),
