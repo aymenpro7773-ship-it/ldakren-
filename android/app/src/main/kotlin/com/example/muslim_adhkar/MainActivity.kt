@@ -464,7 +464,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
-                "stopAdhan", "stopAdhanAudio", "onAdhanDismissed" -> {
+                "stopAdhan", "stopAdhanAudio", "onAdhanDismissed", "stopNativeAdhanAndOverlay" -> {
                     stopAdhanServiceAndOverlay()
                     result.success(true)
                 }
@@ -532,6 +532,14 @@ class MainActivity : FlutterActivity() {
         }
         try { startService(intent) } catch (_: Exception) {}
         try { DhikrOverlayService.hideActiveOverlay() } catch (_: Exception) {}
+        try { DhikrOverlayReceiver.hideOverlay() } catch (_: Exception) {}
+    }
+
+    private fun handleVolumeStopIfActive(): Boolean {
+        val wasPlayingNative = AdhanPlaybackService.isPlayingNow
+        stopAdhanServiceAndOverlay()
+        adhanMethodChannel?.invokeMethod("volumeStopAdhanRequested", null)
+        return wasPlayingNative
     }
 
     private fun importSelectedAudio(uri: Uri): Map<String, String> {
@@ -624,13 +632,23 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            if (AdhanPlaybackService.isPlayingNow) {
-                stopAdhanServiceAndOverlay()
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+                event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) {
+            if (handleVolumeStopIfActive()) {
                 return true
             }
-            adhanMethodChannel?.invokeMethod("volumeStopAdhanRequested", null)
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (handleVolumeStopIfActive()) {
+                return true
+            }
         }
         return super.onKeyDown(keyCode, event)
     }
