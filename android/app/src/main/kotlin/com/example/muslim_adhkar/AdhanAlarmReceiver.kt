@@ -355,21 +355,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
     }
 
     private fun dismissAlert(context: Context) {
-        try {
-            val manager = context.getSystemService(
-                Context.NOTIFICATION_SERVICE
-            ) as NotificationManager
-
-            manager.cancel(ALERT_NOTIFICATION_ID)
-        } catch (_: Exception) {
-        }
-
-        AdhanPlaybackService.stopActiveInstance()
-
-        try {
-            DhikrOverlayService.hideActiveOverlay()
-        } catch (_: Exception) {
-        }
+        AdhanPlaybackService.stopAllAndNotify(context, notifyFlutter = true)
     }
 
     private fun isPrayerDisabled(
