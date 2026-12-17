@@ -25,7 +25,8 @@ class UnifiedAdhanEngine {
   UnifiedAdhanEngine._();
 
   static const int _alarmIdBase = 8500;
-  static const int _daysAhead = 21;
+  static const int _daysAhead = 60;
+  static const int _idSpan = _daysAhead * 100;
   static const String _adhanAssetPath = 'assets/audio/adhan_call.mp3';
 
   static const String _masterEnabledKey = 'azkari_adhan_master_enabled_v1';
@@ -56,7 +57,7 @@ class UnifiedAdhanEngine {
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
   static String _prayerNameFromAlarmId(int id) {
-    final idx = (id - _alarmIdBase) % 10;
+    final idx = (id - _alarmIdBase) % 100;
     if (idx >= 0 && idx < fivePrayers.length) {
       return fivePrayers[idx];
     }
@@ -69,21 +70,22 @@ class UnifiedAdhanEngine {
 
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       await Alarm.init();
+      final prefs = await SharedPreferences.getInstance();
+      final audioEnabled = prefs.getBool(_audioEnabledKey) ?? true;
       _ringSub?.cancel();
       _ringSub = Alarm.ringing.listen((alarmSet) {
         final nextIds = <int>{};
         for (final item in alarmSet.alarms) {
-          if (item.id >= _alarmIdBase && item.id < _alarmIdBase + 500) {
+          if (item.id >= _alarmIdBase && item.id < _alarmIdBase + _idSpan) {
             nextIds.add(item.id);
             if (!_activeRingingIds.contains(item.id)) {
               final prayerName = _prayerNameFromAlarmId(item.id);
               final timeLabel = _format24(TimeOfDay.fromDateTime(item.dateTime));
-              final vol = item.volumeSettings.volume ?? 0.85;
               _ringEventController.add(
                 AdhanRingEvent(
                   prayerName: prayerName,
                   timeLabel: timeLabel,
-                  playAudio: vol > 0.0,
+                  playAudio: audioEnabled,
                 ),
               );
             }
@@ -102,7 +104,7 @@ class UnifiedAdhanEngine {
     try {
       final existing = await Alarm.getAlarms();
       for (final item in existing) {
-        if (item.id >= _alarmIdBase && item.id < _alarmIdBase + 500) {
+        if (item.id >= _alarmIdBase && item.id < _alarmIdBase + _idSpan) {
           await Alarm.stop(item.id);
         }
       }
@@ -212,7 +214,7 @@ class UnifiedAdhanEngine {
             continue;
           }
 
-          final alarmId = _alarmIdBase + (dayOffset * 10) + prayerIdx;
+          final alarmId = _alarmIdBase + (dayOffset * 100) + prayerIdx;
           final timeLabel = _format24(tod);
           final savedVol = _resolveSavedVolume(prefs, prayerName);
 
@@ -222,12 +224,9 @@ class UnifiedAdhanEngine {
             assetAudioPath: _adhanAssetPath,
             loopAudio: false,
             vibrate: true,
+            volume: audioEnabled ? savedVol : 0.0,
             warningNotificationOnKill: Platform.isIOS,
             androidFullScreenIntent: true,
-            volumeSettings: VolumeSettings.fixed(
-              volume: audioEnabled ? savedVol : 0.0,
-              volumeEnforced: audioEnabled,
-            ),
             notificationSettings: NotificationSettings(
               title: 'حان الآن موعد أذان $prayerName ($timeLabel)',
               body:
