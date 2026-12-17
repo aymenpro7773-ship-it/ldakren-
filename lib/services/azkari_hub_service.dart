@@ -241,7 +241,8 @@ class AzkariHubService {
 
         if (lat is num && lng is num) {
           _userLat = lat.toDouble().clamp(-90.0, 90.0).toDouble();
-          _userLng = ((lng.toDouble() + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
+          _userLng =
+              ((lng.toDouble() + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
           _customTimeZoneOffsetHours = tz is num ? tz.toDouble() : null;
           _hasRealLocation = true;
         }
