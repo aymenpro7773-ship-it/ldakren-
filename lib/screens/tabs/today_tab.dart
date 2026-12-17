@@ -188,8 +188,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
 
   Future<void> _refreshTasbihFromHub({bool triggerAnim = false}) async {
     try {
-      final rawTotal = await AzkariHubService.getTasbihCount();
-      final int tasbihTotal = rawTotal is int ? rawTotal : 0;
+      final int tasbihTotal = await AzkariHubService.getTasbihCount();
       if (!mounted) return;
       final current =
           _liveStats['tasbihCount'] ?? widget.stats['tasbihCount'] ?? 0;
@@ -623,10 +622,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
 
       // عرض سريع من الكاش أو الحساب الفلكي المحلي قبل طلب الموقع والإنترنت
       final cachedBeforeSync =
-          await AzkariHubService.getCachedOnlineTimesForDate(
-        DateTime.now(),
-        includeSunrise: true,
-      );
+          await AzkariHubService.getCachedOnlineTimesForDate(DateTime.now());
       final initialLocalTimes = cachedBeforeSync ??
           AzkariHubService.calculatePrayerTimesForDate(
             latitude: AzkariHubService.userLatitude,
@@ -684,10 +680,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
       final bool syncedFromNet = await AzkariHubService.syncPrayerTimesFromInternet(
         force: forceAutoCompute,
       );
-      final onlineToday = await AzkariHubService.getCachedOnlineTimesForDate(
-        DateTime.now(),
-        includeSunrise: true,
-      );
+      final onlineToday =
+          await AzkariHubService.getCachedOnlineTimesForDate(DateTime.now());
 
       final computedFallback = AzkariHubService.calculatePrayerTimesForDate(
         latitude: lat,
@@ -706,7 +700,6 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
 
       await _setManualPrayerMode(false);
       await AzkariHubService.savePrayerTimes(activeTimes, markAsManual: false);
-      await AzkariHubService.scheduleNativeAdhan(activeTimes);
       await _syncAdhanWithMap(activeTimes);
 
       if (!mounted) return;
@@ -735,19 +728,6 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => _isRefreshingPrayers = false);
     }
-  }
-
-  Map<String, TimeOfDay> _computePrayers(
-    double lat,
-    double lng, {
-    DateTime? date,
-  }) {
-    return AzkariHubService.calculatePrayerTimesForDate(
-      latitude: lat,
-      longitude: lng,
-      date: date ?? DateTime.now(),
-      timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
-    );
   }
 
   TodayHijriEvent _eventForHijriDay(int month, int day, String monthName) {
