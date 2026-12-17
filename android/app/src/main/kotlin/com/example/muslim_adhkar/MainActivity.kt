@@ -27,6 +27,7 @@ class MainActivity : FlutterActivity() {
     private var pendingAudioResult: MethodChannel.Result? = null
 
     private var overlayMethodChannel: MethodChannel? = null
+    private var adhanMethodChannel: MethodChannel? = null
 
     private var pendingOverlay: Map<*, *>? = null
     private var pendingCategoryIndex: Int = -1
@@ -36,7 +37,6 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        // اختيار ملف صوتي من الهاتف
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             deviceAudioChannel
@@ -305,7 +305,7 @@ class MainActivity : FlutterActivity() {
                             showOrnaments = args["decoration"] as? Boolean ?: false,
                             allowLater = false,
                             scale = (args["scale"] as? Number)?.toDouble() ?: 0.95,
-                            durationSeconds = (args["durationSeconds"] as? Number)?.toInt() ?: 30,
+                            durationSeconds = (args["durationSeconds"] as? Number)?.toInt() ?: 0,
                             overlayType = kind,
                             sectionKey = args["sectionKey"]?.toString() ?: "",
                             audioAsset = args["audioAsset"]?.toString() ?: "",
@@ -431,10 +431,12 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        MethodChannel(
+        val adhanMethod = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             adhanChannel
-        ).setMethodCallHandler { call, result ->
+        )
+        adhanMethodChannel = adhanMethod
+        adhanMethod.setMethodCallHandler { call, result ->
             when (call.method) {
                 "playAdhan", "playAdhanAudio" -> {
                     val prayerName =
@@ -532,7 +534,6 @@ class MainActivity : FlutterActivity() {
         try { DhikrOverlayService.hideActiveOverlay() } catch (_: Exception) {}
     }
 
-    // استيراد الصوت المختار إلى مساحة التطبيق الخاصة
     private fun importSelectedAudio(uri: Uri): Map<String, String> {
         var originalName = "audio_${System.currentTimeMillis()}.mp3"
 
@@ -624,11 +625,12 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if ((keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) &&
-            AdhanPlaybackService.isPlayingNow
-        ) {
-            stopAdhanServiceAndOverlay()
-            return true
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (AdhanPlaybackService.isPlayingNow) {
+                stopAdhanServiceAndOverlay()
+                return true
+            }
+            adhanMethodChannel?.invokeMethod("volumeStopAdhanRequested", null)
         }
         return super.onKeyDown(keyCode, event)
     }
