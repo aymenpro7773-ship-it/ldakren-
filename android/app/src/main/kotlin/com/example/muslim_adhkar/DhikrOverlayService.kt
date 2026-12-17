@@ -259,12 +259,10 @@ class DhikrOverlayService : Service() {
                     cornerRadius = dp(14).toFloat()
                 }
                 setOnClickListener {
-                    if (!AdhanPlaybackService.stopActiveInstance()) {
-                        try {
-                            stopService(Intent(this@DhikrOverlayService, AdhanPlaybackService::class.java))
-                        } catch (_: Exception) {
-                        }
-                    }
+                    AdhanPlaybackService.stopAllAndNotify(
+                        this@DhikrOverlayService,
+                        notifyFlutter = true
+                    )
                     removeOverlay()
                     try {
                         ServiceCompat.stopForeground(this@DhikrOverlayService, ServiceCompat.STOP_FOREGROUND_REMOVE)
