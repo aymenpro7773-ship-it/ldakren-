@@ -56,8 +56,14 @@ class UnifiedAdhanEngine {
   static final StreamController<AdhanRingEvent> _ringEventController =
       StreamController<AdhanRingEvent>.broadcast();
 
+  static final StreamController<void> _stopEventController =
+      StreamController<void>.broadcast();
+
   static Stream<AdhanRingEvent> get onAdhanRingStream =>
       _ringEventController.stream;
+
+  static Stream<void> get onAdhanStoppedStream =>
+      _stopEventController.stream;
 
   static bool get hasActiveRingingAdhan => _activeRingingIds.isNotEmpty;
 
@@ -119,8 +125,15 @@ class UnifiedAdhanEngine {
             }
           }
         }
+        final bool hadActive = _activeRingingIds.isNotEmpty;
         _activeRingingIds = nextIds;
-        if (_activeRingingIds.isEmpty) {
+        if (hadActive && _activeRingingIds.isEmpty) {
+          _autoStopRingingTimer?.cancel();
+          _autoStopRingingTimer = null;
+          if (!_isStopping) {
+            unawaited(stopRingingAdhan(notifyNative: true));
+          }
+        } else if (_activeRingingIds.isEmpty) {
           _autoStopRingingTimer?.cancel();
           _autoStopRingingTimer = null;
         }
@@ -129,6 +142,7 @@ class UnifiedAdhanEngine {
 
     await AzkariHubService.loadSavedLocation();
     await rescheduleAll();
+    unawaited(AzkariHubService.syncPrayerTimesFromInternet(force: false));
   }
 
   /// يمكن استدعاؤها عند ضغط أزرار الصوت في Flutter لإيقاف الأذان إذا كان يرن
@@ -166,12 +180,24 @@ class UnifiedAdhanEngine {
           }
         }
       }
+      if (Platform.isAndroid) {
+        try {
+          await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
+        } catch (_) {}
+      }
     } catch (_) {}
   }
 
   static Future<void> stopRingingAdhan({bool notifyNative = true}) async {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
-    if (_isStopping) return;
+    if (_isStopping) {
+      if (notifyNative && Platform.isAndroid) {
+        try {
+          await _adhanChannel.invokeMethod<void>('stopNativeAdhanAndOverlay');
+        } catch (_) {}
+      }
+      return;
+    }
     _isStopping = true;
 
     _autoStopRingingTimer?.cancel();
@@ -206,6 +232,10 @@ class UnifiedAdhanEngine {
         try {
           await _adhanChannel.invokeMethod<void>('stopNativeAdhanAndOverlay');
         } catch (_) {}
+      }
+
+      if (!_stopEventController.isClosed) {
+        _stopEventController.add(null);
       }
     } catch (e) {
       debugPrint('UnifiedAdhanEngine stopRingingAdhan error: $e');
@@ -271,6 +301,7 @@ class UnifiedAdhanEngine {
           explicitTimes ?? await AzkariHubService.loadPrayerTimes();
 
       final now = DateTime.now();
+      Map<String, TimeOfDay>? todayResolvedTimes;
 
       for (int dayOffset = 0; dayOffset < _daysAhead; dayOffset++) {
         final targetDate = DateTime(now.year, now.month, now.day)
@@ -291,6 +322,10 @@ class UnifiedAdhanEngine {
                 date: targetDate,
                 timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
               );
+        }
+
+        if (dayOffset == 0) {
+          todayResolvedTimes = dayTimes;
         }
 
         for (int prayerIdx = 0; prayerIdx < fivePrayers.length; prayerIdx++) {
@@ -336,6 +371,29 @@ class UnifiedAdhanEngine {
           );
 
           await Alarm.set(alarmSettings: settings);
+        }
+      }
+
+      if (Platform.isAndroid && todayResolvedTimes != null) {
+        final nativeList = <Map<String, dynamic>>[];
+        for (final name in fivePrayers) {
+          final tod = todayResolvedTimes[name] ?? fallbackTimes[name];
+          if (tod != null) {
+            nativeList.add(<String, dynamic>{
+              'name': name,
+              'hour': tod.hour,
+              'minute': tod.minute,
+            });
+          }
+        }
+        if (nativeList.length == fivePrayers.length) {
+          try {
+            await _adhanChannel.invokeMethod<bool>('schedulePrayerTimes', {
+              'prayers': nativeList,
+            });
+          } catch (e) {
+            debugPrint('UnifiedAdhanEngine native schedulePrayerTimes error: $e');
+          }
         }
       }
 
