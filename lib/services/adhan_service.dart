@@ -145,26 +145,37 @@ class AdhanNotificationController with WidgetsBindingObserver {
       return _liveSlots;
     }
     if (_loadPrayerTimesProvider != null) {
-      final loaded = await _loadPrayerTimesProvider!();
-      if (loaded.isNotEmpty) {
-        _liveSlots = List<PrayerSlot>.from(loaded);
-        return _liveSlots;
-      }
+      try {
+        final loaded = await _loadPrayerTimesProvider!();
+        if (loaded.isNotEmpty) {
+          _liveSlots = List<PrayerSlot>.from(loaded);
+          return _liveSlots;
+        }
+      } catch (_) {}
     }
     return _liveSlots;
   }
 
   static Future<bool> isMasterEnabled() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_adhanMasterEnabledKey) ?? true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_adhanMasterEnabledKey) ?? true;
+    } catch (_) {
+      return true;
+    }
   }
 
   static Future<void> setMasterEnabled(bool enabled) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_adhanMasterEnabledKey, enabled);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_adhanMasterEnabledKey, enabled);
+    } catch (_) {}
+
     if (!enabled) {
       await dismissActiveAlert(stopAudio: true);
-      await UnifiedAdhanEngine.cancelAll();
+      try {
+        await UnifiedAdhanEngine.cancelAll();
+      } catch (_) {}
     } else {
       final slots = await _resolveDynamicSlots();
       await _syncNativePrayerAlarms(slots);
@@ -172,13 +183,20 @@ class AdhanNotificationController with WidgetsBindingObserver {
   }
 
   static Future<bool> isAdhanAudioEnabled() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_adhanAudioEnabledKey) ?? true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_adhanAudioEnabledKey) ?? true;
+    } catch (_) {
+      return true;
+    }
   }
 
   static Future<void> setAdhanAudioEnabled(bool enabled) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_adhanAudioEnabledKey, enabled);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_adhanAudioEnabledKey, enabled);
+    } catch (_) {}
+
     if (!enabled) {
       await stopAdhanAudio();
     } else {
@@ -188,10 +206,10 @@ class AdhanNotificationController with WidgetsBindingObserver {
   }
 
   static Future<Set<String>> getDisabledPrayers() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_adhanDisabledPrayersKey);
-    if (raw == null || raw.isEmpty) return <String>{};
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_adhanDisabledPrayersKey);
+      if (raw == null || raw.isEmpty) return <String>{};
       final list = jsonDecode(raw);
       if (list is List) {
         return list.map((e) => e.toString()).toSet();
@@ -201,18 +219,21 @@ class AdhanNotificationController with WidgetsBindingObserver {
   }
 
   static Future<void> setPrayerEnabled(String prayerName, bool enabled) async {
-    final prefs = await SharedPreferences.getInstance();
-    final disabled = await getDisabledPrayers();
-    if (enabled) {
-      disabled.remove(prayerName);
-    } else {
-      disabled.add(prayerName);
-      if (_currentAlert?.prayerName == prayerName) {
-        await dismissActiveAlert(stopAudio: true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final disabled = await getDisabledPrayers();
+      if (enabled) {
+        disabled.remove(prayerName);
+      } else {
+        disabled.add(prayerName);
+        if (_currentAlert?.prayerName == prayerName) {
+          await dismissActiveAlert(stopAudio: true);
+        }
       }
-    }
-    await prefs.setString(
-        _adhanDisabledPrayersKey, jsonEncode(disabled.toList()));
+      await prefs.setString(
+          _adhanDisabledPrayersKey, jsonEncode(disabled.toList()));
+    } catch (_) {}
+
     final slots = await _resolveDynamicSlots();
     await _syncNativePrayerAlarms(slots);
   }
@@ -224,9 +245,11 @@ class AdhanNotificationController with WidgetsBindingObserver {
         map[s.prayerName] = s.time;
       }
     }
-    await UnifiedAdhanEngine.rescheduleAll(
-      explicitTimes: map.length == 5 ? map : null,
-    );
+    try {
+      await UnifiedAdhanEngine.rescheduleAll(
+        explicitTimes: map.length == 5 ? map : null,
+      );
+    } catch (_) {}
   }
 
   static Future<bool> isPrayerEnabled(String prayerName) async {
@@ -262,6 +285,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
       if (!_activeAlertController.isClosed) {
         _activeAlertController.add(payload);
       }
+      unawaited(_pushAdhanAboveApps(payload));
     });
   }
 
@@ -376,7 +400,9 @@ class AdhanNotificationController with WidgetsBindingObserver {
     try {
       await _player.stop();
     } catch (_) {}
-    await UnifiedAdhanEngine.stopRingingAdhan();
+    try {
+      await UnifiedAdhanEngine.stopRingingAdhan();
+    } catch (_) {}
   }
 
   static Future<void> dismissActiveAlert({bool stopAudio = true}) async {
