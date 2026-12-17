@@ -833,7 +833,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
   Timer? _audioProgressTimer;
   late final PageController _pageController;
   final ScrollController _categoryTabsScrollController = ScrollController();
-  final GlobalKey _categoryTabsViewportKey = GlobalKey();
   final Map<int, GlobalKey> _categoryTabKeys = {};
 
   int _selectedIndex = 0;
@@ -878,25 +877,40 @@ class _AdhkarTabState extends State<AdhkarTab> {
   String get _activeFont => widget.fontFamily;
 
   void _ensureSelectedCategoryTabVisible(int index) {
+    if (index < 0 || index >= _allSpecs.length) return;
     if (!_categoryTabsScrollController.hasClients) return;
-    final tabContext = _categoryTabKeys[index]?.currentContext;
-    final scrollContext = _categoryTabsViewportKey.currentContext;
-    if (tabContext == null || scrollContext == null) return;
-    final tabBox = tabContext.findRenderObject() as RenderBox?;
-    final scrollBox = scrollContext.findRenderObject() as RenderBox?;
-    if (tabBox == null || scrollBox == null || !tabBox.hasSize || !scrollBox.hasSize) return;
 
-    final tabCenter = tabBox.localToGlobal(Offset.zero, ancestor: scrollBox).dx + tabBox.size.width / 2;
-    final viewportCenter = scrollBox.size.width / 2;
+    final tabContext = _categoryTabKeys[index]?.currentContext;
+    if (tabContext != null && tabContext.mounted) {
+      unawaited(
+        Scrollable.ensureVisible(
+          tabContext,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+      return;
+    }
+
+    // احتياطي إذا لم يكن التبويب مبنياً بعد في الـ ListView الأفقي
+    const double estimatedTabStride = 118.0;
     final position = _categoryTabsScrollController.position;
-    final target = (position.pixels + tabCenter - viewportCenter)
-        .clamp(position.minScrollExtent, position.maxScrollExtent)
+    final viewportWidth = position.viewportDimension;
+    final targetOffset =
+        (index * estimatedTabStride) -
+        (viewportWidth / 2) +
+        (estimatedTabStride / 2);
+    final clampedOffset = targetOffset
+        .clamp(0.0, position.maxScrollExtent)
         .toDouble();
-    if ((target - position.pixels).abs() < 2) return;
-    _categoryTabsScrollController.animateTo(
-      target,
-      duration: const Duration(milliseconds: 360),
-      curve: Curves.easeInOutCubic,
+
+    unawaited(
+      _categoryTabsScrollController.animateTo(
+        clampedOffset,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      ),
     );
   }
 
@@ -2100,6 +2114,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
             _pageController.jumpToPage(nextIdx);
           }
         }
+        if (mounted) _ensureSelectedCategoryTabVisible(nextIdx);
       });
     } catch (e) {
       if (!mounted) return;
@@ -4196,7 +4211,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         SizedBox(
           height: 50,
           child: ListView.separated(
-            key: _categoryTabsViewportKey,
             controller: _categoryTabsScrollController,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             scrollDirection: Axis.horizontal,
