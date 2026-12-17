@@ -188,13 +188,15 @@ class UnifiedAdhanEngine {
         } else if (manualMode) {
           dayTimes = fallbackTimes;
         } else {
-          // يحسب المواقيت الفلكية لكل يوم (يتقدم ويتأخر تلقائياً حتى لو GPS مغلق)
-          dayTimes = AzkariHubService.calculatePrayerTimesForDate(
-            latitude: AzkariHubService.userLatitude,
-            longitude: AzkariHubService.userLongitude,
-            date: targetDate,
-            timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
-          );
+          final cachedOnline =
+              await AzkariHubService.getCachedOnlineTimesForDate(targetDate);
+          dayTimes = cachedOnline ??
+              AzkariHubService.calculatePrayerTimesForDate(
+                latitude: AzkariHubService.userLatitude,
+                longitude: AzkariHubService.userLongitude,
+                date: targetDate,
+                timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
+              );
         }
 
         for (int prayerIdx = 0; prayerIdx < fivePrayers.length; prayerIdx++) {
