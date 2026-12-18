@@ -173,6 +173,7 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
                   config: _config,
                   highlightColorValue: _highlightColorValue,
                   highlightSpeedMs: _highlightSpeedMs,
+                  durationSeconds: _config.wirdDisplaySeconds,
                   borderLineStyle: _borderLineStyle,
                   onDismiss: NotificationService.dismissCurrentAlert,
                   onLater: alert.allowLater
@@ -214,6 +215,7 @@ class StyledDhikrOverlayBanner extends StatefulWidget {
   final AzkariSettingsConfig config;
   final int highlightColorValue;
   final int highlightSpeedMs;
+  final int durationSeconds;
   final int borderLineStyle;
   final VoidCallback onDismiss;
   final Future<void> Function()? onLater;
@@ -226,6 +228,7 @@ class StyledDhikrOverlayBanner extends StatefulWidget {
     required this.config,
     this.highlightColorValue = 0xFFE11D48,
     this.highlightSpeedMs = 220,
+    this.durationSeconds = 12,
     this.borderLineStyle = 1,
     required this.onDismiss,
     this.onLater,
@@ -261,9 +264,28 @@ class _StyledDhikrOverlayBannerState extends State<StyledDhikrOverlayBanner>
     if (oldWidget.alert.body != widget.alert.body ||
         oldWidget.config.progressiveHighlightEnabled !=
             widget.config.progressiveHighlightEnabled ||
-        oldWidget.highlightSpeedMs != widget.highlightSpeedMs) {
+        oldWidget.highlightSpeedMs != widget.highlightSpeedMs ||
+        oldWidget.durationSeconds != widget.durationSeconds) {
       _startWordByWordHighlight();
     }
+  }
+
+  int _computeSyncedStepMs(int wordCount) {
+    if (wordCount <= 0) return widget.highlightSpeedMs.clamp(90, 650);
+    final totalMs = widget.durationSeconds.clamp(4, 300) * 1000;
+    const leadMs = 150;
+    final holdMs = math.min(1600, math.max(500, (totalMs * 0.22).round()));
+    final budgetMs = math.max(600, totalMs - leadMs - holdMs);
+    final safePref = widget.highlightSpeedMs.clamp(90, 650);
+    final rawTotalMs = wordCount * safePref;
+    if (rawTotalMs > budgetMs) {
+      return (budgetMs / wordCount).round().clamp(55, safePref);
+    }
+    if (rawTotalMs < (budgetMs * 0.45).round() && totalMs >= 6000) {
+      final targetSpan = (budgetMs * 0.65).round();
+      return math.min(520, math.max(safePref, (targetSpan / wordCount).round()));
+    }
+    return safePref;
   }
 
   void _startWordByWordHighlight() {
@@ -273,7 +295,7 @@ class _StyledDhikrOverlayBannerState extends State<StyledDhikrOverlayBanner>
     _words = RegExp(r'\S+').allMatches(body).toList();
     if (!widget.config.progressiveHighlightEnabled || _words.isEmpty) return;
 
-    final ms = widget.highlightSpeedMs.clamp(95, 650);
+    final ms = _computeSyncedStepMs(_words.length);
     int idx = 0;
     _wordTimer = Timer.periodic(Duration(milliseconds: ms), (timer) {
       if (!mounted) {
@@ -285,9 +307,7 @@ class _StyledDhikrOverlayBannerState extends State<StyledDhikrOverlayBanner>
         idx++;
       } else {
         timer.cancel();
-        Future.delayed(const Duration(milliseconds: 300), () {
-          if (mounted) setState(() => _activeWordIndex = -1);
-        });
+        setState(() => _activeWordIndex = -1);
       }
     });
   }
@@ -301,6 +321,18 @@ class _StyledDhikrOverlayBannerState extends State<StyledDhikrOverlayBanner>
 
   Color _accentFromName(String name) {
     switch (name) {
+      case 'برتقالي عصري':
+        return const Color(0xFFEA580C);
+      case 'بنفسجي سوسني':
+        return const Color(0xFF7E22CE);
+      case 'رمادي ثلجي نيوني':
+        return const Color(0xFF475569);
+      case 'بني متوهج':
+        return const Color(0xFFB45309);
+      case 'نيون مبيض':
+        return const Color(0xFF1E293B);
+      case 'دم الغزال':
+        return const Color(0xFFBE123C);
       case 'زمردي':
         return const Color(0xFF10B981);
       case 'فيروزي':
@@ -341,6 +373,8 @@ class _StyledDhikrOverlayBannerState extends State<StyledDhikrOverlayBanner>
         return Icons.notifications_active_rounded;
       case 'مسجد':
         return Icons.mosque_rounded;
+      case 'قلب':
+        return Icons.favorite_rounded;
       case 'هلال':
       default:
         return Icons.nights_stay_rounded;
@@ -366,9 +400,11 @@ class _StyledDhikrOverlayBannerState extends State<StyledDhikrOverlayBanner>
       );
     }
     final match = _words[_activeWordIndex];
-    final before = body.substring(0, match.start);
-    final currentWord = body.substring(match.start, match.end);
-    final after = body.substring(match.end);
+    final wStart = match.start.clamp(0, body.length);
+    final wEnd = match.end.clamp(wStart, body.length);
+    final beforePart = body.substring(0, wStart);
+    final activeWord = body.substring(wStart, wEnd);
+    final afterPart = body.substring(wEnd);
     return RichText(
       textAlign: textAlign,
       maxLines: maxLines,
@@ -376,15 +412,13 @@ class _StyledDhikrOverlayBannerState extends State<StyledDhikrOverlayBanner>
       text: TextSpan(
         style: baseStyle,
         children: [
-          if (before.isNotEmpty) TextSpan(text: before),
-          TextSpan(
-            text: currentWord,
-            style: baseStyle.copyWith(
-              color: highlightColor,
-              fontWeight: FontWeight.bold,
+          if (beforePart.isNotEmpty) TextSpan(text: beforePart),
+          if (activeWord.isNotEmpty)
+            TextSpan(
+              text: activeWord,
+              style: baseStyle.copyWith(color: highlightColor),
             ),
-          ),
-          if (after.isNotEmpty) TextSpan(text: after),
+          if (afterPart.isNotEmpty) TextSpan(text: afterPart),
         ],
       ),
     );
@@ -406,9 +440,14 @@ class _StyledDhikrOverlayBannerState extends State<StyledDhikrOverlayBanner>
         ? const Color(0xFFE11D48)
         : Color(widget.highlightColorValue);
 
+    final double bodyTextSize = (15.6 * scale).clamp(12.5, 21.5);
+    final double proportionalBadgeSize = (bodyTextSize * 1.90).clamp(24.0, 42.0);
+    final double proportionalIconSize =
+        (proportionalBadgeSize * 0.56).clamp(13.0, 23.0);
+
     final baseTextStyle = AppTheme.resolveFontStyle(
       cfg.alertFontFamily,
-      fontSize: (14.5 * scale).clamp(11.5, 20.0),
+      fontSize: bodyTextSize,
       height: 1.38,
       fontWeight: FontWeight.w700,
       color: textColor,
@@ -463,16 +502,22 @@ class _StyledDhikrOverlayBannerState extends State<StyledDhikrOverlayBanner>
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 CircleAvatar(
-                  radius: 12,
+                  radius: (proportionalBadgeSize * 0.45).clamp(11.5, 19.5),
                   backgroundColor: iconColor,
-                  child: Icon(_resolveIcon(), color: Colors.white, size: 13),
+                  child: Icon(
+                    _resolveIcon(),
+                    color: iconColor.computeLuminance() > 0.56
+                        ? const Color(0xFF0F172A)
+                        : Colors.white,
+                    size: proportionalIconSize,
+                  ),
                 ),
                 const SizedBox(height: 5),
                 Flexible(
                   child: _buildWordHighlightText(
                     textAlign: TextAlign.center,
                     baseStyle: baseTextStyle.copyWith(
-                      fontSize: (12.0 * scale).clamp(10.0, 16.0),
+                      fontSize: (13.2 * scale).clamp(10.8, 17.5),
                     ),
                     highlightColor: hlColor,
                     maxLines: 3,
@@ -526,14 +571,20 @@ class _StyledDhikrOverlayBannerState extends State<StyledDhikrOverlayBanner>
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: (26 * scale).clamp(22.0, 32.0),
-              height: (26 * scale).clamp(22.0, 32.0),
+              width: proportionalBadgeSize,
+              height: proportionalBadgeSize,
               decoration: BoxDecoration(
                 color: iconColor,
                 shape: shapeIdx == 2 ? BoxShape.rectangle : BoxShape.circle,
                 borderRadius: shapeIdx == 2 ? BorderRadius.circular(7) : null,
               ),
-              child: Icon(_resolveIcon(), color: Colors.white, size: 14),
+              child: Icon(
+                _resolveIcon(),
+                color: iconColor.computeLuminance() > 0.56
+                    ? const Color(0xFF0F172A)
+                    : Colors.white,
+                size: proportionalIconSize,
+              ),
             ),
             const SizedBox(width: 8),
             Flexible(
