@@ -61,6 +61,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       MethodChannel('muslim_adhkar/overlay_channel');
 
   int _tabIndex = 0;
+  // لا ننشئ تبويبات التطبيق الثقيلة عند التشغيل؛ ننشئ كل تبويب عند أول فتح له
+  // ثم نحتفظ به داخل IndexedStack حتى لا تضيع حالته عند التنقل.
+  final Set<int> _loadedTabs = <int>{0};
   int _adhkarSectionIndex = 0;
   bool _showFastingTab = true;
 
@@ -1629,12 +1632,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // تحميل التبويب الحالي فقط عند أول مرة، وتأجيل بقية التبويبات حتى يفتحها المستخدم.
+    _loadedTabs.add(_tabIndex);
     final theme = _buildAppTheme(context);
     final isDark = theme.brightness == Brightness.dark;
     final primary = theme.colorScheme.primary;
     final cardColor = theme.cardColor;
     final bgColor = theme.scaffoldBackgroundColor;
 
+    final int tabsLengthForSettings = _showFastingTab ? 6 : 5;
     final tabs = <Widget>[
       TodayTab(
         stats: _stats,
@@ -1660,7 +1666,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           await _refreshStats();
         },
       ),
-      AdhkarTab(
+      if (_loadedTabs.contains(1)) AdhkarTab(
         initialCategoryIndex: _adhkarSectionIndex,
         fontFamily: _appSettings.fontFamily,
         appFontScale: _appSettings.appFontScale,
@@ -1668,19 +1674,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           await AzkariHubService.recordDailyActivity(adhkarDelta: 1);
           await _refreshStats();
         },
-      ),
-      TasbihTab(
+      ) else const SizedBox.shrink(),
+      if (_loadedTabs.contains(2)) TasbihTab(
         fontFamily: _appSettings.fontFamily,
         appFontScale: _appSettings.appFontScale,
         onTasbihUpdated: (_) => _refreshStats(),
-      ),
-      QiblaTab(
+      ) else const SizedBox.shrink(),
+      if (_loadedTabs.contains(3)) QiblaTab(
         fontFamily: _appSettings.fontFamily,
         appFontScale: _appSettings.appFontScale,
         isActive: _tabIndex == 3,
-      ),
+      ) else const SizedBox.shrink(),
       if (_showFastingTab)
-        FastingTab(
+        (_loadedTabs.contains(4) ? FastingTab(
           fontFamily: _appSettings.fontFamily,
           appFontScale: _appSettings.appFontScale,
           onOpenAdhkarSection: (idx) {
@@ -1700,8 +1706,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             );
           },
-        ),
-      NotificationTab(
+        ) : const SizedBox.shrink()),
+      if (_loadedTabs.contains(_notifTabIndex)) NotificationTab(
         fontFamily: _appSettings.fontFamily,
         appFontScale: _appSettings.appFontScale,
         config: _notifConfig,
@@ -1728,8 +1734,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           );
         },
         onRequestOverlayPermission: _requestOverlayAccess,
-      ),
-      SettingsTab(
+      ) else const SizedBox.shrink(),
+      if (_loadedTabs.contains(tabsLengthForSettings)) SettingsTab(
         state: _appSettings,
         showFastingTab: _showFastingTab,
         onToggleFastingTab: (visible) async {
@@ -1785,7 +1791,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             await _refreshStats();
           });
         },
-      ),
+      ) else const SizedBox.shrink(),
     ];
 
     final int safeTabIndex = _tabIndex.clamp(0, tabs.length - 1);
