@@ -136,11 +136,12 @@ class _TasbihTabState extends State<TasbihTab> {
     final phrase = await AzkariHubService.getTasbihPhrase();
     if (!mounted) return;
 
-    final int savedTarget = (prefs.getInt(_customTargetPrefsKey) ?? 33).clamp(1, 1000000);
-    final int safeTotal = total is int ? total : 0;
+    final int savedTarget =
+        (prefs.getInt(_customTargetPrefsKey) ?? 33).clamp(1, 1000000);
+    final int safeTotal = total;
     final int savedBase =
         (prefs.getInt(_cycleBaseTotalKey) ?? 0).clamp(0, safeTotal);
-    final int phraseIdx = phrase is String ? _phrases.indexOf(phrase) : -1;
+    final int phraseIdx = _phrases.indexOf(phrase);
     setState(() {
       _targetCount = savedTarget;
       _totalCount = safeTotal;
@@ -210,7 +211,6 @@ class _TasbihTabState extends State<TasbihTab> {
     final int epoch = _resetEpoch;
     final currentPhrase = _phrases[_selectedPhraseIndex];
 
-    // تحديث فوري متفائل على الشاشة حتى لا يرتد العداد للخلف عند النقر السريع
     if (mounted) {
       final optimistic = prevTotal + 1;
       setState(() {
@@ -224,7 +224,7 @@ class _TasbihTabState extends State<TasbihTab> {
     final nextTotal = await AzkariHubService.incrementTasbih(
       phrase: currentPhrase,
     );
-    final int safeTotal = nextTotal is int ? nextTotal : prevTotal + 1;
+    final int safeTotal = nextTotal;
 
     if (!mounted || epoch != _resetEpoch) return;
     if (safeTotal > _totalCount) {
@@ -235,7 +235,8 @@ class _TasbihTabState extends State<TasbihTab> {
       });
     }
 
-    widget.onTasbihUpdated?.call(_totalCount > safeTotal ? _totalCount : safeTotal);
+    widget.onTasbihUpdated
+        ?.call(_totalCount > safeTotal ? _totalCount : safeTotal);
   }
 
   Future<void> _showCustomTargetDialog() async {
@@ -474,8 +475,7 @@ class _TasbihTabState extends State<TasbihTab> {
     final darkAccent = Color.lerp(primary, Colors.black, 0.18) ?? primary;
     final scale = widget.appFontScale.clamp(0.85, 1.35);
 
-    final int safeIndex =
-        _selectedPhraseIndex.clamp(0, _phrases.length - 1);
+    final int safeIndex = _selectedPhraseIndex.clamp(0, _phrases.length - 1);
 
     const int beadsCount = 33;
     final int activeBeads = _targetCount > 0
@@ -491,379 +491,397 @@ class _TasbihTabState extends State<TasbihTab> {
 
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF141E30) : Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: primary.withOpacity(0.25)),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<int>(
-                  value: safeIndex,
-                  isExpanded: true,
-                  isDense: true,
-                  icon: Icon(Icons.keyboard_arrow_down_rounded, color: primary),
-                  items: List.generate(_phrases.length, (i) {
-                    return DropdownMenuItem<int>(
-                      value: i,
-                      child: Text(
-                        _phrases[i],
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTheme.resolveFontStyle(
-                          widget.fontFamily,
-                          fontSize: 13.5 * scale,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    );
-                  }),
-                  onChanged: (val) async {
-                    if (val == null || val < 0 || val >= _phrases.length) return;
-                    setState(() => _selectedPhraseIndex = val);
-                    await AzkariHubService.setTasbihPhrase(_phrases[val]);
-                  },
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final double availableWidth = constraints.maxWidth - 28;
+          // حجم متجاوب وكبير مع إبقاء هامش كامل للإمام والخرزات دون أي قص
+          final double rosarySize =
+              (availableWidth * 0.90).clamp(245.0, 355.0);
+          final double innerCircleSize = (rosarySize * 0.56).clamp(142.0, 202.0);
+          final double counterFontSize = (innerCircleSize * 0.28).clamp(36.0, 56.0);
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+            child: Column(
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _showAddCustomPhraseDialog,
-                    style: OutlinedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 6),
-                    ),
-                    icon: const Icon(Icons.add_comment_rounded, size: 16),
-                    label: Text(
-                      'إضافة ذكر خاص',
-                      style: AppTheme.resolveFontStyle(
-                        widget.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11.5 * scale,
-                      ),
-                    ),
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF141E30) : Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: primary.withOpacity(0.25)),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _showAddManualCountDialog,
-                    style: OutlinedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 6),
-                    ),
-                    icon: const Icon(Icons.exposure_plus_1_rounded, size: 16),
-                    label: Text(
-                      'إضافة يدوية',
-                      style: AppTheme.resolveFontStyle(
-                        widget.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11.5 * scale,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: _SmallToggleChip(
-                    label: 'طقة خفيفة',
-                    icon: Icons.volume_up_rounded,
-                    active: _soundEnabled,
-                    primary: primary,
-                    isDark: isDark,
-                    fontFamily: widget.fontFamily,
-                    scale: scale,
-                    onTap: () => setState(() => _soundEnabled = !_soundEnabled),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _SmallToggleChip(
-                    label: 'اهتزاز خفيف',
-                    icon: Icons.vibration_rounded,
-                    active: _vibrateEnabled,
-                    primary: primary,
-                    isDark: isDark,
-                    fontFamily: widget.fontFamily,
-                    scale: scale,
-                    onTap: () =>
-                        setState(() => _vibrateEnabled = !_vibrateEnabled),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              alignment: WrapAlignment.center,
-              children: [
-                ..._targets.map((t) {
-                  final selected = _targetCount == t;
-                  return ChoiceChip(
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    label: Text(
-                      '$t',
-                      style: AppTheme.resolveFontStyle(
-                        widget.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11.5 * scale,
-                        color: selected ? Colors.white : null,
-                      ),
-                    ),
-                    selected: selected,
-                    selectedColor: primary,
-                    onSelected: (_) => _applyNewTarget(t),
-                  );
-                }),
-                if (isCustomTarget)
-                  ChoiceChip(
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    label: Text(
-                      'وردك: $_targetCount',
-                      style: AppTheme.resolveFontStyle(
-                        widget.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11.5 * scale,
-                        color: Colors.white,
-                      ),
-                    ),
-                    selected: true,
-                    selectedColor: primary,
-                    onSelected: (_) => _showCustomTargetDialog(),
-                  ),
-                ActionChip(
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  avatar: Icon(Icons.edit_rounded, size: 15, color: primary),
-                  label: Text(
-                    'كم تريد أن يكون وردك؟',
-                    style: AppTheme.resolveFontStyle(
-                      widget.fontFamily,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 11.5 * scale,
-                      color: primary,
-                    ),
-                  ),
-                  onPressed: _showCustomTargetDialog,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            GestureDetector(
-              onTap: _onTapTasbih,
-              child: SizedBox(
-                width: 224,
-                height: 224,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CustomPaint(
-                      size: const Size(224, 224),
-                      painter: _HeroRosaryPainter(
-                        beadsCount: beadsCount,
-                        activeBeads: activeBeads,
-                        activeColor: primary,
-                        highlightColor: lightAccent,
-                        inactiveColor: isDark
-                            ? const Color(0xFF334155)
-                            : const Color(0xFFCBD5E1),
-                      ),
-                    ),
-                    Container(
-                      width: 122,
-                      height: 122,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            lightAccent,
-                            darkAccent,
-                          ],
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: primary.withOpacity(0.35),
-                            blurRadius: 18,
-                            spreadRadius: 3,
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            '$_cycleCount',
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<int>(
+                      value: safeIndex,
+                      isExpanded: true,
+                      isDense: true,
+                      icon: Icon(Icons.keyboard_arrow_down_rounded,
+                          color: primary),
+                      items: List.generate(_phrases.length, (i) {
+                        return DropdownMenuItem<int>(
+                          value: i,
+                          child: Text(
+                            _phrases[i],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: AppTheme.resolveFontStyle(
                               widget.fontFamily,
-                              fontSize: 32 * scale,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                              height: 1.05,
+                              fontSize: 13.5 * scale,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.22),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: Text(
-                                '$_cycleCount / $_targetCount',
-                                style: AppTheme.resolveFontStyle(
-                                  widget.fontFamily,
-                                  fontSize: 11.5 * scale,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
+                        );
+                      }),
+                      onChanged: (val) async {
+                        if (val == null || val < 0 || val >= _phrases.length) {
+                          return;
+                        }
+                        setState(() => _selectedPhraseIndex = val);
+                        await AzkariHubService.setTasbihPhrase(_phrases[val]);
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _showAddCustomPhraseDialog,
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 6),
+                        ),
+                        icon: const Icon(Icons.add_comment_rounded, size: 16),
+                        label: Text(
+                          'إضافة ذكر خاص',
+                          style: AppTheme.resolveFontStyle(
+                            widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11.5 * scale,
                           ),
-                        ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _showAddManualCountDialog,
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 6),
+                        ),
+                        icon: const Icon(Icons.exposure_plus_1_rounded, size: 16),
+                        label: Text(
+                          'إضافة يدوية',
+                          style: AppTheme.resolveFontStyle(
+                            widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11.5 * scale,
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF141E30) : Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: primary.withOpacity(0.18),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _SmallToggleChip(
+                        label: 'طقة خفيفة',
+                        icon: Icons.volume_up_rounded,
+                        active: _soundEnabled,
+                        primary: primary,
+                        isDark: isDark,
+                        fontFamily: widget.fontFamily,
+                        scale: scale,
+                        onTap: () =>
+                            setState(() => _soundEnabled = !_soundEnabled),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _SmallToggleChip(
+                        label: 'اهتزاز خفيف',
+                        icon: Icons.vibration_rounded,
+                        active: _vibrateEnabled,
+                        primary: primary,
+                        isDark: isDark,
+                        fontFamily: widget.fontFamily,
+                        scale: scale,
+                        onTap: () =>
+                            setState(() => _vibrateEnabled = !_vibrateEnabled),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _BottomMetricItem(
-                      icon: Icons.flag_rounded,
-                      value: '$_targetCount',
-                      label: 'الهدف',
-                      accentColor: primary,
-                      fontFamily: widget.fontFamily,
-                      scale: scale,
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    ..._targets.map((t) {
+                      final selected = _targetCount == t;
+                      return ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        label: Text(
+                          '$t',
+                          style: AppTheme.resolveFontStyle(
+                            widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11.5 * scale,
+                            color: selected ? Colors.white : null,
+                          ),
+                        ),
+                        selected: selected,
+                        selectedColor: primary,
+                        onSelected: (_) => _applyNewTarget(t),
+                      );
+                    }),
+                    if (isCustomTarget)
+                      ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        label: Text(
+                          'وردك: $_targetCount',
+                          style: AppTheme.resolveFontStyle(
+                            widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11.5 * scale,
+                            color: Colors.white,
+                          ),
+                        ),
+                        selected: true,
+                        selectedColor: primary,
+                        onSelected: (_) => _showCustomTargetDialog(),
+                      ),
+                    ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      avatar:
+                          Icon(Icons.edit_rounded, size: 15, color: primary),
+                      label: Text(
+                        'كم تريد أن يكون وردك؟',
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11.5 * scale,
+                          color: primary,
+                        ),
+                      ),
+                      onPressed: _showCustomTargetDialog,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                GestureDetector(
+                  onTap: _onTapTasbih,
+                  child: SizedBox(
+                    width: rosarySize,
+                    height: rosarySize,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        CustomPaint(
+                          size: Size(rosarySize, rosarySize),
+                          painter: _HeroRosaryPainter(
+                            beadsCount: beadsCount,
+                            activeBeads: activeBeads,
+                            activeColor: primary,
+                            highlightColor: lightAccent,
+                            inactiveColor: isDark
+                                ? const Color(0xFF334155)
+                                : const Color(0xFFCBD5E1),
+                          ),
+                        ),
+                        Container(
+                          width: innerCircleSize,
+                          height: innerCircleSize,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                lightAccent,
+                                darkAccent,
+                              ],
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: primary.withOpacity(0.35),
+                                blurRadius: 20,
+                                spreadRadius: 3,
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                '$_cycleCount',
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: counterFontSize * scale.clamp(0.9, 1.15),
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                  height: 1.05,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.22),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: Text(
+                                    '$_cycleCount / $_targetCount',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 12.5 * scale,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  Container(
-                    width: 1,
-                    height: 32,
-                    color: Colors.grey.withOpacity(0.25),
-                  ),
-                  Expanded(
-                    child: _BottomMetricItem(
-                      icon: Icons.show_chart_rounded,
-                      value: '$progressPercent%',
-                      label: 'التقدم',
-                      accentColor: primary,
-                      fontFamily: widget.fontFamily,
-                      scale: scale,
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF141E30) : Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: primary.withOpacity(0.18),
                     ),
                   ),
-                  Container(
-                    width: 1,
-                    height: 32,
-                    color: Colors.grey.withOpacity(0.25),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _BottomMetricItem(
+                          icon: Icons.flag_rounded,
+                          value: '$_targetCount',
+                          label: 'الهدف',
+                          accentColor: primary,
+                          fontFamily: widget.fontFamily,
+                          scale: scale,
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 32,
+                        color: Colors.grey.withOpacity(0.25),
+                      ),
+                      Expanded(
+                        child: _BottomMetricItem(
+                          icon: Icons.show_chart_rounded,
+                          value: '$progressPercent%',
+                          label: 'التقدم',
+                          accentColor: primary,
+                          fontFamily: widget.fontFamily,
+                          scale: scale,
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 32,
+                        color: Colors.grey.withOpacity(0.25),
+                      ),
+                      Expanded(
+                        child: _BottomMetricItem(
+                          icon: Icons.sync_rounded,
+                          value: '$_totalCount',
+                          label: 'الإجمالي',
+                          accentColor: primary,
+                          fontFamily: widget.fontFamily,
+                          scale: scale,
+                        ),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    child: _BottomMetricItem(
-                      icon: Icons.sync_rounded,
-                      value: '$_totalCount',
-                      label: 'الإجمالي',
-                      accentColor: primary,
-                      fontFamily: widget.fontFamily,
-                      scale: scale,
+                ),
+                if (_lastMilestoneHit > 0) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'آخر نقطة مكتملة: $_lastMilestoneHit',
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
+                      fontSize: 11.5 * scale,
+                      color: primary,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
-              ),
-            ),
-            if (_lastMilestoneHit > 0) ...[
-              const SizedBox(height: 4),
-              Text(
-                'آخر نقطة مكتملة: $_lastMilestoneHit',
-                style: AppTheme.resolveFontStyle(
-                  widget.fontFamily,
-                  fontSize: 11.5 * scale,
-                  color: primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _onResetCycle,
-                    style: OutlinedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                    ),
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: Text(
-                      'تصفير الدورة',
-                      style: AppTheme.resolveFontStyle(
-                        widget.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12 * scale,
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _onResetCycle,
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                        ),
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: Text(
+                          'تصفير الدورة',
+                          style: AppTheme.resolveFontStyle(
+                            widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12 * scale,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _onResetAll,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primary,
-                      foregroundColor: Colors.white,
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                    ),
-                    icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                    label: Text(
-                      'إعادة ضبط الكل',
-                      style: AppTheme.resolveFontStyle(
-                        widget.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12 * scale,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _onResetAll,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primary,
+                          foregroundColor: Colors.white,
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                        ),
+                        icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                        label: Text(
+                          'إعادة ضبط الكل',
+                          style: AppTheme.resolveFontStyle(
+                            widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12 * scale,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -886,8 +904,11 @@ class _HeroRosaryPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2 + 4);
-    final radius = math.min(size.width, size.height) / 2 - 18;
+    final center = Offset(size.width / 2, size.height / 2);
+    final double minDim = math.min(size.width, size.height);
+    // هامش كامل للإمام والخرزات حتى لا يُقصّ أي جزء على أي هاتف
+    final double imamMargin = (minDim * 0.085).clamp(20.0, 32.0);
+    final double radius = (minDim / 2) - imamMargin;
 
     canvas.drawCircle(
       center,
@@ -895,23 +916,28 @@ class _HeroRosaryPainter extends CustomPainter {
       Paint()
         ..color = inactiveColor.withOpacity(0.75)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0,
+        ..strokeWidth = 2.2,
     );
 
-    final topBead = Offset(center.dx, center.dy - radius - 2);
-    final imamHead = Offset(center.dx, center.dy - radius - 11);
+    final double beadBaseRadius = (minDim * 0.025).clamp(5.8, 9.0);
+    final topBead = Offset(center.dx, center.dy - radius - (beadBaseRadius * 0.35));
+    final imamHead = Offset(center.dx, center.dy - radius - (imamMargin * 0.62));
     canvas.drawLine(
       topBead,
       imamHead,
       Paint()
         ..color = activeColor
-        ..strokeWidth = 3.2
+        ..strokeWidth = 3.4
         ..strokeCap = StrokeCap.round,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromCenter(center: imamHead, width: 12, height: 15),
-        const Radius.circular(5),
+        Rect.fromCenter(
+          center: imamHead,
+          width: beadBaseRadius * 2.1,
+          height: beadBaseRadius * 2.6,
+        ),
+        Radius.circular(beadBaseRadius * 0.8),
       ),
       Paint()..color = activeColor,
     );
@@ -933,11 +959,11 @@ class _HeroRosaryPainter extends CustomPainter {
       );
       canvas.drawCircle(
         linkCenter,
-        1.8,
+        (beadBaseRadius * 0.3).clamp(1.6, 2.8),
         Paint()..color = isDone ? activeColor.withOpacity(0.7) : inactiveColor,
       );
 
-      final beadRadius = isCurrent ? 7.2 : 6.2;
+      final beadRadius = isCurrent ? beadBaseRadius * 1.18 : beadBaseRadius;
       final paint = Paint()
         ..color = isCurrent
             ? highlightColor
@@ -945,8 +971,11 @@ class _HeroRosaryPainter extends CustomPainter {
       canvas.drawCircle(beadCenter, beadRadius, paint);
 
       canvas.drawCircle(
-        Offset(beadCenter.dx - 2.2, beadCenter.dy - 2.2),
-        2.0,
+        Offset(
+          beadCenter.dx - beadRadius * 0.35,
+          beadCenter.dy - beadRadius * 0.35,
+        ),
+        (beadRadius * 0.32).clamp(1.6, 3.0),
         Paint()..color = Colors.white.withOpacity(0.45),
       );
     }
