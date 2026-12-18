@@ -65,6 +65,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
 
         private const val CIRCLE_POS_X_KEY = "azkari_circle_pos_x_v1"
         private const val CIRCLE_POS_Y_KEY = "azkari_circle_pos_y_v1"
+        private const val FALLBACK_CHANNEL_ID = "azkari_overlay_fallback_channel"
 
         private val HIGHLIGHT_PALETTE = intArrayOf(
             0xFFE11D48.toInt(),
@@ -383,6 +384,126 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 wirdTarget = wirdTarget,
                 snoozeMinutes = snoozeMinutes
             )
+        }
+    }
+
+    private fun playConfiguredFeedback(prefs: SharedPreferences, context: Context) {
+        try {
+            val vibrateEnabled = prefs.getBoolean("flutter.azkari_vibrate_enabled_v1", false)
+            if (vibrateEnabled) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                    vm?.defaultVibrator?.vibrate(
+                        VibrationEffect.createOneShot(120L, VibrationEffect.DEFAULT_AMPLITUDE)
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    val vib = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vib?.vibrate(VibrationEffect.createOneShot(120L, VibrationEffect.DEFAULT_AMPLITUDE))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vib?.vibrate(120L)
+                    }
+                }
+            }
+
+            val soundEnabled = prefs.getBoolean("flutter.azkari_sound_enabled_v1", false)
+            if (soundEnabled) {
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                RingtoneManager.getRingtone(context, uri)?.play()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun showFallbackNotification(
+        context: Context,
+        title: String,
+        body: String,
+        notificationId: Int,
+        sectionKey: String,
+        persistent: Boolean = false
+    ) {
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    FALLBACK_CHANNEL_ID,
+                    "تنبيهات الأذكار",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+                nm.createNotificationChannel(channel)
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (sectionKey.isNotEmpty()) putExtra("sectionKey", sectionKey)
+            }
+            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+            val pendingIntent = PendingIntent.getActivity(context, notificationId, launchIntent, pendingFlags)
+
+            val smallIcon = context.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
+            val notification = NotificationCompat.Builder(context, FALLBACK_CHANNEL_ID)
+                .setSmallIcon(smallIcon)
+                .setContentTitle(title.ifBlank { "ذكر الله" })
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(!persistent)
+                .setOngoing(persistent)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .build()
+
+            nm.notify(notificationId, notification)
+        } catch (error: Exception) {
+            Log.e("DhikrOverlayReceiver", "Fallback notification failed", error)
+        }
+    }
+
+    private fun openSection(context: Context, sectionKey: String) {
+        try {
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("sectionKey", sectionKey)
+            }
+            context.startActivity(launchIntent)
+        } catch (error: Exception) {
+            Log.e("DhikrOverlayReceiver", "Failed to open section: $sectionKey", error)
+        }
+    }
+
+    private fun decrementWird(
+        context: Context,
+        bodyView: TextView,
+        countdownRing: CircularRingView?,
+        countdownLabel: TextView?
+    ) {
+        try {
+            val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            val raw = prefs.getString("flutter.wird_countdown_state_v2", null) ?: return
+            val state = JSONObject(raw)
+            val target = state.optInt("targetCount", 100).coerceAtLeast(1)
+            val current = state.optInt("remainingCount", target).coerceIn(0, target)
+            val next = (current - 1).coerceAtLeast(0)
+            state.put("remainingCount", next)
+            prefs.edit().putString("flutter.wird_countdown_state_v2", state.toString()).apply()
+
+            countdownLabel?.text = "$next"
+            countdownRing?.progressFraction = next.toFloat() / target.toFloat()
+            if (next == 0) {
+                bodyView.alpha = 0.75f
+            }
+        } catch (error: Exception) {
+            Log.e("DhikrOverlayReceiver", "Failed to decrement wird", error)
         }
     }
 
@@ -1206,4 +1327,23 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 }
             }
 
-        
+            startProgressiveHighlight(
+                bodyView = bodyView,
+                fullText = body,
+                originalTextColor = text,
+                highlightColor = highlightColor,
+                wordDelayMs = highlightSpeedMs,
+                durationSeconds = durationSeconds,
+                enabled = progressiveHighlight
+            )
+
+            val dismissRunnable = Runnable { hideBannerOverlay() }
+            autoDismissRunnable = dismissRunnable
+            mainHandler.postDelayed(dismissRunnable, durationSeconds * 1000L)
+        } catch (error: Exception) {
+            Log.e("DhikrOverlayReceiver", "Banner overlay failed", error)
+            hideBannerOverlay()
+            showFallbackNotification(appContext, title, body, 8162, sectionKey, persistent = false)
+        }
+    }
+}
