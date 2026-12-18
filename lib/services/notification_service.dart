@@ -1,4 +1,4 @@
-import 'dart:async';
+Import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -188,7 +188,9 @@ class AzkariSettingsConfig {
 
   double get effectiveScale => computeBalancedAlertScale(cardScaleFactor);
 
-  double get safeFontScale => _safeDouble(appFontScale, 1.0, 0.85, 1.35);
+  double get safeFontScale {
+    return _safeDouble(appFontScale, 1.0, 0.85, 1.35);
+  }
 
   TextStyle buildTextStyle({
     double baseFontSize = 13.0,
@@ -621,14 +623,13 @@ class _WirdAlertCardWidgetState extends State<WirdAlertCardWidget>
     with SingleTickerProviderStateMixin {
   late final AnimationController _shimmerCtrl;
   late final Animation<double> _shimmerOpacity;
-  bool _isTapping = false;
 
   @override
   void initState() {
     super.initState();
     _shimmerCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 240),
+      duration: const Duration(milliseconds: 280),
     );
     _shimmerOpacity = Tween<double>(begin: 0.0, end: 0.22).animate(
       CurvedAnimation(parent: _shimmerCtrl, curve: Curves.easeOut),
@@ -683,21 +684,14 @@ class _WirdAlertCardWidgetState extends State<WirdAlertCardWidget>
         Flexible(
           child: GestureDetector(
             onTap: () async {
-              if (_isTapping) return;
-              _isTapping = true;
-              try {
-                NotificationService.resetWirdIdleDismissTimer();
-                _shimmerCtrl.forward(from: 0.0).then((_) {
-                  if (mounted) _shimmerCtrl.reverse();
-                });
-                await NotificationService.decrementWirdOnTap(
-                  openAlertCard: false,
-                  updateActiveAlert: true,
-                );
-                widget.onDecrement();
-              } finally {
-                _isTapping = false;
-              }
+              _shimmerCtrl.forward(from: 0.0).then((_) {
+                if (mounted) _shimmerCtrl.reverse();
+              });
+              await NotificationService.decrementWirdOnTap(
+                openAlertCard: false,
+                updateActiveAlert: true,
+              );
+              widget.onDecrement();
             },
             child: AnimatedBuilder(
               animation: _shimmerOpacity,
@@ -1037,8 +1031,11 @@ class NotificationService {
       if (customRaw != null && customRaw.isNotEmpty) {
         final decodedCustom = json.decode(customRaw);
         if (decodedCustom is Map) {
-          final customVal = (decodedCustom[sectionKey] ?? '').toString().trim();
-          if (customVal.isNotEmpty) return customVal;
+          final customVal =
+              (decodedCustom[sectionKey] ?? '').toString().trim();
+          if (customVal.isNotEmpty) {
+            return customVal;
+          }
         }
       }
     } catch (_) {}
@@ -1050,7 +1047,9 @@ class NotificationService {
         final decodedSelected = json.decode(selectedRaw);
         if (decodedSelected is Map) {
           final val = (decodedSelected[sectionKey] ?? '').toString().trim();
-          if (val.isNotEmpty) selectedOptionId = val;
+          if (val.isNotEmpty) {
+            selectedOptionId = val;
+          }
         }
       }
     } catch (_) {}
@@ -1106,9 +1105,11 @@ class NotificationService {
         final decoded = json.decode(tabRaw);
         if (decoded is Map<String, dynamic>) {
           final dynamic rawSec = decoded['wirdDisplaySeconds'];
-          if (rawSec is int && rawSec > 0) return rawSec.clamp(4, 300);
+          if (rawSec is int && rawSec > 0) {
+            return rawSec.clamp(4, 60);
+          }
           if (rawSec is num && rawSec.isFinite && rawSec > 0) {
-            return rawSec.round().clamp(4, 300);
+            return rawSec.round().clamp(4, 60);
           }
         }
       } catch (_) {}
@@ -1117,18 +1118,22 @@ class NotificationService {
     for (final key in _displayDurationSecondsKeys) {
       if (!prefs.containsKey(key)) continue;
       final dynamic raw = prefs.get(key);
-      if (raw is int && raw > 0) return raw.clamp(4, 300);
+      if (raw is int && raw > 0) {
+        return raw.clamp(4, 60);
+      }
       if (raw is double && raw.isFinite && raw > 0) {
-        return raw.round().clamp(4, 300);
+        return raw.round().clamp(4, 60);
       }
       if (raw is String) {
         final parsed =
             int.tryParse(raw.trim()) ?? double.tryParse(raw.trim())?.round();
-        if (parsed != null && parsed > 0) return parsed.clamp(4, 300);
+        if (parsed != null && parsed > 0) {
+          return parsed.clamp(4, 60);
+        }
       }
     }
 
-    return fallbackSeconds.clamp(4, 300);
+    return fallbackSeconds.clamp(4, 60);
   }
 
   static Future<Duration> getReappearDelayDuration() async {
@@ -1143,6 +1148,7 @@ class NotificationService {
         }
       } catch (_) {}
     }
+
     final int cfgMins = _safeInt(prefs.get('intervalMinutes'), 5, 1, 240);
     return Duration(minutes: cfgMins);
   }
@@ -1170,7 +1176,9 @@ class NotificationService {
     void addItem(dynamic raw) {
       final String cleaned = (raw ?? '').toString().trim();
       if (cleaned.isEmpty || cleaned.length > 260) return;
-      if (seen.add(cleaned)) items.add(cleaned);
+      if (seen.add(cleaned)) {
+        items.add(cleaned);
+      }
     }
 
     try {
@@ -1191,10 +1199,14 @@ class NotificationService {
             'arabic',
             'title',
           ]) {
-            if (node[key] is String) addItem(node[key]);
+            if (node[key] is String) {
+              addItem(node[key]);
+            }
           }
           for (final value in node.values) {
-            if (value is List || value is Map) walk(value);
+            if (value is List || value is Map) {
+              walk(value);
+            }
           }
         }
       }
@@ -1202,7 +1214,9 @@ class NotificationService {
       walk(decoded);
     } catch (_) {}
 
-    if (items.isNotEmpty) _cachedDataPool = items;
+    if (items.isNotEmpty) {
+      _cachedDataPool = items;
+    }
     return items;
   }
 
@@ -1214,7 +1228,9 @@ class NotificationService {
     void addText(String raw) {
       final String cleaned = raw.trim();
       if (cleaned.isEmpty) return;
-      if (seen.add(cleaned)) pool.add(cleaned);
+      if (seen.add(cleaned)) {
+        pool.add(cleaned);
+      }
     }
 
     final Set<String> hiddenIds = <String>{};
@@ -1243,7 +1259,9 @@ class NotificationService {
         final decoded = json.decode(customRaw);
         if (decoded is Map && decoded['my_notifications'] is List) {
           for (final entry in decoded['my_notifications'] as List) {
-            if (entry is Map) addText((entry['text'] ?? '').toString());
+            if (entry is Map) {
+              addText((entry['text'] ?? '').toString());
+            }
           }
         }
       } catch (_) {}
@@ -1256,7 +1274,9 @@ class NotificationService {
       }
     }
 
-    if (pool.isEmpty) return 'سبحان الله وبحمده، سبحان الله العظيم';
+    if (pool.isEmpty) {
+      return 'سبحان الله وبحمده، سبحان الله العظيم';
+    }
 
     final int savedCursor =
         prefs.getInt(_myNotificationsCursorKey) ?? _myNotificationsCursor;
@@ -1277,25 +1297,7 @@ class NotificationService {
       );
       _autoHideAlertTimer?.cancel();
       _autoHideAlertTimer = Timer(Duration(seconds: seconds), () {
-        if (_currentAlert?.isWirdReminder != true) {
-          dismissCurrentAlert();
-        }
-      });
-    }());
-  }
-
-  static void resetWirdIdleDismissTimer() {
-    _autoHideAlertTimer?.cancel();
-    _autoHideAlertTimer = null;
-    unawaited(() async {
-      final seconds = await getNotificationDisplayDurationSeconds(
-        fallbackSeconds: 15,
-      );
-      _autoHideAlertTimer?.cancel();
-      _autoHideAlertTimer = Timer(Duration(seconds: seconds), () {
-        if (_currentAlert?.isWirdReminder == true) {
-          dismissCurrentAlert();
-        }
+        dismissCurrentAlert();
       });
     }());
   }
@@ -1363,7 +1365,9 @@ class NotificationService {
     required bool isPlaying,
   }) async {
     try {
-      if (!_initialized) await init();
+      if (!_initialized) {
+        await init();
+      }
       final AndroidNotificationDetails details = AndroidNotificationDetails(
         _audioChannelId,
         'مشغل الصوت الخارجي',
@@ -1483,7 +1487,9 @@ class NotificationService {
                         .invokeMethod<bool>('didDhikrAudioFail') ==
                     true;
               } catch (_) {}
-              if (failed) break;
+              if (failed) {
+                break;
+              }
               try {
                 final snap = await _overlayChannel
                     .invokeMapMethod<String, dynamic>('getDhikrAudioProgress');
@@ -1613,7 +1619,7 @@ class NotificationService {
     await _hideAudioShadeNotification();
   }
 
-  static Future?> getAudioProgress() async {
+  static Future<Map<String, dynamic>?> getAudioProgress() async {
     try {
       if (_currentAudioSession == null) return null;
       if (_nativeAudioSession) {
@@ -1746,7 +1752,8 @@ class NotificationService {
     _routeListeners.remove(listener);
   }
 
-  static void addWirdListener(void Function(WirdCountdownState state) listener) {
+  static void addWirdListener(
+      void Function(WirdCountdownState state) listener) {
     if (!_wirdListeners.contains(listener)) _wirdListeners.add(listener);
   }
 
@@ -1857,7 +1864,10 @@ class NotificationService {
   static Future<void> init({
     void Function(String routeName)? onNavigate,
   }) async {
-    if (onNavigate != null) onNavigateToRoute = onNavigate;
+    if (onNavigate != null) {
+      onNavigateToRoute = onNavigate;
+    }
+
     await hideBlackOverlayCompletely();
 
     if (!_initialized) {
@@ -1999,7 +2009,9 @@ class NotificationService {
     } else if (response.actionId == _actionStopAudio) {
       unawaited(dismissAllAlertsAndAudioNow());
     } else if (response.actionId == _actionDismissCircle) {
-      if (response.id != null) unawaited(_plugin.cancel(response.id!));
+      if (response.id != null) {
+        unawaited(_plugin.cancel(response.id!));
+      }
     }
   }
 
@@ -2014,7 +2026,9 @@ class NotificationService {
     }
     if (response.actionId == _actionDismissCircle) {
       dismissCurrentAlert();
-      if (response.id != null) unawaited(_plugin.cancel(response.id!));
+      if (response.id != null) {
+        unawaited(_plugin.cancel(response.id!));
+      }
       return;
     }
 
@@ -2022,14 +2036,18 @@ class NotificationService {
     if (payload.startsWith('dismiss_route:')) {
       final String targetRoute = payload.replaceFirst('dismiss_route:', '');
       dismissCurrentAlert();
-      if (response.id != null) unawaited(_plugin.cancel(response.id!));
+      if (response.id != null) {
+        unawaited(_plugin.cancel(response.id!));
+      }
       navigateTo(targetRoute);
       return;
     }
 
     if (payload.startsWith('route:')) {
       final String targetRoute = payload.replaceFirst('route:', '');
-      if (response.id != null) unawaited(_plugin.cancel(response.id!));
+      if (response.id != null) {
+        unawaited(_plugin.cancel(response.id!));
+      }
       navigateTo(targetRoute);
     }
   }
@@ -2037,7 +2055,9 @@ class NotificationService {
   static void navigateTo(String routeName) {
     dismissCurrentAlert();
     _navigationStreamController.add(routeName);
-    if (onNavigateToRoute != null) onNavigateToRoute!(routeName);
+    if (onNavigateToRoute != null) {
+      onNavigateToRoute!(routeName);
+    }
     for (final listener in List.of(_routeListeners)) {
       listener(routeName);
     }
@@ -2058,8 +2078,12 @@ class NotificationService {
     _reappearTimer = null;
     await hideBlackOverlayCompletely();
     final cfg = await getSettingsConfig();
-    if (cfg.vibrationEnabled) HapticFeedback.mediumImpact();
-    if (cfg.soundEnabled) SystemSound.play(SystemSoundType.click);
+    if (cfg.vibrationEnabled) {
+      HapticFeedback.mediumImpact();
+    }
+    if (cfg.soundEnabled) {
+      SystemSound.play(SystemSoundType.click);
+    }
 
     final String nextDhikr = await getNextMyNotificationDhikr();
     final alert = ActiveDhikrAlert(
@@ -2093,8 +2117,12 @@ class NotificationService {
     _reappearTimer = null;
     await hideBlackOverlayCompletely();
     final cfg = await getSettingsConfig();
-    if (cfg.vibrationEnabled) HapticFeedback.mediumImpact();
-    if (cfg.soundEnabled) SystemSound.play(SystemSoundType.click);
+    if (cfg.vibrationEnabled) {
+      HapticFeedback.mediumImpact();
+    }
+    if (cfg.soundEnabled) {
+      SystemSound.play(SystemSoundType.click);
+    }
 
     WirdCountdownState state = await ensureWirdCountdownInitialized();
     if (customWirdText != null && customWirdText.trim().isNotEmpty) {
@@ -2134,7 +2162,10 @@ class NotificationService {
     for (final listener in List.of(_alertListeners)) {
       listener(alert);
     }
-    resetWirdIdleDismissTimer();
+
+    // Hide the wird overlay after the configured idle duration.
+    // Each tap refreshes this timer, so active counting keeps it visible.
+    _scheduleAutoDismissAfterConfiguredDuration();
   }
 
   static Future<void> triggerStyledAlert(ActiveDhikrAlert alert) async {
@@ -2161,9 +2192,7 @@ class NotificationService {
 
     final rawScalePref = _safeDouble(prefs.get(_cardScaleKey), 0.72, 0.1, 100.0);
     final double normalizedRawScale = rawScalePref > 1.02
-        ? (0.55 +
-                ((rawScalePref.clamp(0.82, 1.28) - 0.82) / (1.28 - 0.82)) *
-                    0.45)
+        ? (0.55 + ((rawScalePref.clamp(0.82, 1.28) - 0.82) / (1.28 - 0.82)) * 0.45)
             .clamp(0.55, 1.0)
         : rawScalePref.clamp(0.55, 1.0);
 
@@ -2444,7 +2473,6 @@ class NotificationService {
     bool openAlertCard = false,
     bool updateActiveAlert = true,
   }) async {
-    resetWirdIdleDismissTimer();
     final WirdCountdownState current = await ensureWirdCountdownInitialized();
     final bool completed = current.remainingCount <= 1;
     WirdCountdownState updated;
@@ -2481,9 +2509,7 @@ class NotificationService {
     }
 
     await _persistAndPublishWirdState(updated, showCountdownNotif: false);
-    if (completed) {
-      await AzkariHubService.recordWirdCompleted(delta: 1);
-    }
+    await AzkariHubService.recordWirdCompleted(delta: 1);
 
     if (openAlertCard) {
       await triggerWirdReminderAlert(
@@ -2506,6 +2532,10 @@ class NotificationService {
       for (final listener in List.of(_alertListeners)) {
         listener(refreshed);
       }
+
+      // Reset the hide timer after every wird tap. If the user pauses for
+      // the configured duration, the alert disappears; progress stays saved.
+      _scheduleAutoDismissAfterConfiguredDuration();
     }
 
     return updated;
@@ -2877,7 +2907,9 @@ class NotificationService {
         final decoded = json.decode(customRaw);
         if (decoded is Map && decoded['my_notifications'] is List) {
           for (final entry in decoded['my_notifications'] as List) {
-            if (entry is Map) addItem((entry['text'] ?? '').toString());
+            if (entry is Map) {
+              addItem((entry['text'] ?? '').toString());
+            }
           }
         }
       } catch (_) {}
@@ -2934,9 +2966,9 @@ class NotificationService {
     }
   }
 
-  static Future> _loadNotificationTabOptions() async {
+  static Future<Map<String, dynamic>> _loadNotificationTabOptions() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_notifTabStateKey);
+    final raw = prefs.getString('azkari_notif_tab_state_v1');
     if (raw == null || raw.isEmpty) return <String, dynamic>{};
     try {
       final decoded = json.decode(raw);
@@ -3098,8 +3130,8 @@ class NotificationService {
       if (!cfg.generalNotifications) return;
 
       if (cfg.periodicNotifications) {
-        final int intervalMins = _safeInt(
-            tabOptions['intervalMinutes'], cfg.intervalMinutes, 5, 180);
+        final int intervalMins =
+            _safeInt(tabOptions['intervalMinutes'], cfg.intervalMinutes, 5, 180);
         bool periodicScheduled = false;
         if (_isAndroid) {
           try {
