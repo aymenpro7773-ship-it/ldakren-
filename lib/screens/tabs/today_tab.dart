@@ -5,7 +5,6 @@ import 'dart:ui' show FontFeature;
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/hijri_events_data.dart';
@@ -95,6 +94,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
   String _locationLabel = 'توقيت اليوم';
   bool _isRefreshingPrayers = false;
   bool _isManualPrayerMode = false;
+  bool _locationUnavailable = false;
   int _hijriDayOffset = 0;
   int _animSessionId = 0;
   int _lastAnimTriggerMs = 0;
@@ -322,14 +322,140 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _cycleHijriOffset() async {
-    final int nextOffset = _hijriDayOffset == 0
-        ? 1
-        : (_hijriDayOffset == 1 ? -1 : 0);
-    final saved = await HijriDateHelper.saveOffset(nextOffset);
-    if (mounted) {
-      setState(() => _hijriDayOffset = saved);
-    }
+  void _openHijriOffsetSheet(
+    Color primary,
+    Color cardColor,
+    Color textColor,
+    Color subColor,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: cardColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          final previewInfo = HijriDateHelper.computeForDate(
+            gregorianDate: DateTime.now(),
+            dayOffset: _hijriDayOffset,
+          );
+          const options = <({int offset, String label})>[
+            (offset: -2, label: '-٢ يوم'),
+            (offset: -1, label: '-١ يوم'),
+            (offset: 0, label: 'تلقائي (0)'),
+            (offset: 1, label: '+١ يوم'),
+            (offset: 2, label: '+٢ يوم'),
+          ];
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.withOpacity(0.35),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'ضبط التاريخ الهجري حسب رؤية الهلال',
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16 * widget.appFontScale * widget.largeTextScale,
+                      color: textColor,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'التاريخ الحالي: ${previewInfo.fullArabic}',
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14 * widget.appFontScale,
+                      color: primary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: options.map((opt) {
+                      final selected = _hijriDayOffset == opt.offset;
+                      return ChoiceChip(
+                        label: Text(
+                          opt.label,
+                          style: AppTheme.resolveFontStyle(
+                            widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12.5 * widget.appFontScale,
+                            color: selected ? Colors.white : textColor,
+                          ),
+                        ),
+                        selected: selected,
+                        selectedColor: primary,
+                        onSelected: (_) async {
+                          final saved =
+                              await HijriDateHelper.saveOffset(opt.offset);
+                          if (!mounted) return;
+                          setState(() => _hijriDayOffset = saved);
+                          if (sheetCtx.mounted) {
+                            setSheetState(() {});
+                          }
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primary,
+                      foregroundColor: Colors.white,
+                    ),
+                    child: Text(
+                      'حفظ وإغلاق',
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _enableGpsAndRefresh() async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        await Geolocator.openLocationSettings();
+      } else {
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission == LocationPermission.deniedForever) {
+          await Geolocator.openAppSettings();
+        }
+      }
+    } catch (_) {}
+    await _loadPrayersAndLocation(forceAutoCompute: true);
   }
 
   Future<void> _setManualPrayerMode(bool manual) async {
@@ -429,8 +555,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                         Expanded(
                           child: Text(
                             'تعديل الأذان ومستوى الصوت لكل صلاة',
-                            style: TextStyle(
-                              fontFamily: widget.fontFamily,
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
                               fontWeight: FontWeight.bold,
                               fontSize: 16 *
                                   widget.appFontScale *
@@ -444,8 +570,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                     const SizedBox(height: 4),
                     Text(
                       'اختر طريقة الحساب المناسبة لبلدك أو اضغط على الوقت لتعديله يدوياً.',
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
                         fontSize: 12 * widget.appFontScale,
                         color: subColor,
                       ),
@@ -476,8 +602,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                                   child: Text(
                                     m.label,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: widget.fontFamily,
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
                                       fontSize: 12.5 * widget.appFontScale,
                                       fontWeight: FontWeight.w600,
                                       color: textColor,
@@ -539,8 +665,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                                   Expanded(
                                     child: Text(
                                       entry.key,
-                                      style: TextStyle(
-                                        fontFamily: widget.fontFamily,
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 14 * widget.appFontScale,
                                         color: textColor,
@@ -549,8 +675,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                                   ),
                                   Text(
                                     _formatTimeFull(entry.value),
-                                    style: TextStyle(
-                                      fontFamily: widget.fontFamily,
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13.5 * widget.appFontScale,
                                       color: primary,
@@ -587,8 +713,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                                   ),
                                   Text(
                                     _volumeLevelLabel(vol),
-                                    style: TextStyle(
-                                      fontFamily: widget.fontFamily,
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11.5 * widget.appFontScale,
                                       color: primary,
@@ -615,8 +741,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                             icon: const Icon(Icons.my_location_rounded, size: 18),
                             label: Text(
                               'حساب تلقائي',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -632,8 +758,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                             ),
                             child: Text(
                               'تم',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -700,9 +826,12 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
       }
 
       Position? resolvedPos;
+      bool missingGps = false;
       try {
         final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-        if (serviceEnabled) {
+        if (!serviceEnabled) {
+          missingGps = true;
+        } else {
           var permission = await Geolocator.checkPermission();
           if (permission == LocationPermission.denied && forceAutoCompute) {
             permission = await Geolocator.requestPermission();
@@ -722,14 +851,19 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
             } catch (_) {
               resolvedPos = lastKnown;
             }
+          } else {
+            missingGps = true;
           }
         }
-      } catch (_) {}
+      } catch (_) {
+        missingGps = true;
+      }
 
       final double lat = resolvedPos?.latitude ?? AzkariHubService.userLatitude;
       final double lng = resolvedPos?.longitude ?? AzkariHubService.userLongitude;
 
       if (resolvedPos != null) {
+        missingGps = false;
         await AzkariHubService.setUserLocation(
           latitude: resolvedPos.latitude,
           longitude: resolvedPos.longitude,
@@ -769,6 +903,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               .label;
       setState(() {
         _prayerTimes = activeTimes;
+        _locationUnavailable = missingGps;
         if (gotOnline && resolvedPos != null) {
           _locationLabel =
               'محدّث من الإنترنت • $methodName (${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)';
@@ -780,7 +915,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
         } else {
           _locationLabel = AzkariHubService.hasRealLocation
               ? 'حساب تلقائي للموقع المحفوظ ($methodName)'
-              : 'حساب فلكي تلقائي ($methodName)';
+              : 'حساب فلكي تلقائي — فعّل GPS لدقة الأذان ($methodName)';
         }
       });
     } catch (e) {
@@ -966,8 +1101,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                           children: [
                             Text(
                               'إحصائيات الذكر والتسبيح',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 17 *
                                     widget.appFontScale *
@@ -977,8 +1112,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                             ),
                             Text(
                               'مجموع التفاعل: $totalAll • أيام النشاط: $activeDays',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
                                 fontSize: 12.5 * widget.appFontScale,
                                 color: subColor,
                               ),
@@ -1038,8 +1173,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                     icon: const Icon(Icons.fingerprint_rounded),
                     label: Text(
                       'الانتقال إلى المسبحة الذكية',
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -1076,8 +1211,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
           Expanded(
             child: Text(
               label,
-              style: TextStyle(
-                fontFamily: widget.fontFamily,
+              style: AppTheme.resolveFontStyle(
+                widget.fontFamily,
                 fontWeight: FontWeight.w700,
                 fontSize: 13.5 * widget.appFontScale,
                 color: textColor,
@@ -1093,11 +1228,12 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
             child: _AnimatedNumberLabel(
               value: value,
               animKey: 'sheet-$sessionId-$label-$value',
-              style: TextStyle(
-                fontFamily: widget.fontFamily,
+              style: AppTheme.resolveFontStyle(
+                widget.fontFamily,
                 fontWeight: FontWeight.bold,
                 fontSize: 14 * widget.appFontScale,
                 color: color,
+              ).copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
@@ -1145,8 +1281,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                 const SizedBox(height: 14),
                 Text(
                   story.title,
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    widget.fontFamily,
                     fontWeight: FontWeight.bold,
                     fontSize: 18 * widget.appFontScale * widget.largeTextScale,
                     color: primary,
@@ -1155,8 +1291,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                 const SizedBox(height: 10),
                 Text(
                   story.fullText,
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    widget.fontFamily,
                     fontSize: 14.5 * widget.appFontScale,
                     height: 1.8,
                   ),
@@ -1170,8 +1306,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                   ),
                   child: Text(
                     'الفائدة: ${story.lesson}',
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
                       fontWeight: FontWeight.bold,
                       fontSize: 13.5 * widget.appFontScale,
                       color: primary,
@@ -1338,23 +1474,51 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
         children: [
           Row(
             children: [
-              Text(
-                isMorning ? 'صباح الخير والبركة' : 'مساء النور والسكينة',
-                style: TextStyle(
-                  fontFamily: widget.fontFamily,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16 * widget.appFontScale * widget.largeTextScale,
-                  color: textColor,
+              Expanded(
+                child: Text(
+                  isMorning ? 'صباح الخير والبركة' : 'مساء النور والسكينة',
+                  style: AppTheme.resolveFontStyle(
+                    widget.fontFamily,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16 * widget.appFontScale * widget.largeTextScale,
+                    color: textColor,
+                  ),
                 ),
               ),
-              const Spacer(),
-              Text(
-                hijriInfo.fullArabic,
-                style: TextStyle(
-                  fontFamily: widget.fontFamily,
-                  fontSize: 12 * widget.appFontScale,
-                  fontWeight: FontWeight.w600,
-                  color: accent,
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => _openHijriOffsetSheet(
+                  accent,
+                  cardBg,
+                  textColor,
+                  subColor,
+                ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withOpacity(0.10),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: accent.withOpacity(0.28)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        hijriInfo.fullArabic,
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
+                          fontSize: 11.5 * widget.appFontScale,
+                          fontWeight: FontWeight.w600,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(Icons.tune_rounded, size: 14, color: accent),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -1366,7 +1530,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                 child: _buildHeroCard(
                   badge: isMorning ? 'الصباح' : 'المساء',
                   title: isMorning ? 'أذكار الصباح' : 'أذكار المساء',
-                  subtitle: 'القراءة والصوت بدون نت',
+                  subtitle: 'تخصيص الوقت من الإعدادات',
                   actionText: 'ابدأ الآن',
                   icon: isMorning
                       ? Icons.wb_sunny_rounded
@@ -1401,8 +1565,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               Expanded(
                 child: Text(
                   'مواقيت الصلاة اليوم',
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    widget.fontFamily,
                     fontWeight: FontWeight.bold,
                     fontSize: 15 * widget.appFontScale,
                     color: textColor,
@@ -1412,8 +1576,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               if (sunriseTime != null)
                 Text(
                   'الشروق ${_formatTimeFull(sunriseTime)}',
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    widget.fontFamily,
                     fontSize: 11 * widget.appFontScale,
                     color: subColor,
                   ),
@@ -1454,13 +1618,51 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
             ],
           ),
           const SizedBox(height: 4),
-          Text(
-            _locationLabel,
-            style: TextStyle(
-              fontFamily: widget.fontFamily,
-              fontSize: 11 * widget.appFontScale,
-              color: subColor,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _locationLabel,
+                  style: AppTheme.resolveFontStyle(
+                    widget.fontFamily,
+                    fontSize: 11 * widget.appFontScale,
+                    color: _locationUnavailable ? secondaryAccent : subColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: _isRefreshingPrayers ? null : _enableGpsAndRefresh,
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: accent.withOpacity(0.35)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.my_location_rounded, size: 13, color: accent),
+                      const SizedBox(width: 4),
+                      Text(
+                        _locationUnavailable ? 'تفعيل GPS' : 'تحديث GPS',
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
+                          fontSize: 10.5 * widget.appFontScale,
+                          fontWeight: FontWeight.bold,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Row(
@@ -1504,8 +1706,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                           Text(
                             name,
                             maxLines: 1,
-                            style: TextStyle(
-                              fontFamily: widget.fontFamily,
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
                               fontWeight: FontWeight.bold,
                               fontSize: 11.5 * widget.appFontScale,
                               color: isNext ? Colors.white : textColor,
@@ -1514,8 +1716,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                           const SizedBox(height: 3),
                           Text(
                             _formatTimeDigits(tod),
-                            style: TextStyle(
-                              fontFamily: widget.fontFamily,
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
                               fontWeight: FontWeight.bold,
                               fontSize: 12 * widget.appFontScale,
                               color: isNext ? Colors.white : textColor,
@@ -1523,8 +1725,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                           ),
                           Text(
                             period,
-                            style: TextStyle(
-                              fontFamily: widget.fontFamily,
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
                               fontSize: 10 * widget.appFontScale,
                               color: isNext
                                   ? Colors.white.withOpacity(0.85)
@@ -1567,8 +1769,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                     Expanded(
                       child: Text(
                         'إحصائيات الذكر والتسبيح',
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
                           fontWeight: FontWeight.bold,
                           fontSize: 14 * widget.appFontScale,
                           color: textColor,
@@ -1585,8 +1787,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                       ),
                       child: Text(
                         'تفاصيل',
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
                           fontWeight: FontWeight.bold,
                           fontSize: 12 * widget.appFontScale,
                           color: accent,
@@ -1662,8 +1864,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               const SizedBox(width: 6),
               Text(
                 'خدمات أذكاري',
-                style: TextStyle(
-                  fontFamily: widget.fontFamily,
+                style: AppTheme.resolveFontStyle(
+                  widget.fontFamily,
                   fontWeight: FontWeight.bold,
                   fontSize: 15 * widget.appFontScale,
                   color: textColor,
@@ -1712,8 +1914,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
                           fontWeight: FontWeight.bold,
                           fontSize: 12 * widget.appFontScale,
                           color: textColor,
@@ -1725,8 +1927,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
                           fontSize: 10 * widget.appFontScale,
                           color: subColor,
                         ),
@@ -1764,8 +1966,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                     Expanded(
                       child: Text(
                         'في مثل هذا التاريخ (${hijriInfo.day} ${hijriInfo.monthName})',
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
                           fontWeight: FontWeight.bold,
                           fontSize: 13.5 * widget.appFontScale,
                           color: textColor,
@@ -1776,15 +1978,20 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                       tooltip:
                           'ضبط التاريخ (${_hijriDayOffset >= 0 ? '+$_hijriDayOffset' : '$_hijriDayOffset'} يوم)',
                       icon: Icon(Icons.tune_rounded, color: accent, size: 19),
-                      onPressed: _cycleHijriOffset,
+                      onPressed: () => _openHijriOffsetSheet(
+                        accent,
+                        cardBg,
+                        textColor,
+                        subColor,
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 6),
                 Text(
                   hijriEvent.title,
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    widget.fontFamily,
                     fontWeight: FontWeight.bold,
                     fontSize: 13.5 * widget.appFontScale,
                     color: accent,
@@ -1793,8 +2000,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                 const SizedBox(height: 4),
                 Text(
                   hijriEvent.summary,
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    widget.fontFamily,
                     fontSize: 12.5 * widget.appFontScale,
                     height: 1.6,
                     color: subColor,
@@ -1822,8 +2029,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                     Expanded(
                       child: Text(
                         'قصة اليوم: ${todayStory.title}',
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
                           fontWeight: FontWeight.bold,
                           fontSize: 14.5 * widget.appFontScale,
                           color: accent,
@@ -1835,8 +2042,9 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                 const SizedBox(height: 8),
                 Text(
                   todayStory.excerpt,
-                  style: GoogleFonts.amiri(
-                    fontSize: 18 * widget.appFontScale,
+                  style: AppTheme.resolveFontStyle(
+                    widget.fontFamily,
+                    fontSize: 16.5 * widget.appFontScale,
                     height: 1.7,
                     color: textColor,
                   ),
@@ -1844,8 +2052,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                 const SizedBox(height: 6),
                 Text(
                   'فائدة: ${todayStory.lesson}',
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    widget.fontFamily,
                     fontSize: 12.5 * widget.appFontScale,
                     color: subColor,
                   ),
@@ -1862,8 +2070,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                     icon: Icon(Icons.menu_book_rounded, color: accent, size: 18),
                     label: Text(
                       'قراءة القصة كاملة',
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
                         fontWeight: FontWeight.bold,
                         color: accent,
                       ),
@@ -1917,8 +2125,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                   ),
                   child: Text(
                     badge,
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
                       fontSize: 10 * widget.appFontScale,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
@@ -1942,8 +2150,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: widget.fontFamily,
+              style: AppTheme.resolveFontStyle(
+                widget.fontFamily,
                 fontWeight: FontWeight.bold,
                 fontSize: 15.5 * widget.appFontScale,
                 color: Colors.white,
@@ -1954,8 +2162,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: widget.fontFamily,
+              style: AppTheme.resolveFontStyle(
+                widget.fontFamily,
                 fontSize: 11 * widget.appFontScale,
                 color: Colors.white.withOpacity(0.84),
               ),
@@ -1972,8 +2180,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                   Expanded(
                     child: Text(
                       actionText,
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
                         fontSize: 11 * widget.appFontScale,
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
@@ -2062,11 +2270,13 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                         '$animatedCount',
                         maxLines: 1,
                         softWrap: false,
-                        style: GoogleFonts.cairo(
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
                           fontWeight: FontWeight.w800,
                           fontSize: 17.5 * widget.appFontScale,
                           height: 1.1,
                           color: isDark ? Colors.white : textColor,
+                        ).copyWith(
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -2074,8 +2284,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
                           fontWeight: FontWeight.w700,
                           fontSize: 9.8 * widget.appFontScale,
                           color: color,
