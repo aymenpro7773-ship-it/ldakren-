@@ -60,6 +60,7 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
   ActiveDhikrAlert? _activeAlert;
   int _highlightColorValue = 0xFFE11D48;
   int _highlightSpeedMs = 220;
+  int _wirdDisplaySeconds = 12;
   int _borderLineStyle = 1;
   StreamSubscription<AzkariSettingsConfig>? _settingsSub;
   StreamSubscription<ActiveDhikrAlert?>? _alertSub;
@@ -84,11 +85,16 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
       final hlColor = prefs.getInt('highlightColorValue') ?? 0xFFE11D48;
       final hlSpeed = prefs.getInt('highlightSpeedMs') ?? 220;
       final borderStyle = prefs.getInt('borderLineStyle') ?? 1;
+      final displaySecs =
+          await NotificationService.getNotificationDisplayDurationSeconds(
+        fallbackSeconds: 12,
+      );
       if (!mounted) return;
       setState(() {
         _config = cfg;
         _highlightColorValue = hlColor;
         _highlightSpeedMs = hlSpeed;
+        _wirdDisplaySeconds = displaySecs;
         _borderLineStyle = borderStyle;
       });
     } catch (_) {
@@ -173,7 +179,7 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
                   config: _config,
                   highlightColorValue: _highlightColorValue,
                   highlightSpeedMs: _highlightSpeedMs,
-                  durationSeconds: _config.wirdDisplaySeconds,
+                  durationSeconds: _wirdDisplaySeconds,
                   borderLineStyle: _borderLineStyle,
                   onDismiss: NotificationService.dismissCurrentAlert,
                   onLater: alert.allowLater
