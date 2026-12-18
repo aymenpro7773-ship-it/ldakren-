@@ -334,7 +334,6 @@ object DhikrOverlayScheduler {
         showRequestCode: Int
     ) {
         val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
-        val alarmType = if (useAlarmClock) AlarmManager.RTC_WAKEUP else AlarmManager.RTC
         try {
             if (useAlarmClock && canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 val showIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
@@ -349,32 +348,22 @@ object DhikrOverlayScheduler {
                     AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent),
                     pendingIntent
                 )
-            } else if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(
-                    alarmType,
-                    triggerAtMillis,
-                    pendingIntent
-                )
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setAndAllowWhileIdle(
-                    alarmType,
-                    triggerAtMillis,
-                    pendingIntent
-                )
             } else {
-                alarmManager.setExact(
-                    alarmType,
+                // الإشعار الدوري فقط لا يستخدم RTC_WAKEUP ولا AllowWhileIdle حفاظاً على البطارية وهدوء النوم
+                alarmManager.set(
+                    AlarmManager.RTC,
                     triggerAtMillis,
                     pendingIntent
                 )
             }
         } catch (_: SecurityException) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setAndAllowWhileIdle(
-                    alarmType,
+            try {
+                alarmManager.set(
+                    AlarmManager.RTC,
                     triggerAtMillis,
                     pendingIntent
                 )
+            } catch (_: Exception) {
             }
         }
     }
