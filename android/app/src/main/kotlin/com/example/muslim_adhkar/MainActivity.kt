@@ -519,7 +519,7 @@ class MainActivity : FlutterActivity() {
                             )
                         }
 
-                        AdhanScheduler.scheduleAllAsync(applicationContext, prayers)
+                        AdhanScheduler.scheduleAllAsync(applicationContext, prayers, force = true)
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("SCHEDULE_ERROR", e.message, null)
