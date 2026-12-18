@@ -41,15 +41,17 @@ class UnifiedAdhanEngine {
       MethodChannel('muslim_adhkar/adhan_channel');
 
   static const List<String> fivePrayers = <String>[
-    'Ø§Ù„ÙØ¬Ø±',
-    'Ø§Ù„Ø¸Ù‡Ø±',
-    'Ø§Ù„Ø¹ØµØ±',
-    'Ø§Ù„Ù…ØºØ±Ø¨',
-    'Ø§Ù„Ø¹Ø´Ø§Ø¡',
+    'الفجر',
+    'الظهر',
+    'العصر',
+    'المغرب',
+    'العشاء',
   ];
 
   static bool _initialized = false;
   static bool _isScheduling = false;
+  static bool _pendingReschedule = false;
+  static Map<String, TimeOfDay>? _pendingExplicitTimes;
   static bool _isStopping = false;
   static StreamSubscription<dynamic>? _ringSub;
   static Set<int> _activeRingingIds = <int>{};
@@ -79,7 +81,7 @@ class UnifiedAdhanEngine {
     if (idx >= 0 && idx < fivePrayers.length) {
       return fivePrayers[idx];
     }
-    return 'Ø§Ù„ØµÙ„Ø§Ø©';
+    return 'الصلاة';
   }
 
   static bool _isAdhanAlarmId(int id) =>
@@ -94,7 +96,7 @@ class UnifiedAdhanEngine {
         switch (call.method) {
           case 'onNativeAdhanStarted':
             final args = call.arguments as Map<dynamic, dynamic>?;
-            final prayerName = args?['prayerName']?.toString() ?? 'Ø§Ù„ØµÙ„Ø§Ø©';
+            final prayerName = args?['prayerName']?.toString() ?? 'الصلاة';
             final prayerTime = args?['prayerTime']?.toString() ?? '';
             final playAudio = args?['playAudio'] as bool? ?? true;
             final key = '$prayerName|$prayerTime';
@@ -131,7 +133,7 @@ class UnifiedAdhanEngine {
       });
 
       if (Platform.isAndroid) {
-        // Ø¹Ù„Ù‰ Ø£Ù†Ø¯Ø±ÙˆÙŠØ¯ Ù†Ø¹ØªÙ…Ø¯ Ø­ØµØ±ÙŠØ§Ù‹ Ø¹Ù„Ù‰ Ù…Ø­Ø±Ùƒ Android Native Ø¯ÙˆÙ† ØªÙ‡ÙŠØ¦Ø© Ù…ÙƒØªØ¨Ø© alarm Ù„ØªØ³Ø±ÙŠØ¹ Ø§Ù„ÙØªØ­
+        // على أندرويد نعتمد حصرياً على محرك Android Native دون تهيئة مكتبة alarm لتسريع الفتح
         unawaited(_ringSub?.cancel() ?? Future<void>.value());
         _ringSub = null;
       } else {
@@ -183,7 +185,7 @@ class UnifiedAdhanEngine {
     unawaited(AzkariHubService.syncPrayerTimesFromInternet(force: false));
   }
 
-  /// ÙŠÙ…ÙƒÙ† Ø§Ø³ØªØ¯Ø¹Ø§Ø¤Ù‡Ø§ Ø¹Ù†Ø¯ Ø¶ØºØ· Ø£Ø²Ø±Ø§Ø± Ø§Ù„ØµÙˆØª ÙÙŠ Flutter Ù„Ø¥ÙŠÙ‚Ø§Ù Ø§Ù„Ø£Ø°Ø§Ù† Ø¥Ø°Ø§ ÙƒØ§Ù† ÙŠØ±Ù†
+  /// يمكن استدعاؤها عند ضغط أزرار الصوت في Flutter لإيقاف الأذان إذا كان يرن
   static Future<bool> handleVolumeButtonPressed() async {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return false;
     final bool ringingNow = await isAnyAdhanCurrentlyRinging();
@@ -334,7 +336,13 @@ class UnifiedAdhanEngine {
     Map<String, TimeOfDay>? explicitTimes,
   }) async {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return false;
-    if (_isScheduling) return false;
+    if (_isScheduling) {
+      _pendingReschedule = true;
+      if (explicitTimes != null) {
+        _pendingExplicitTimes = Map<String, TimeOfDay>.from(explicitTimes);
+      }
+      return true;
+    }
     _isScheduling = true;
 
     try {
@@ -404,7 +412,7 @@ class UnifiedAdhanEngine {
         return true;
       }
 
-      // Ù…Ø³Ø§Ø± iOS: Ø¬Ø¯ÙˆÙ„Ø© 30 ÙŠÙˆÙ…Ø§Ù‹ Ø¹Ø¨Ø± Ù…ÙƒØªØ¨Ø© alarm
+      // مسار iOS: جدولة 30 يوماً عبر مكتبة alarm
       await cancelAll();
       if (!masterEnabled) return true;
 
@@ -472,10 +480,10 @@ class UnifiedAdhanEngine {
               volumeEnforced: audioEnabled,
             ),
             notificationSettings: NotificationSettings(
-              title: 'Ø­Ø§Ù† Ø§Ù„Ø¢Ù† Ù…ÙˆØ¹Ø¯ Ø£Ø°Ø§Ù† $prayerName ($timeLabel)',
+              title: 'حان الآن موعد أذان $prayerName ($timeLabel)',
               body:
-                  'Ø­ÙŽÙŠÙŽÙ‘ Ø¹ÙŽÙ„ÙŽÙ‰ Ø§Ù„ØµÙŽÙ‘Ù„ÙŽØ§Ø©Ù â€¢ Ø­ÙŽÙŠÙŽÙ‘ Ø¹ÙŽÙ„ÙŽÙ‰ Ø§Ù„Ù’ÙÙŽÙ„ÙŽØ§Ø­Ù\nØ§Ø³ØªØ¹Ø¯ Ù„Ù„ØµÙ„Ø§Ø© ÙˆØ§ØºØªÙ†Ù… Ø£Ø¬Ø± Ø§Ù„ÙˆÙ‚Øª ÙˆØ§Ù„Ø°ÙƒØ±',
-              stopButton: 'Ø¥ÙŠÙ‚Ø§Ù Ø§Ù„Ø£Ø°Ø§Ù†',
+                  'حَيَّ عَلَى الصَّلَاةِ • حَيَّ عَلَى الْفَلَاحِ\nاستعد للصلاة واغتنم أجر الوقت والذكر',
+              stopButton: 'إيقاف الأذان',
             ),
           );
 
@@ -489,6 +497,12 @@ class UnifiedAdhanEngine {
       return false;
     } finally {
       _isScheduling = false;
+      if (_pendingReschedule) {
+        final nextTimes = _pendingExplicitTimes;
+        _pendingReschedule = false;
+        _pendingExplicitTimes = null;
+        unawaited(rescheduleAll(explicitTimes: nextTimes));
+      }
     }
   }
 }
