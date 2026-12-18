@@ -136,6 +136,19 @@ class _QiblaTabState extends State<QiblaTab> with WidgetsBindingObserver {
 
   String get _activeFont => widget.fontFamily;
 
+  TextStyle _font(
+    double size, {
+    FontWeight weight = FontWeight.normal,
+    Color? color,
+  }) {
+    return AppTheme.resolveFontStyle(
+      _activeFont,
+      fontSize: size * widget.appFontScale,
+      fontWeight: weight,
+      color: color,
+    );
+  }
+
   bool get _shouldListenToCompass => widget.isActive && _isAppForeground;
 
   @override
@@ -412,19 +425,19 @@ class _QiblaTabState extends State<QiblaTab> with WidgetsBindingObserver {
                   children: [
                     Text(
                       'تحديد الموقع للقبلة (${_allCities.length} مدينة)',
-                      style: TextStyle(
-                        fontFamily: _activeFont,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15.5 * widget.appFontScale,
+                      style: _font(
+                        15.5,
+                        weight: FontWeight.bold,
                         color: primary,
                       ),
                     ),
                     const SizedBox(height: 10),
                     TextField(
+                      style: _font(13.5),
                       onChanged: (val) => setSheetState(() => query = val),
                       decoration: InputDecoration(
                         hintText: 'ابحث عن مدينة أو دولة...',
-                        hintStyle: TextStyle(fontFamily: _activeFont, fontSize: 13),
+                        hintStyle: _font(13),
                         prefixIcon: const Icon(Icons.search_rounded),
                         isDense: true,
                         border: OutlineInputBorder(
@@ -444,14 +457,14 @@ class _QiblaTabState extends State<QiblaTab> with WidgetsBindingObserver {
                             leading: Icon(Icons.location_on_outlined, color: primary),
                             title: Text(
                               cityItem.$1,
-                              style: TextStyle(
-                                fontFamily: _activeFont,
-                                fontWeight: FontWeight.w600,
+                              style: _font(
+                                13.5,
+                                weight: FontWeight.w600,
                               ),
                             ),
                             subtitle: Text(
                               '${cityItem.$2.toStringAsFixed(2)}°، ${cityItem.$3.toStringAsFixed(2)}°',
-                              style: TextStyle(fontFamily: _activeFont, fontSize: 11.5),
+                              style: _font(11.5),
                             ),
                             onTap: () async {
                               Navigator.pop(ctx);
@@ -526,18 +539,16 @@ class _QiblaTabState extends State<QiblaTab> with WidgetsBindingObserver {
                         children: [
                           Text(
                             _locationTitle,
-                            style: TextStyle(
-                              fontFamily: _activeFont,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13.5 * widget.appFontScale,
+                            style: _font(
+                              13.5,
+                              weight: FontWeight.bold,
                               color: textColor,
                             ),
                           ),
                           Text(
                             'يعمل اوفلاين (بدون انترنت) بحساب فلكي فوري',
-                            style: TextStyle(
-                              fontFamily: _activeFont,
-                              fontSize: 11.5 * widget.appFontScale,
+                            style: _font(
+                              11.5,
                               color: subColor,
                             ),
                           ),
@@ -566,7 +577,7 @@ class _QiblaTabState extends State<QiblaTab> with WidgetsBindingObserver {
                         icon: const Icon(Icons.place_rounded, size: 18),
                         label: Text(
                           'اختيار / تغيير الموقع',
-                          style: TextStyle(fontFamily: _activeFont),
+                          style: _font(13, weight: FontWeight.bold),
                         ),
                       ),
                     ),
@@ -576,9 +587,10 @@ class _QiblaTabState extends State<QiblaTab> with WidgetsBindingObserver {
                         avatar: Icon(Icons.mosque_rounded, size: 17, color: gold),
                         label: Text(
                           '${_distanceKm!.round()} كم',
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontWeight: FontWeight.bold,
+                          style: _font(
+                            12.5,
+                            weight: FontWeight.bold,
+                            color: textColor,
                           ),
                         ),
                       ),
@@ -604,9 +616,9 @@ class _QiblaTabState extends State<QiblaTab> with WidgetsBindingObserver {
                 Text(
                   'اختر موقعك او فعل GPS لعرض اتجاه القبلة فورا',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: _activeFont,
-                    fontWeight: FontWeight.bold,
+                  style: _font(
+                    14,
+                    weight: FontWeight.bold,
                     color: textColor,
                   ),
                 ),
@@ -654,10 +666,9 @@ class _QiblaTabState extends State<QiblaTab> with WidgetsBindingObserver {
                               : isAligned
                                   ? 'انت الان في اتجاه القبلة بدقة'
                                   : 'حرك الهاتف نحو السهم الذهبي للقبلة',
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12.5 * widget.appFontScale,
+                          style: _font(
+                            12.5,
+                            weight: FontWeight.bold,
                             color: activeGlowColor,
                           ),
                         ),
@@ -754,28 +765,25 @@ class _QiblaTabState extends State<QiblaTab> with WidgetsBindingObserver {
                               children: [
                                 Text(
                                   'القبلة',
-                                  style: TextStyle(
-                                    fontFamily: _activeFont,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13 * widget.appFontScale,
+                                  style: _font(
+                                    13,
+                                    weight: FontWeight.bold,
                                     color: subColor,
                                   ),
                                 ),
                                 Text(
                                   '${bearing.toStringAsFixed(1)}°',
-                                  style: TextStyle(
-                                    fontFamily: _activeFont,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 28 * widget.appFontScale,
+                                  style: _font(
+                                    28,
+                                    weight: FontWeight.bold,
                                     color: primary,
                                   ),
                                 ),
                                 if (_lat != null && _lng != null)
                                   Text(
                                     '${_lat!.toStringAsFixed(1)}°، ${_lng!.toStringAsFixed(1)}°',
-                                    style: TextStyle(
-                                      fontFamily: _activeFont,
-                                      fontSize: 10.5 * widget.appFontScale,
+                                    style: _font(
+                                      10.5,
                                       color: subColor,
                                     ),
                                   ),
@@ -856,19 +864,17 @@ class _QiblaTabState extends State<QiblaTab> with WidgetsBindingObserver {
       children: [
         Text(
           label,
-          style: TextStyle(
-            fontFamily: _activeFont,
-            fontSize: 11.5 * widget.appFontScale,
+          style: _font(
+            11.5,
             color: subColor,
           ),
         ),
         const SizedBox(height: 3),
         Text(
           value,
-          style: TextStyle(
-            fontFamily: _activeFont,
-            fontWeight: FontWeight.bold,
-            fontSize: 15 * widget.appFontScale,
+          style: _font(
+            15,
+            weight: FontWeight.bold,
             color: color,
           ),
         ),
