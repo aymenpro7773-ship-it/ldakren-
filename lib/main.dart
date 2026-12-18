@@ -25,7 +25,9 @@ void main() {
     return true;
   };
   runApp(const MuslimAdhkarApp());
-  unawaited(_initializeNotificationsSafely());
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_initializeNotificationsSafely());
+  });
 }
 
 Future<void> _initializeNotificationsSafely() async {
@@ -68,7 +70,9 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
   @override
   void initState() {
     super.initState();
-    _loadInitialConfig();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_loadInitialConfig());
+    });
     _settingsSub = NotificationService.settingsStream.listen((cfg) {
       unawaited(_refreshExtraDisplayPrefs(cfg));
     });
@@ -104,8 +108,10 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
   }
 
   Future<void> _loadInitialConfig() async {
-    final cfg = await NotificationService.getSettingsConfig();
-    await _refreshExtraDisplayPrefs(cfg);
+    try {
+      final cfg = await NotificationService.getSettingsConfig();
+      await _refreshExtraDisplayPrefs(cfg);
+    } catch (_) {}
   }
 
   ThemeMode _resolveThemeMode(AzkariSettingsConfig cfg) {
@@ -169,46 +175,49 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
         );
         return MediaQuery(
           data: scaledMedia,
-          child: Stack(
-            children: [
-              if (child != null) child,
-              if (alert != null)
-                StyledDhikrOverlayBanner(
-                  key: ValueKey(alert.id),
-                  alert: alert,
-                  config: _config,
-                  highlightColorValue: _highlightColorValue,
-                  highlightSpeedMs: _highlightSpeedMs,
-                  durationSeconds: _wirdDisplaySeconds,
-                  borderLineStyle: _borderLineStyle,
-                  onDismiss: NotificationService.dismissCurrentAlert,
-                  onLater: alert.allowLater
-                      ? () async {
-                          await NotificationService.snoozeWirdReminder(
-                            minutes: _config.wirdSnoozeMinutes,
-                          );
-                        }
-                      : null,
-                  onTapDecrementWird: alert.remainingWird != null
-                      ? () async {
-                          await NotificationService.decrementWirdOnTap(
-                            openAlertCard: false,
-                            updateActiveAlert: true,
-                          );
-                        }
-                      : null,
-                  onOpenTarget: () {
-                    final target = alert.routeTarget;
-                    NotificationService.dismissCurrentAlert();
-                    if (target == '/settings') {
-                      appNavigatorKey.currentState?.pushNamed('/settings');
-                    } else {
-                      appNavigatorKey.currentState
-                          ?.pushNamedAndRemoveUntil('/', (route) => false);
-                    }
-                  },
-                ),
-            ],
+          child: ColoredBox(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            child: Stack(
+              children: [
+                if (child != null) child,
+                if (alert != null)
+                  StyledDhikrOverlayBanner(
+                    key: ValueKey(alert.id),
+                    alert: alert,
+                    config: _config,
+                    highlightColorValue: _highlightColorValue,
+                    highlightSpeedMs: _highlightSpeedMs,
+                    durationSeconds: _wirdDisplaySeconds,
+                    borderLineStyle: _borderLineStyle,
+                    onDismiss: NotificationService.dismissCurrentAlert,
+                    onLater: alert.allowLater
+                        ? () async {
+                            await NotificationService.snoozeWirdReminder(
+                              minutes: _config.wirdSnoozeMinutes,
+                            );
+                          }
+                        : null,
+                    onTapDecrementWird: alert.remainingWird != null
+                        ? () async {
+                            await NotificationService.decrementWirdOnTap(
+                              openAlertCard: false,
+                              updateActiveAlert: true,
+                            );
+                          }
+                        : null,
+                    onOpenTarget: () {
+                      final target = alert.routeTarget;
+                      NotificationService.dismissCurrentAlert();
+                      if (target == '/settings') {
+                        appNavigatorKey.currentState?.pushNamed('/settings');
+                      } else {
+                        appNavigatorKey.currentState
+                            ?.pushNamedAndRemoveUntil('/', (route) => false);
+                      }
+                    },
+                  ),
+              ],
+            ),
           ),
         );
       },
