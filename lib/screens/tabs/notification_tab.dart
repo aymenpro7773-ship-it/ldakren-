@@ -437,8 +437,6 @@ class _NotificationTabState extends State<NotificationTab> {
     } else {
       ms = safePref;
     }
-    final int holdTicks = math.max(3, (holdMs / ms).round().clamp(3, 12));
-
     int step = 0;
     _previewHighlightTimer =
         Timer.periodic(Duration(milliseconds: ms), (timer) {
@@ -449,8 +447,6 @@ class _NotificationTabState extends State<NotificationTab> {
       step++;
       if (step <= totalWords) {
         setState(() => _previewWordCount = step);
-      } else if (step <= totalWords + holdTicks) {
-        // تثبيت لحظي عند اكتمال التلوين
       } else {
         timer.cancel();
         setState(() => _previewWordCount = 0);
@@ -1197,13 +1193,24 @@ class _NotificationTabState extends State<NotificationTab> {
         : Color(cfg.highlightColorValue);
 
     final wordMatches = RegExp(r'\S+').allMatches(safeWird).toList();
-    final int highlightEnd = (_previewWordCount <= 0 || wordMatches.isEmpty)
-        ? 0
-        : wordMatches[(_previewWordCount - 1).clamp(0, wordMatches.length - 1)]
-            .end
-            .clamp(0, safeWird.length);
-    final String litPart = safeWird.substring(0, highlightEnd);
-    final String restPart = safeWird.substring(highlightEnd);
+    final bool hasActiveWord = cfg.progressiveHighlightEnabled &&
+        _previewWordCount > 0 &&
+        _previewWordCount <= wordMatches.length &&
+        wordMatches.isNotEmpty;
+    final RegExpMatch? activeMatch =
+        hasActiveWord ? wordMatches[_previewWordCount - 1] : null;
+    final int wStart = activeMatch != null
+        ? activeMatch.start.clamp(0, safeWird.length)
+        : 0;
+    final int wEnd = activeMatch != null
+        ? activeMatch.end.clamp(wStart, safeWird.length)
+        : 0;
+    final String beforePart =
+        activeMatch != null ? safeWird.substring(0, wStart) : safeWird;
+    final String activeWordPart =
+        activeMatch != null ? safeWird.substring(wStart, wEnd) : '';
+    final String afterPart =
+        activeMatch != null ? safeWird.substring(wEnd) : '';
 
     IconData previewIconData;
     switch (cfg.iconShapeName) {
@@ -1408,13 +1415,17 @@ class _NotificationTabState extends State<NotificationTab> {
                                               color: inkColor,
                                             ),
                                             children: [
-                                              TextSpan(
-                                                text: litPart,
-                                                style: TextStyle(
-                                                  color: activeHighlightColor,
+                                              if (beforePart.isNotEmpty)
+                                                TextSpan(text: beforePart),
+                                              if (activeWordPart.isNotEmpty)
+                                                TextSpan(
+                                                  text: activeWordPart,
+                                                  style: TextStyle(
+                                                    color: activeHighlightColor,
+                                                  ),
                                                 ),
-                                              ),
-                                              TextSpan(text: restPart),
+                                              if (afterPart.isNotEmpty)
+                                                TextSpan(text: afterPart),
                                             ],
                                           ),
                                         ),
@@ -1488,13 +1499,17 @@ class _NotificationTabState extends State<NotificationTab> {
                                             color: inkColor,
                                           ),
                                           children: [
-                                            TextSpan(
-                                              text: litPart,
-                                              style: TextStyle(
-                                                color: activeHighlightColor,
+                                            if (beforePart.isNotEmpty)
+                                              TextSpan(text: beforePart),
+                                            if (activeWordPart.isNotEmpty)
+                                              TextSpan(
+                                                text: activeWordPart,
+                                                style: TextStyle(
+                                                  color: activeHighlightColor,
+                                                ),
                                               ),
-                                            ),
-                                            TextSpan(text: restPart),
+                                            if (afterPart.isNotEmpty)
+                                              TextSpan(text: afterPart),
                                           ],
                                         ),
                                       ),
