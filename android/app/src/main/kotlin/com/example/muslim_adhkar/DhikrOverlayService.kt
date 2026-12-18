@@ -1,5 +1,6 @@
 package com.example.muslim_adhkar
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,11 +13,13 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
@@ -49,6 +52,14 @@ class DhikrOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: View? = null
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val autoHideRunnable = Runnable {
+        removeOverlay()
+        try {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        } catch (_: Exception) {
+        }
+        stopSelf()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -70,6 +81,16 @@ class DhikrOverlayService : Service() {
             }
             stopSelf()
             return START_NOT_STICKY
+        }
+
+        val isAdhanReq = intent?.getBooleanExtra("isAdhan", false) == true
+        if (!isAdhanReq && intent?.action == ACTION_SHOW) {
+            val pm = getSystemService(POWER_SERVICE) as? PowerManager
+            val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+            if (pm?.isInteractive == false || km?.isKeyguardLocked == true) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
         }
 
         ensureForegroundIfNeeded()
@@ -130,41 +151,65 @@ class DhikrOverlayService : Service() {
         return (value * resources.displayMetrics.density).toInt()
     }
 
-    private fun iconGlyphFor(name: String): String {
-        return when (name) {
-            "نجمة" -> "✦"
-            "مسبحة" -> "📿"
-            "جرس" -> "🔔"
-            "مسجد" -> "🕌"
-            "هلال" -> "☾"
-            else -> "☾"
+    private fun resolveTypeface(fontName: String, bold: Boolean): Typeface {
+        return OverlayVisualHelper.resolveTypeface(this, fontName, bold)
+    }
+
+    private fun readPrefInt(
+        prefs: android.content.SharedPreferences,
+        key: String,
+        fallback: Int
+    ): Int {
+        return try {
+            val raw = prefs.all[key]
+            when (raw) {
+                is Number -> raw.toInt()
+                is String -> raw.toIntOrNull() ?: fallback
+                else -> fallback
+            }
+        } catch (_: Exception) {
+            fallback
         }
     }
 
     private fun showOverlay(intent: Intent) {
         removeOverlay()
 
+        val prefs = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
         val isAdhan = intent.getBooleanExtra("isAdhan", false)
         val title = intent.getStringExtra("title") ?: "ذكر الله"
         val body = intent.getStringExtra("body") ?: ""
         val shapeIndex = intent.getIntExtra("shapeIndex", 0)
-        val placement = intent.getStringExtra("placement") ?: "وسط الشاشة"
-        val iconShapeName = intent.getStringExtra("iconShapeName") ?: if (isAdhan) "مسجد" else "هلال"
+        val placement = intent.getStringExtra("placement") ?: "أعلى الشاشة"
+        val sideAlignment = intent.getStringExtra("sideAlignment") ?: "وسط"
+        val iconShapeName = intent.getStringExtra("iconShapeName")
+            ?: prefs.getString("flutter.iconShapeName", null)
+            ?: if (isAdhan) "مسجد" else "هلال"
+        val fontFamily = intent.getStringExtra("fontFamily")
+            ?: prefs.getString("flutter.alertFontFamily", null)
+            ?: "Cairo"
         val showOrnaments = intent.getBooleanExtra("showOrnaments", true)
-        val scale = intent.getDoubleExtra("scale", 1.0).coerceIn(0.75, 1.35).toFloat()
+        val borderLineStyle = intent.getIntExtra(
+            "borderLineStyle",
+            readPrefInt(prefs, "flutter.borderLineStyle", 1)
+        ).coerceIn(0, 2)
+        val scale = intent.getDoubleExtra("scale", 1.0).coerceIn(0.65, 1.35).toFloat()
+        val durationSeconds = intent.getIntExtra(
+            "durationSeconds",
+            if (isAdhan) 0 else readPrefInt(prefs, "flutter.wirdDisplaySeconds", 12)
+        )
 
-        val primaryColor = intent.getIntExtra(
-            "primaryColor", if (isAdhan) 0xFF047857.toInt() else 0xFF0F766E.toInt()
-        )
-        val surfaceColor = intent.getIntExtra(
-            "surfaceColor", Color.WHITE
-        )
-        val borderColor = intent.getIntExtra(
-            "borderColor", if (isAdhan) 0xFFD97706.toInt() else 0xFF2DD4BF.toInt()
-        )
-        val textColor = intent.getIntExtra(
-            "textColor", 0xFF102A27.toInt()
-        )
+        val defaultPrimary = if (isAdhan) 0xFF047857.toInt() else readPrefInt(prefs, "flutter.primaryColorValue", 0xFFEA580C.toInt())
+        val defaultSurface = if (isAdhan) Color.WHITE else readPrefInt(prefs, "flutter.templateColorValue", Color.WHITE)
+        val defaultBorder = if (isAdhan) 0xFFD97706.toInt() else defaultPrimary
+        val defaultText = if (isAdhan) 0xFF102A27.toInt() else readPrefInt(prefs, "flutter.textColorValue", 0xFF0A192F.toInt())
+        val defaultIcon = if (isAdhan) 0xFF047857.toInt() else readPrefInt(prefs, "flutter.iconColorValue", 0xFF14B8A6.toInt())
+
+        val primaryColor = intent.getIntExtra("primaryColor", defaultPrimary)
+        val surfaceColor = intent.getIntExtra("surfaceColor", defaultSurface)
+        val borderColor = intent.getIntExtra("borderColor", defaultBorder)
+        val textColor = intent.getIntExtra("textColor", defaultText)
+        val iconColor = intent.getIntExtra("iconColor", defaultIcon)
 
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         windowManager = wm
@@ -181,6 +226,11 @@ class DhikrOverlayService : Service() {
             "أسفل الشاشة" -> Gravity.BOTTOM
             else -> Gravity.CENTER_VERTICAL
         }
+        val horizontalGravity = when (sideAlignment) {
+            "يمين" -> Gravity.END
+            "يسار" -> Gravity.START
+            else -> Gravity.CENTER_HORIZONTAL
+        }
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -190,7 +240,7 @@ class DhikrOverlayService : Service() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = verticalGravity or Gravity.CENTER_HORIZONTAL
+            gravity = verticalGravity or horizontalGravity
             y = if (verticalGravity == Gravity.CENTER_VERTICAL) 0 else dp(40)
         }
 
@@ -201,6 +251,11 @@ class DhikrOverlayService : Service() {
             3 -> 28
             else -> 20
         }
+        val strokeDp = when (borderLineStyle) {
+            2 -> 3
+            1 -> 2
+            else -> 1
+        }
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -210,34 +265,64 @@ class DhikrOverlayService : Service() {
             background = GradientDrawable().apply {
                 setColor(surfaceColor)
                 cornerRadius = dp(radiusDp).toFloat()
-                setStroke(dp(2), borderColor)
+                setStroke(dp(strokeDp), borderColor)
             }
 
             elevation = dp(12).toFloat()
         }
 
-        val headerText = buildString {
-            append(iconGlyphFor(iconShapeName))
-            append("  ")
-            append(title)
-            if (showOrnaments) {
-                append("  ✦")
-            }
-        }
-
-        val titleView = TextView(this).apply {
-            text = headerText
-            textSize = 17f * scale
-            setTextColor(primaryColor)
-            typeface = Typeface.DEFAULT_BOLD
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(8))
         }
 
+        val bodyTextSp = (16.0f * scale).coerceIn(13.0f, 22.0f)
+        val badgePx = dp((bodyTextSp * 1.90f).toInt().coerceIn(24, 42))
+        val innerPad = (badgePx * 0.18f).toInt().coerceAtLeast(3)
+        val iconBadge = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(iconColor)
+                if (shapeIndex == 2) {
+                    cornerRadius = dp(7).toFloat()
+                } else {
+                    shape = GradientDrawable.OVAL
+                }
+            }
+            setPadding(innerPad, innerPad, innerPad, innerPad)
+            addView(
+                OverlayVectorIconView(
+                    this@DhikrOverlayService,
+                    iconShapeName,
+                    OverlayVisualHelper.contrastingInkFor(iconColor)
+                ),
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        headerRow.addView(
+            iconBadge,
+            LinearLayout.LayoutParams(badgePx, badgePx).apply {
+                marginEnd = dp(8)
+            }
+        )
+
+        val titleView = TextView(this).apply {
+            text = if (showOrnaments) "$title  ✦" else title
+            textSize = (17.5f * scale).coerceIn(14.0f, 24.0f)
+            setTextColor(primaryColor)
+            typeface = resolveTypeface(fontFamily, bold = true)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headerRow.addView(titleView)
+
         val bodyView = TextView(this).apply {
             text = body
-            textSize = 15f * scale
+            textSize = bodyTextSp
             setTextColor(textColor)
+            typeface = resolveTypeface(fontFamily, bold = false)
             gravity = Gravity.CENTER
             setLineSpacing(dp(4).toFloat(), 1f)
             setPadding(dp(4), dp(4), dp(4), dp(12))
@@ -253,7 +338,7 @@ class DhikrOverlayService : Service() {
                 text = "إيقاف الأذان"
                 textSize = 13.5f
                 setTextColor(Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
+                typeface = resolveTypeface(fontFamily, bold = true)
                 background = GradientDrawable().apply {
                     setColor(0xFFDC2626.toInt())
                     cornerRadius = dp(14).toFloat()
@@ -281,6 +366,7 @@ class DhikrOverlayService : Service() {
             val closeButton = Button(this).apply {
                 text = "إغلاق"
                 textSize = 13f * scale
+                typeface = resolveTypeface(fontFamily, bold = true)
                 setOnClickListener {
                     removeOverlay()
                     ServiceCompat.stopForeground(this@DhikrOverlayService, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -299,6 +385,7 @@ class DhikrOverlayService : Service() {
             text = "فتح التطبيق"
             textSize = 13f * scale
             setTextColor(primaryColor)
+            typeface = resolveTypeface(fontFamily, bold = true)
             background = GradientDrawable().apply {
                 setColor(0x14000000)
                 cornerRadius = dp(14).toFloat()
@@ -323,7 +410,7 @@ class DhikrOverlayService : Service() {
             LinearLayout.LayoutParams(0, dp(44), 1f)
         )
 
-        card.addView(titleView)
+        card.addView(headerRow)
         card.addView(bodyView)
         card.addView(buttons)
 
@@ -336,12 +423,17 @@ class DhikrOverlayService : Service() {
         try {
             overlayView = wrapper
             wm.addView(wrapper, params)
+            if (!isAdhan && durationSeconds > 0) {
+                val safeMs = durationSeconds.coerceIn(4, 180) * 1000L
+                mainHandler.postDelayed(autoHideRunnable, safeMs)
+            }
         } catch (_: Exception) {
             overlayView = null
         }
     }
 
     private fun removeOverlay() {
+        mainHandler.removeCallbacks(autoHideRunnable)
         val view = overlayView ?: return
         try {
             windowManager?.removeView(view)
