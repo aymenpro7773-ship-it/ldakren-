@@ -210,29 +210,68 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _refreshStats();
     });
 
-    // تأجيل الأعمال الثقيلة لما بعد أول إطار لتقليل الشاشة البيضاء عند الفتح.
+    // اترك Flutter يرسم الواجهة الرئيسية أولاً، ثم ابدأ قراءة البيانات
+    // والخدمات الخلفية على مراحل حتى لا تتنافس كلها مع أول إطار عند فتح التطبيق.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(FastingService.isFastingTabVisible().then((visible) {
-        if (mounted && visible != _showFastingTab) {
-          setState(() {
-            _showFastingTab = visible;
-            if (!visible && _tabIndex >= 6) _tabIndex = 5;
-          });
-        }
-      }));
-      unawaited(_suppressBlackBar());
-      unawaited(_refreshStats());
-      unawaited(_loadInitialAppSettings());
-      _reschedulePeriodicAlert();
-      _consumePendingSection();
-      AdhanNotificationController.startBackgroundWatch(
-        loadPrayerTimesFn: _loadPrayerSlots,
-      );
-      Future<void>.delayed(const Duration(milliseconds: 650), () {
-        if (mounted) _showStartupMessages();
+
+      Future<void>.delayed(const Duration(milliseconds: 250), () async {
+        if (!mounted) return;
+
+        unawaited(_loadFastingVisibilitySafely());
+        unawaited(_suppressBlackBar());
+        unawaited(_loadInitialAppSettingsSafely());
+        unawaited(_refreshStatsSafely());
+
+        // بدء مراقبة الأذان بعد تهيئة أولية خفيفة، وليس مع أول إطار.
+        Future<void>.delayed(const Duration(milliseconds: 500), () {
+          if (!mounted) return;
+          try {
+            AdhanNotificationController.startBackgroundWatch(
+              loadPrayerTimesFn: _loadPrayerSlots,
+            );
+          } catch (e, st) {
+            debugPrint('Azkari startup prayer watcher error: $e\\n$st');
+          }
+        });
+
+        unawaited(_consumePendingSection());
+        _reschedulePeriodicAlert();
+
+        Future<void>.delayed(const Duration(milliseconds: 650), () {
+          if (mounted) unawaited(_showStartupMessages());
+        });
       });
     });
+  }
+
+  Future<void> _loadFastingVisibilitySafely() async {
+    try {
+      final visible = await FastingService.isFastingTabVisible();
+      if (!mounted || visible == _showFastingTab) return;
+      setState(() {
+        _showFastingTab = visible;
+        if (!visible && _tabIndex >= 6) _tabIndex = 5;
+      });
+    } catch (e, st) {
+      debugPrint('Azkari fasting-tab startup load error: $e\\n$st');
+    }
+  }
+
+  Future<void> _loadInitialAppSettingsSafely() async {
+    try {
+      await _loadInitialAppSettings();
+    } catch (e, st) {
+      debugPrint('Azkari settings startup load error: $e\\n$st');
+    }
+  }
+
+  Future<void> _refreshStatsSafely() async {
+    try {
+      await _refreshStats();
+    } catch (e, st) {
+      debugPrint('Azkari stats startup refresh error: $e\\n$st');
+    }
   }
 
   Future<void> _consumePendingSection() async {
@@ -616,15 +655,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _suppressBlackBar() async {
-    for (final method in const [
-      'hideFloatingDhikr',
-      'hideOverlay',
-      'stopOverlayService',
-    ]) {
-      try {
-        await _overlayChannel.invokeMethod(method);
-      } catch (_) {}
-    }
+    // لا تنتظر استدعاء القناة واحداً بعد الآخر؛ قد يتأخر أحدها على بعض الأجهزة.
+    await Future.wait<void>(
+      const [
+        'hideFloatingDhikr',
+        'hideOverlay',
+        'stopOverlayService',
+      ].map((method) async {
+        try {
+          await _overlayChannel.invokeMethod<void>(method);
+        } catch (_) {
+          // القناة/الخدمة قد لا تكون جاهزة بعد تشغيل التطبيق، وهذا غير قاتل.
+        }
+      }),
+    );
   }
 
   Future<List<PrayerSlot>> _loadPrayerSlots() async {
@@ -651,8 +695,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _refreshStats() async {
     final int reqSeq = ++_statsRefreshSeq;
     final results = await Future.wait<dynamic>([
-      AzkariHubService.getTotalStats(),
-      AzkariHubService.getTasbihCount(),
+      AzkariHubService.getTotalStats().catchError((_) => <String, int>{}),
+      AzkariHubService.getTasbihCount().catchError((_) => 0),
     ]);
     if (!mounted || reqSeq != _statsRefreshSeq) return;
     final dynamic total = results[0];
