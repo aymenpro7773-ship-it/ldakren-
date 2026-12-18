@@ -84,11 +84,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<RegExpMatch> _alertWordMatches = const [];
   int _alertActiveWordIndex = -1;
   double _circleAudioProgress = 0.0;
+  static const String _morningTriggeredDayPref = 'azkari_last_morning_circle_day_v1';
+  static const String _eveningTriggeredDayPref = 'azkari_last_evening_circle_day_v1';
+  static const String _morningDismissedDayPref = 'azkari_dismissed_morning_circle_day_v1';
+  static const String _eveningDismissedDayPref = 'azkari_dismissed_evening_circle_day_v1';
+  static const String _fridayTriggeredDayPref = 'azkari_last_friday_circle_day_v1';
+
   String? _lastTriggeredMorningDayKey;
   String? _lastTriggeredEveningDayKey;
   String? _dismissedMorningDayKey;
   String? _dismissedEveningDayKey;
   String? _lastTriggeredFridayDayKey;
+  bool _initialSettingsLoaded = false;
+  bool _generalNotifsEnabled = true;
+  bool _morningNotifsEnabled = true;
+  bool _eveningNotifsEnabled = true;
   int _statsRefreshSeq = 0;
 
   ({
@@ -184,7 +194,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _refreshStats();
     _loadInitialAppSettings();
     _reschedulePeriodicAlert();
-    _startMorningEveningWatch();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _consumePendingSection();
       Future<void>.delayed(const Duration(milliseconds: 550), () {
@@ -265,6 +274,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final raw = prefs.getString('azkari_settings_tab_state_v1');
       final rawSound = prefs.getBool('notifSoundEnabled');
       final rawVibration = prefs.getBool('notifVibrationEnabled');
+      final bool generalEnabled = prefs.getBool('generalNotifications') ?? true;
+      final bool morningEnabled = prefs.getBool('morningNotifications') ?? true;
+      final bool eveningEnabled = prefs.getBool('eveningNotifications') ?? true;
+      final String? savedTriggeredMorning =
+          prefs.getString(_morningTriggeredDayPref);
+      final String? savedTriggeredEvening =
+          prefs.getString(_eveningTriggeredDayPref);
+      final String? savedDismissedMorning =
+          prefs.getString(_morningDismissedDayPref);
+      final String? savedDismissedEvening =
+          prefs.getString(_eveningDismissedDayPref);
+      final String? savedTriggeredFriday =
+          prefs.getString(_fridayTriggeredDayPref);
+
       var next = _appSettings.copyWith(
         notifSoundEnabled: rawSound ?? _appSettings.notifSoundEnabled,
         notifVibrationEnabled:
@@ -310,8 +333,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       }
       if (!mounted) return;
-      setState(() => _appSettings = next);
-      _checkMorningEveningSchedule();
+      setState(() {
+        _appSettings = next;
+        _generalNotifsEnabled = generalEnabled;
+        _morningNotifsEnabled = morningEnabled;
+        _eveningNotifsEnabled = eveningEnabled;
+        _lastTriggeredMorningDayKey ??= savedTriggeredMorning;
+        _lastTriggeredEveningDayKey ??= savedTriggeredEvening;
+        _dismissedMorningDayKey ??= savedDismissedMorning;
+        _dismissedEveningDayKey ??= savedDismissedEvening;
+        _lastTriggeredFridayDayKey ??= savedTriggeredFriday;
+        _initialSettingsLoaded = true;
+      });
+      _startMorningEveningWatch();
+    } catch (_) {
+      if (mounted) {
+        _initialSettingsLoaded = true;
+        _startMorningEveningWatch();
+      }
+    }
+  }
+
+  Future<void> _persistCircleDayKey(String prefKey, String dayKey) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(prefKey, dayKey);
     } catch (_) {}
   }
 
@@ -325,7 +371,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _checkMorningEveningSchedule() {
-    if (!mounted) return;
+    if (!mounted || !_initialSettingsLoaded) return;
     final now = DateTime.now();
     final dayKey = '${now.year}-${now.month}-${now.day}';
     final nowMinutes = now.hour * 60 + now.minute;
@@ -337,6 +383,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     final bool inEveningWindow =
         _isEveningScheduleWindow(nowMinutes, mMinutes, eMinutes);
+    final bool atMorningMinute =
+        nowMinutes >= mMinutes && nowMinutes <= (mMinutes + 1);
+    final bool atEveningMinute =
+        nowMinutes >= eMinutes && nowMinutes <= (eMinutes + 1);
 
     if (inEveningWindow) {
       if (_primaryAlert?.isMorningEveningCircle == true &&
@@ -344,9 +394,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           !_primaryAlert!.isFriday) {
         setState(() => _primaryAlert = null);
       }
-      if (_lastTriggeredEveningDayKey != dayKey &&
+      if (_generalNotifsEnabled &&
+          _eveningNotifsEnabled &&
+          atEveningMinute &&
+          _lastTriggeredEveningDayKey != dayKey &&
           _dismissedEveningDayKey != dayKey) {
         _lastTriggeredEveningDayKey = dayKey;
+        unawaited(_persistCircleDayKey(_eveningTriggeredDayPref, dayKey));
         showEveningAdhkarCircleAlert();
       }
     } else {
@@ -355,18 +409,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           !_primaryAlert!.isFriday) {
         setState(() => _primaryAlert = null);
       }
-      if (_lastTriggeredMorningDayKey != dayKey &&
+      if (_generalNotifsEnabled &&
+          _morningNotifsEnabled &&
+          atMorningMinute &&
+          _lastTriggeredMorningDayKey != dayKey &&
           _dismissedMorningDayKey != dayKey) {
         _lastTriggeredMorningDayKey = dayKey;
+        unawaited(_persistCircleDayKey(_morningTriggeredDayPref, dayKey));
         showMorningAdhkarCircleAlert();
       }
     }
 
-    if (now.weekday == DateTime.friday &&
+    if (_generalNotifsEnabled &&
+        now.weekday == DateTime.friday &&
         nowMinutes >= (8 * 60) &&
         nowMinutes <= (8 * 60 + 1) &&
         _lastTriggeredFridayDayKey != dayKey) {
       _lastTriggeredFridayDayKey = dayKey;
+      unawaited(_persistCircleDayKey(_fridayTriggeredDayPref, dayKey));
       showFridayAdhkarCircleAlert();
     }
   }
@@ -376,6 +436,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _checkMorningEveningSchedule();
     _periodWatchTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       _checkMorningEveningSchedule();
+      unawaited(AzkariHubService.syncNativePendingStats());
     });
   }
 
@@ -447,10 +508,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         return;
       }
       if (step < _alertWordMatches.length) {
-        setState(() => _alertActiveWordIndex = step + 1);
+        setState(() => _alertActiveWordIndex = step);
         step++;
       } else {
         timer.cancel();
+        setState(() => _alertActiveWordIndex = -1);
       }
     });
   }
@@ -1129,6 +1191,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               }
               _primaryAlert = null;
             });
+            if (!friday && evening) {
+              unawaited(_persistCircleDayKey(_eveningDismissedDayPref, dayKey));
+            } else if (!friday) {
+              unawaited(_persistCircleDayKey(_morningDismissedDayPref, dayKey));
+            }
           },
           customBorder: const CircleBorder(),
           child: Container(
@@ -1259,14 +1326,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       required double fontSize,
     }) {
       if (_notifConfig.progressiveHighlightEnabled &&
-          _alertActiveWordIndex > 0 &&
+          _alertActiveWordIndex >= 0 &&
+          _alertActiveWordIndex < _alertWordMatches.length &&
           _alertWordMatches.isNotEmpty) {
-        final matchIdx = (_alertActiveWordIndex - 1)
-            .clamp(0, _alertWordMatches.length - 1);
-        final highlightEnd =
-            _alertWordMatches[matchIdx].end.clamp(0, alert.body.length);
-        final litPart = alert.body.substring(0, highlightEnd);
-        final restPart = alert.body.substring(highlightEnd);
+        final match = _alertWordMatches[_alertActiveWordIndex];
+        final wStart = match.start.clamp(0, alert.body.length);
+        final wEnd = match.end.clamp(wStart, alert.body.length);
+        final beforePart = alert.body.substring(0, wStart);
+        final activeWord = alert.body.substring(wStart, wEnd);
+        final afterPart = alert.body.substring(wEnd);
         return RichText(
           textAlign: align,
           maxLines: maxLines,
@@ -1274,12 +1342,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           text: TextSpan(
             style: _resolveAlertBodyStyle(fontSize, customInk),
             children: [
-              if (litPart.isNotEmpty)
+              if (beforePart.isNotEmpty) TextSpan(text: beforePart),
+              if (activeWord.isNotEmpty)
                 TextSpan(
-                  text: litPart,
+                  text: activeWord,
                   style: _resolveAlertBodyStyle(fontSize, highlightColor),
                 ),
-              if (restPart.isNotEmpty) TextSpan(text: restPart),
+              if (afterPart.isNotEmpty) TextSpan(text: afterPart),
             ],
           ),
         );
@@ -1585,7 +1654,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         appFontScale: _appSettings.appFontScale,
         config: _notifConfig,
         onConfigChanged: (nextCfg) {
-          setState(() => _notifConfig = nextCfg);
+          setState(() {
+            _notifConfig = nextCfg;
+          });
           _reschedulePeriodicAlert();
           AdhanNotificationController.syncAndCheckPrayers(
             loadPrayerTimesFn: _loadPrayerSlots,
@@ -1613,14 +1684,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           await FastingService.setFastingTabVisible(visible);
         },
         onStateChanged: (nextState) async {
+          final bool morningChanged =
+              _appSettings.morningAdhkarTime != nextState.morningAdhkarTime;
+          final bool eveningChanged =
+              _appSettings.eveningAdhkarTime != nextState.eveningAdhkarTime;
           setState(() {
             _appSettings = nextState;
-            _lastTriggeredMorningDayKey = null;
-            _lastTriggeredEveningDayKey = null;
-            _dismissedMorningDayKey = null;
-            _dismissedEveningDayKey = null;
+            if (morningChanged) {
+              _lastTriggeredMorningDayKey = null;
+              _dismissedMorningDayKey = null;
+            }
+            if (eveningChanged) {
+              _lastTriggeredEveningDayKey = null;
+              _dismissedEveningDayKey = null;
+            }
           });
-          _startMorningEveningWatch();
+          if (morningChanged || eveningChanged) {
+            try {
+              final prefs = await SharedPreferences.getInstance();
+              if (morningChanged) {
+                await prefs.remove(_morningTriggeredDayPref);
+                await prefs.remove(_morningDismissedDayPref);
+              }
+              if (eveningChanged) {
+                await prefs.remove(_eveningTriggeredDayPref);
+                await prefs.remove(_eveningDismissedDayPref);
+              }
+            } catch (_) {}
+          }
+          if (_initialSettingsLoaded) {
+            _startMorningEveningWatch();
+          }
           if (!nextState.adhanNotificationEnabled) {
             await AdhanNotificationController.dismissActiveAlert(
                 stopAudio: true);
@@ -1634,7 +1728,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const SettingsScreen()),
-          ).then((_) => _refreshStats());
+          ).then((_) async {
+            await _loadInitialAppSettings();
+            await _refreshStats();
+          });
         },
       ),
     ];
