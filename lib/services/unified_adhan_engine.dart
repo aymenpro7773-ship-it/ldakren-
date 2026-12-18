@@ -15,11 +15,13 @@ class AdhanRingEvent {
   final String prayerName;
   final String timeLabel;
   final bool playAudio;
+  final bool triggeredByNative;
 
   const AdhanRingEvent({
     required this.prayerName,
     required this.timeLabel,
     required this.playAudio,
+    this.triggeredByNative = false,
   });
 }
 
@@ -52,6 +54,8 @@ class UnifiedAdhanEngine {
   static StreamSubscription<dynamic>? _ringSub;
   static Set<int> _activeRingingIds = <int>{};
   static Timer? _autoStopRingingTimer;
+  static String? _lastNativeRingKey;
+  static DateTime? _lastNativeRingAt;
 
   static final StreamController<AdhanRingEvent> _ringEventController =
       StreamController<AdhanRingEvent>.broadcast();
@@ -81,6 +85,17 @@ class UnifiedAdhanEngine {
   static bool _isAdhanAlarmId(int id) =>
       id >= _alarmIdBase && id < _alarmIdBase + 500;
 
+  static Future<void> _clearPluginAdhanAlarms() async {
+    try {
+      final existing = await Alarm.getAlarms();
+      for (final item in existing) {
+        if (_isAdhanAlarmId(item.id)) {
+          await Alarm.stop(item.id);
+        }
+      }
+    } catch (_) {}
+  }
+
   static Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
@@ -88,6 +103,33 @@ class UnifiedAdhanEngine {
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       _adhanChannel.setMethodCallHandler((call) async {
         switch (call.method) {
+          case 'onNativeAdhanStarted':
+            final args = call.arguments as Map<dynamic, dynamic>?;
+            final prayerName = args?['prayerName']?.toString() ?? 'الصلاة';
+            final prayerTime = args?['prayerTime']?.toString() ?? '';
+            final playAudio = args?['playAudio'] as bool? ?? true;
+            final key = '$prayerName|$prayerTime';
+            final now = DateTime.now();
+            final isDup = _lastNativeRingKey == key &&
+                _lastNativeRingAt != null &&
+                now.difference(_lastNativeRingAt!) < const Duration(seconds: 30);
+            if (!isDup) {
+              _lastNativeRingKey = key;
+              _lastNativeRingAt = now;
+              _ringEventController.add(
+                AdhanRingEvent(
+                  prayerName: prayerName,
+                  timeLabel: prayerTime,
+                  playAudio: playAudio,
+                  triggeredByNative: true,
+                ),
+              );
+              _autoStopRingingTimer?.cancel();
+              _autoStopRingingTimer = Timer(const Duration(minutes: 4), () {
+                unawaited(stopRingingAdhan(notifyNative: true));
+              });
+            }
+            break;
           case 'volumeStopAdhanRequested':
           case 'stopAdhan':
           case 'stopAdhanAudio':
@@ -100,44 +142,55 @@ class UnifiedAdhanEngine {
       });
 
       await Alarm.init();
-      _ringSub?.cancel();
-      _ringSub = Alarm.ringing.listen((alarmSet) {
-        final nextIds = <int>{};
-        for (final item in alarmSet.alarms) {
-          if (_isAdhanAlarmId(item.id)) {
-            nextIds.add(item.id);
-            if (!_activeRingingIds.contains(item.id)) {
-              final prayerName = _prayerNameFromAlarmId(item.id);
-              final timeLabel =
-                  _format24(TimeOfDay.fromDateTime(item.dateTime));
-              final vol = item.volumeSettings.volume ?? 0.85;
-              _ringEventController.add(
-                AdhanRingEvent(
-                  prayerName: prayerName,
-                  timeLabel: timeLabel,
-                  playAudio: vol > 0.0,
-                ),
-              );
-              _autoStopRingingTimer?.cancel();
-              _autoStopRingingTimer = Timer(const Duration(minutes: 4), () {
-                unawaited(stopRingingAdhan());
-              });
+
+      if (Platform.isAndroid) {
+        // على أندرويد نعتمد حصرياً على محرك Android Native لمنع تعدد الأذان في الوقت نفسه
+        unawaited(_ringSub?.cancel() ?? Future<void>.value());
+        _ringSub = null;
+        try {
+          await _clearPluginAdhanAlarms();
+        } catch (_) {}
+      } else {
+        _ringSub?.cancel();
+        _ringSub = Alarm.ringing.listen((alarmSet) {
+          final nextIds = <int>{};
+          for (final item in alarmSet.alarms) {
+            if (_isAdhanAlarmId(item.id)) {
+              nextIds.add(item.id);
+              if (!_activeRingingIds.contains(item.id)) {
+                final prayerName = _prayerNameFromAlarmId(item.id);
+                final timeLabel =
+                    _format24(TimeOfDay.fromDateTime(item.dateTime));
+                final vol = item.volumeSettings.volume ?? 0.85;
+                _ringEventController.add(
+                  AdhanRingEvent(
+                    prayerName: prayerName,
+                    timeLabel: timeLabel,
+                    playAudio: vol > 0.0,
+                    triggeredByNative: false,
+                  ),
+                );
+                _autoStopRingingTimer?.cancel();
+                _autoStopRingingTimer = Timer(const Duration(minutes: 4), () {
+                  unawaited(stopRingingAdhan());
+                });
+              }
             }
           }
-        }
-        final bool hadActive = _activeRingingIds.isNotEmpty;
-        _activeRingingIds = nextIds;
-        if (hadActive && _activeRingingIds.isEmpty) {
-          _autoStopRingingTimer?.cancel();
-          _autoStopRingingTimer = null;
-          if (!_isStopping) {
-            unawaited(stopRingingAdhan(notifyNative: true));
+          final bool hadActive = _activeRingingIds.isNotEmpty;
+          _activeRingingIds = nextIds;
+          if (hadActive && _activeRingingIds.isEmpty) {
+            _autoStopRingingTimer?.cancel();
+            _autoStopRingingTimer = null;
+            if (!_isStopping) {
+              unawaited(stopRingingAdhan(notifyNative: true));
+            }
+          } else if (_activeRingingIds.isEmpty) {
+            _autoStopRingingTimer?.cancel();
+            _autoStopRingingTimer = null;
           }
-        } else if (_activeRingingIds.isEmpty) {
-          _autoStopRingingTimer?.cancel();
-          _autoStopRingingTimer = null;
-        }
-      });
+        });
+      }
     }
 
     await AzkariHubService.loadSavedLocation();
@@ -156,6 +209,14 @@ class UnifiedAdhanEngine {
 
   static Future<bool> isAnyAdhanCurrentlyRinging() async {
     if (_activeRingingIds.isNotEmpty) return true;
+    if (!kIsWeb && Platform.isAndroid) {
+      try {
+        final nativePlaying =
+            await _adhanChannel.invokeMethod<bool>('isNativeAdhanPlaying') ??
+                false;
+        if (nativePlaying) return true;
+      } catch (_) {}
+    }
     try {
       final existing = await Alarm.getAlarms();
       for (final item in existing) {
@@ -202,6 +263,8 @@ class UnifiedAdhanEngine {
 
     _autoStopRingingTimer?.cancel();
     _autoStopRingingTimer = null;
+    _lastNativeRingKey = null;
+    _lastNativeRingAt = null;
 
     try {
       final now = DateTime.now();
@@ -219,7 +282,6 @@ class UnifiedAdhanEngine {
         }
       }
 
-      // إيقاف أي إنذارات مسجلة في _activeRingingIds حتى لو اختفت من getAlarms
       for (final id in List<int>.from(_activeRingingIds)) {
         try {
           await Alarm.stop(id);
@@ -291,6 +353,63 @@ class UnifiedAdhanEngine {
       final prefs = await SharedPreferences.getInstance();
       final masterEnabled = prefs.getBool(_masterEnabledKey) ?? true;
 
+      if (Platform.isAndroid) {
+        // إزالة أي منبهات متبقية من مكتبة alarm على أندرويد لمنع التكرار
+        await _clearPluginAdhanAlarms();
+        if (!masterEnabled) {
+          try {
+            await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
+          } catch (_) {}
+          return true;
+        }
+
+        final manualMode = await AzkariHubService.isManualPrayerModeEnabled();
+        final fallbackTimes =
+            explicitTimes ?? await AzkariHubService.loadPrayerTimes();
+        final now = DateTime.now();
+        final todayDate = DateTime(now.year, now.month, now.day);
+
+        final Map<String, TimeOfDay> todayTimes;
+        if (explicitTimes != null) {
+          todayTimes = explicitTimes;
+        } else if (manualMode) {
+          todayTimes = fallbackTimes;
+        } else {
+          final cachedOnline =
+              await AzkariHubService.getCachedOnlineTimesForDate(todayDate);
+          todayTimes = cachedOnline ??
+              AzkariHubService.calculatePrayerTimesForDate(
+                latitude: AzkariHubService.userLatitude,
+                longitude: AzkariHubService.userLongitude,
+                date: todayDate,
+                timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
+              );
+        }
+
+        final nativeList = <Map<String, dynamic>>[];
+        for (final name in fivePrayers) {
+          final tod = todayTimes[name] ?? fallbackTimes[name];
+          if (tod != null) {
+            nativeList.add(<String, dynamic>{
+              'name': name,
+              'hour': tod.hour,
+              'minute': tod.minute,
+            });
+          }
+        }
+        if (nativeList.length == fivePrayers.length) {
+          try {
+            await _adhanChannel.invokeMethod<bool>('schedulePrayerTimes', {
+              'prayers': nativeList,
+            });
+          } catch (e) {
+            debugPrint('UnifiedAdhanEngine native schedulePrayerTimes error: $e');
+          }
+        }
+        return true;
+      }
+
+      // مسار iOS: جدولة 30 يوماً عبر مكتبة alarm
       await cancelAll();
       if (!masterEnabled) return true;
 
@@ -301,7 +420,6 @@ class UnifiedAdhanEngine {
           explicitTimes ?? await AzkariHubService.loadPrayerTimes();
 
       final now = DateTime.now();
-      Map<String, TimeOfDay>? todayResolvedTimes;
 
       for (int dayOffset = 0; dayOffset < _daysAhead; dayOffset++) {
         final targetDate = DateTime(now.year, now.month, now.day)
@@ -322,10 +440,6 @@ class UnifiedAdhanEngine {
                 date: targetDate,
                 timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
               );
-        }
-
-        if (dayOffset == 0) {
-          todayResolvedTimes = dayTimes;
         }
 
         for (int prayerIdx = 0; prayerIdx < fivePrayers.length; prayerIdx++) {
@@ -357,7 +471,7 @@ class UnifiedAdhanEngine {
             loopAudio: false,
             vibrate: true,
             warningNotificationOnKill: Platform.isIOS,
-            androidFullScreenIntent: true,
+            androidFullScreenIntent: false,
             volumeSettings: VolumeSettings.fixed(
               volume: audioEnabled ? savedVol : 0.0,
               volumeEnforced: audioEnabled,
@@ -371,29 +485,6 @@ class UnifiedAdhanEngine {
           );
 
           await Alarm.set(alarmSettings: settings);
-        }
-      }
-
-      if (Platform.isAndroid && todayResolvedTimes != null) {
-        final nativeList = <Map<String, dynamic>>[];
-        for (final name in fivePrayers) {
-          final tod = todayResolvedTimes[name] ?? fallbackTimes[name];
-          if (tod != null) {
-            nativeList.add(<String, dynamic>{
-              'name': name,
-              'hour': tod.hour,
-              'minute': tod.minute,
-            });
-          }
-        }
-        if (nativeList.length == fivePrayers.length) {
-          try {
-            await _adhanChannel.invokeMethod<bool>('schedulePrayerTimes', {
-              'prayers': nativeList,
-            });
-          } catch (e) {
-            debugPrint('UnifiedAdhanEngine native schedulePrayerTimes error: $e');
-          }
         }
       }
 
