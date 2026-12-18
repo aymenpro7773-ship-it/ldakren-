@@ -218,7 +218,7 @@ class AdhanPlaybackService : Service() {
             }
 
             try {
-                DhikrOverlayReceiver.hideOverlay()
+                DhikrOverlayReceiver.hideBannerOverlay(force = true)
             } catch (_: Exception) {
             }
 
@@ -243,7 +243,8 @@ class AdhanPlaybackService : Service() {
 
         fun isSlotRecentlyTriggered(
             context: Context,
-            prayerName: String
+            prayerName: String,
+            prayerTime: String = ""
         ): Boolean {
             if (prayerName.isBlank()) return false
             synchronized(slotLock) {
@@ -252,10 +253,18 @@ class AdhanPlaybackService : Service() {
                         "FlutterSharedPreferences",
                         Context.MODE_PRIVATE
                     )
-                    val lastName = prefs.getString(LAST_PRAYER_NAME_KEY, null)
-                    val lastPrayerMs = prefs.getLong(LAST_PRAYER_MS_KEY, 0L)
-                    val elapsed = System.currentTimeMillis() - lastPrayerMs
-                    lastName == prayerName && elapsed in 0L until DUPLICATE_GUARD_MS
+                    val nowMs = System.currentTimeMillis()
+                    if (prayerTime.isNotBlank()) {
+                        val slotKey = "$prayerName|$prayerTime"
+                        val lastKey = prefs.getString(LAST_SLOT_KEY, null)
+                        val lastMs = prefs.getLong(LAST_TIME_MS_KEY, 0L)
+                        lastKey == slotKey && (nowMs - lastMs) in 0L until DUPLICATE_GUARD_MS
+                    } else {
+                        val lastName = prefs.getString(LAST_PRAYER_NAME_KEY, null)
+                        val lastPrayerMs = prefs.getLong(LAST_PRAYER_MS_KEY, 0L)
+                        val elapsed = nowMs - lastPrayerMs
+                        lastName == prayerName && elapsed in 0L until DUPLICATE_GUARD_MS
+                    }
                 } catch (_: Exception) {
                     false
                 }
@@ -286,11 +295,12 @@ class AdhanPlaybackService : Service() {
                         lastKey == slotKey &&
                         (nowMs - lastMs) in 0L until DUPLICATE_GUARD_MS
 
-                    val samePrayerDuplicate = prayerName.isNotBlank() &&
+                    // إذا تغيّر وقت نفس الصلاة يدوياً (مثلاً 13:30 ثم 13:32) نمنع التكرار الفوري فقط خلال 10 ثوانٍ
+                    val samePrayerRapidDuplicate = prayerName.isNotBlank() &&
                         lastPrayer == prayerName &&
-                        (nowMs - lastPrayerMs) in 0L until DUPLICATE_GUARD_MS
+                        (nowMs - lastPrayerMs) in 0L until 10_000L
 
-                    if (sameSlotDuplicate || samePrayerDuplicate) {
+                    if (sameSlotDuplicate || samePrayerRapidDuplicate) {
                         false
                     } else {
                         prefs.edit()
@@ -412,25 +422,25 @@ class AdhanPlaybackService : Service() {
                 return false
             }
 
-            val disabledRaw = prefs.getString(
-                DISABLED_PRAYERS_KEY,
-                "[]"
-            ) ?: "[]"
-
-            val disabledArray = JSONArray(disabledRaw)
-
-            for (i in 0 until disabledArray.length()) {
-                val disabledPrayer = disabledArray.optString(i)
-
-                if (disabledPrayer == prayerName) {
-                    return false
+            try {
+                val disabledRaw = prefs.getString(
+                    DISABLED_PRAYERS_KEY,
+                    "[]"
+                ) ?: "[]"
+                val disabledArray = JSONArray(disabledRaw)
+                for (i in 0 until disabledArray.length()) {
+                    val disabledPrayer = disabledArray.optString(i)
+                    if (disabledPrayer == prayerName) {
+                        return false
+                    }
                 }
+            } catch (_: Exception) {
             }
 
             true
         } catch (_: Exception) {
-            // عند وجود بيانات إعدادات غير سليمة، لا نشغّل الأذان.
-            false
+            // لا نمنع الأذان بسبب خطأ غير متوقع في قراءة الإعدادات ما لم يُعطَّل صراحةً
+            true
         }
     }
 
@@ -1099,7 +1109,7 @@ class AdhanPlaybackService : Service() {
         }
 
         try {
-            DhikrOverlayReceiver.hideOverlay()
+            DhikrOverlayReceiver.hideBannerOverlay(force = true)
         } catch (_: Exception) {
         }
 
