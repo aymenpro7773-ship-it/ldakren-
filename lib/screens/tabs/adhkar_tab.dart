@@ -251,578 +251,578 @@ class _AdhkarTabState extends State<AdhkarTab> {
   static const List<AdhkarTextFileSpec> _defaultAdhkarFiles = [
     AdhkarTextFileSpec(
       key: 'my_notifications',
-      title: 'أذكاري',
-      category: 'أذكاري',
+      title: 'Ø£Ø°ÙƒØ§Ø±ÙŠ',
+      category: 'Ø£Ø°ÙƒØ§Ø±ÙŠ',
       fileName: 'adhkar_my_notifications.dart',
-      audioTitle: 'أذكاري والتسبيح',
+      audioTitle: 'Ø£Ø°ÙƒØ§Ø±ÙŠ ÙˆØ§Ù„ØªØ³Ø¨ÙŠØ­',
       audioOptions: [
         AudioReciterOption(
           id: 'my_notif_afasy_morning',
-          reciterName: 'مشاري العفاسي',
-          title: 'مختارات الأذكار (محلي)',
+          reciterName: 'Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ù…Ø®ØªØ§Ø±Ø§Øª Ø§Ù„Ø£Ø°ÙƒØ§Ø± (Ù…Ø­Ù„ÙŠ)',
           source: 'audio/morning_adhkar.mp3',
         ),
         AudioReciterOption(
           id: 'my_notif_istighfar',
-          reciterName: 'سيد الاستغفار',
-          title: 'سيد الاستغفار - حصن المسلم',
+          reciterName: 'Ø³ÙŠØ¯ Ø§Ù„Ø§Ø³ØªØºÙØ§Ø±',
+          title: 'Ø³ÙŠØ¯ Ø§Ù„Ø§Ø³ØªØºÙØ§Ø± - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source: 'https://www.hisnmuslim.com/audio/ar/79.mp3',
         ),
         AudioReciterOption(
           id: 'my_notif_kursi',
-          reciterName: 'آية الكرسي • العفاسي',
-          title: 'آية الكرسي - مشاري العفاسي',
+          reciterName: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
         ),
         AudioReciterOption(
           id: 'my_notif_kursi_hisn',
-          reciterName: 'آية الكرسي • حصن المسلم',
-          title: 'آية الكرسي - حصن المسلم',
+          reciterName: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€¢ Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
+          title: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
         ),
         AudioReciterOption(
           id: 'my_notif_karb',
-          reciterName: 'دعاء الكرب والهم',
-          title: 'دعاء الكرب - حصن المسلم',
+          reciterName: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„ÙƒØ±Ø¨ ÙˆØ§Ù„Ù‡Ù…',
+          title: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„ÙƒØ±Ø¨ - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source:
               'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_036.mp3',
         ),
         AudioReciterOption(
           id: 'my_notif_baqarah_end',
-          reciterName: 'خواتيم البقرة',
-          title: 'آخر آيتين من سورة البقرة - حصن المسلم',
+          reciterName: 'Ø®ÙˆØ§ØªÙŠÙ… Ø§Ù„Ø¨Ù‚Ø±Ø©',
+          title: 'Ø¢Ø®Ø± Ø¢ÙŠØªÙŠÙ† Ù…Ù† Ø³ÙˆØ±Ø© Ø§Ù„Ø¨Ù‚Ø±Ø© - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source: 'https://www.hisnmuslim.com/audio/ar/101.mp3',
         ),
         AudioReciterOption(
           id: 'my_notif_ikhlas_afasy',
-          reciterName: 'الإخلاص • العفاسي',
-          title: 'سورة الإخلاص - مشاري العفاسي',
+          reciterName: 'Ø§Ù„Ø¥Ø®Ù„Ø§Øµ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¥Ø®Ù„Ø§Øµ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/112.mp3',
         ),
         AudioReciterOption(
           id: 'my_notif_mulk_minshawi',
-          reciterName: 'الملك • المنشاوي',
-          title: 'سورة الملك - محمد صديق المنشاوي',
+          reciterName: 'Ø§Ù„Ù…Ù„Ùƒ â€¢ Ø§Ù„Ù…Ù†Ø´Ø§ÙˆÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ù…Ù„Ùƒ - Ù…Ø­Ù…Ø¯ ØµØ¯ÙŠÙ‚ Ø§Ù„Ù…Ù†Ø´Ø§ÙˆÙŠ',
           source: 'https://server10.mp3quran.net/minsh/067.mp3',
         ),
       ],
     ),
     AdhkarTextFileSpec(
       key: 'morning',
-      title: 'أذكار الصباح',
-      category: 'أذكار الصباح',
+      title: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„ØµØ¨Ø§Ø­',
+      category: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„ØµØ¨Ø§Ø­',
       fileName: 'morning_adhkar.dart',
-      audioTitle: 'أذكار الصباح كاملة',
+      audioTitle: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„ØµØ¨Ø§Ø­ ÙƒØ§Ù…Ù„Ø©',
       audioOptions: [
         AudioReciterOption(
           id: 'morning_afasy_offline',
-          reciterName: 'مشاري العفاسي',
-          title: 'أذكار الصباح (محلي)',
+          reciterName: 'Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„ØµØ¨Ø§Ø­ (Ù…Ø­Ù„ÙŠ)',
           source: 'audio/morning_adhkar.mp3',
         ),
         AudioReciterOption(
           id: 'morning_hisn_full',
-          reciterName: 'حصن المسلم',
-          title: 'أذكار الصباح والمساء - حصن المسلم',
+          reciterName: 'Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
+          title: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„ØµØ¨Ø§Ø­ ÙˆØ§Ù„Ù…Ø³Ø§Ø¡ - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source:
               'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_028.mp3',
         ),
         AudioReciterOption(
           id: 'morning_istighfar_online',
-          reciterName: 'سيد الاستغفار',
-          title: 'سيد الاستغفار - أذكار الصباح',
+          reciterName: 'Ø³ÙŠØ¯ Ø§Ù„Ø§Ø³ØªØºÙØ§Ø±',
+          title: 'Ø³ÙŠØ¯ Ø§Ù„Ø§Ø³ØªØºÙØ§Ø± - Ø£Ø°ÙƒØ§Ø± Ø§Ù„ØµØ¨Ø§Ø­',
           source: 'https://www.hisnmuslim.com/audio/ar/79.mp3',
         ),
         AudioReciterOption(
           id: 'morning_kursi_afasy',
-          reciterName: 'آية الكرسي • العفاسي',
-          title: 'آية الكرسي - مشاري العفاسي',
+          reciterName: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
         ),
         AudioReciterOption(
           id: 'morning_kursi_online',
-          reciterName: 'آية الكرسي • حصن المسلم',
-          title: 'آية الكرسي - أذكار الصباح',
+          reciterName: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€¢ Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
+          title: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ - Ø£Ø°ÙƒØ§Ø± Ø§Ù„ØµØ¨Ø§Ø­',
           source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
         ),
         AudioReciterOption(
           id: 'morning_ikhlas_online',
-          reciterName: 'الإخلاص • العفاسي',
-          title: 'سورة الإخلاص - مشاري العفاسي',
+          reciterName: 'Ø§Ù„Ø¥Ø®Ù„Ø§Øµ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¥Ø®Ù„Ø§Øµ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/112.mp3',
         ),
         AudioReciterOption(
           id: 'morning_falaq_online',
-          reciterName: 'الفلق • العفاسي',
-          title: 'سورة الفلق - مشاري العفاسي',
+          reciterName: 'Ø§Ù„ÙÙ„Ù‚ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙÙ„Ù‚ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/113.mp3',
         ),
         AudioReciterOption(
           id: 'morning_nas_online',
-          reciterName: 'الناس • العفاسي',
-          title: 'سورة الناس - مشاري العفاسي',
+          reciterName: 'Ø§Ù„Ù†Ø§Ø³ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ù†Ø§Ø³ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/114.mp3',
         ),
       ],
     ),
     AdhkarTextFileSpec(
       key: 'evening',
-      title: 'أذكار المساء',
-      category: 'أذكار المساء',
+      title: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„Ù…Ø³Ø§Ø¡',
+      category: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„Ù…Ø³Ø§Ø¡',
       fileName: 'evening_adhkar.dart',
-      audioTitle: 'أذكار المساء كاملة',
+      audioTitle: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„Ù…Ø³Ø§Ø¡ ÙƒØ§Ù…Ù„Ø©',
       audioOptions: [
         AudioReciterOption(
           id: 'evening_afasy_offline',
-          reciterName: 'مشاري العفاسي',
-          title: 'أذكار المساء (محلي)',
+          reciterName: 'Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„Ù…Ø³Ø§Ø¡ (Ù…Ø­Ù„ÙŠ)',
           source: 'audio/evening_adhkar.mp3',
         ),
         AudioReciterOption(
           id: 'evening_hisn_full',
-          reciterName: 'حصن المسلم',
-          title: 'أذكار المساء والصباح - حصن المسلم',
+          reciterName: 'Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
+          title: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„Ù…Ø³Ø§Ø¡ ÙˆØ§Ù„ØµØ¨Ø§Ø­ - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source:
               'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_028.mp3',
         ),
         AudioReciterOption(
           id: 'evening_kursi_afasy',
-          reciterName: 'آية الكرسي • العفاسي',
-          title: 'آية الكرسي - مشاري العفاسي',
+          reciterName: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
         ),
         AudioReciterOption(
           id: 'evening_baqarah_end',
-          reciterName: 'خواتيم البقرة',
-          title: 'آخر آيتين من سورة البقرة - حصن المسلم',
+          reciterName: 'Ø®ÙˆØ§ØªÙŠÙ… Ø§Ù„Ø¨Ù‚Ø±Ø©',
+          title: 'Ø¢Ø®Ø± Ø¢ÙŠØªÙŠÙ† Ù…Ù† Ø³ÙˆØ±Ø© Ø§Ù„Ø¨Ù‚Ø±Ø© - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source: 'https://www.hisnmuslim.com/audio/ar/101.mp3',
         ),
         AudioReciterOption(
           id: 'evening_kursi_online',
-          reciterName: 'آية الكرسي • حصن المسلم',
-          title: 'آية الكرسي - أذكار المساء',
+          reciterName: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€¢ Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
+          title: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ - Ø£Ø°ÙƒØ§Ø± Ø§Ù„Ù…Ø³Ø§Ø¡',
           source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
         ),
         AudioReciterOption(
           id: 'evening_ikhlas_online',
-          reciterName: 'الإخلاص • العفاسي',
-          title: 'سورة الإخلاص - مشاري العفاسي',
+          reciterName: 'Ø§Ù„Ø¥Ø®Ù„Ø§Øµ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¥Ø®Ù„Ø§Øµ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/112.mp3',
         ),
         AudioReciterOption(
           id: 'evening_falaq_online',
-          reciterName: 'الفلق • العفاسي',
-          title: 'سورة الفلق - مشاري العفاسي',
+          reciterName: 'Ø§Ù„ÙÙ„Ù‚ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙÙ„Ù‚ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/113.mp3',
         ),
         AudioReciterOption(
           id: 'evening_nas_online',
-          reciterName: 'الناس • العفاسي',
-          title: 'سورة الناس - مشاري العفاسي',
+          reciterName: 'Ø§Ù„Ù†Ø§Ø³ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ù†Ø§Ø³ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/114.mp3',
         ),
       ],
     ),
     AdhkarTextFileSpec(
       key: 'ruqyah',
-      title: 'الرقية الشرعية',
-      category: 'الرقية الشرعية',
+      title: 'Ø§Ù„Ø±Ù‚ÙŠØ© Ø§Ù„Ø´Ø±Ø¹ÙŠØ©',
+      category: 'Ø§Ù„Ø±Ù‚ÙŠØ© Ø§Ù„Ø´Ø±Ø¹ÙŠØ©',
       fileName: 'ruqyah_adhkar.dart',
-      audioTitle: 'الرقية الشرعية',
+      audioTitle: 'Ø§Ù„Ø±Ù‚ÙŠØ© Ø§Ù„Ø´Ø±Ø¹ÙŠØ©',
       audioOptions: [
         AudioReciterOption(
           id: 'ruqyah_tariq_offline',
-          reciterName: 'طارق محمد',
-          title: 'الرقية الشرعية (محلي)',
+          reciterName: 'Ø·Ø§Ø±Ù‚ Ù…Ø­Ù…Ø¯',
+          title: 'Ø§Ù„Ø±Ù‚ÙŠØ© Ø§Ù„Ø´Ø±Ø¹ÙŠØ© (Ù…Ø­Ù„ÙŠ)',
           source: 'audio/ruqyah.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_fatiha_afasy',
-          reciterName: 'الفاتحة • العفاسي',
-          title: 'سورة الفاتحة - مشاري العفاسي',
+          reciterName: 'Ø§Ù„ÙØ§ØªØ­Ø© â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙØ§ØªØ­Ø© - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/001.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_kursi_afasy',
-          reciterName: 'آية الكرسي • العفاسي',
-          title: 'آية الكرسي - مشاري العفاسي',
+          reciterName: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_baqarah_afasy',
-          reciterName: 'البقرة • العفاسي',
-          title: 'سورة البقرة كاملة - مشاري العفاسي',
+          reciterName: 'Ø§Ù„Ø¨Ù‚Ø±Ø© â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¨Ù‚Ø±Ø© ÙƒØ§Ù…Ù„Ø© - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/002.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_baqarah_maher',
-          reciterName: 'البقرة • المعيقلي',
-          title: 'سورة البقرة كاملة - ماهر المعيقلي',
+          reciterName: 'Ø§Ù„Ø¨Ù‚Ø±Ø© â€¢ Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¨Ù‚Ø±Ø© ÙƒØ§Ù…Ù„Ø© - Ù…Ø§Ù‡Ø± Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ',
           source: 'https://server12.mp3quran.net/maher/002.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_baqarah_dosari',
-          reciterName: 'البقرة • الدوسري',
-          title: 'سورة البقرة كاملة - ياسر الدوسري',
+          reciterName: 'Ø§Ù„Ø¨Ù‚Ø±Ø© â€¢ Ø§Ù„Ø¯ÙˆØ³Ø±ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¨Ù‚Ø±Ø© ÙƒØ§Ù…Ù„Ø© - ÙŠØ§Ø³Ø± Ø§Ù„Ø¯ÙˆØ³Ø±ÙŠ',
           source: 'https://server11.mp3quran.net/yasser/002.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_ikhlas_afasy',
-          reciterName: 'الإخلاص • العفاسي',
-          title: 'سورة الإخلاص - مشاري العفاسي',
+          reciterName: 'Ø§Ù„Ø¥Ø®Ù„Ø§Øµ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¥Ø®Ù„Ø§Øµ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/112.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_falaq_afasy',
-          reciterName: 'الفلق • العفاسي',
-          title: 'سورة الفلق - مشاري العفاسي',
+          reciterName: 'Ø§Ù„ÙÙ„Ù‚ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙÙ„Ù‚ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/113.mp3',
         ),
         AudioReciterOption(
           id: 'ruqyah_nas_afasy',
-          reciterName: 'الناس • العفاسي',
-          title: 'سورة الناس - مشاري العفاسي',
+          reciterName: 'Ø§Ù„Ù†Ø§Ø³ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ù†Ø§Ø³ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/114.mp3',
         ),
       ],
     ),
     AdhkarTextFileSpec(
       key: 'maathura',
-      title: 'أدعية مأثورة',
-      category: 'أدعية مأثورة',
+      title: 'Ø£Ø¯Ø¹ÙŠØ© Ù…Ø£Ø«ÙˆØ±Ø©',
+      category: 'Ø£Ø¯Ø¹ÙŠØ© Ù…Ø£Ø«ÙˆØ±Ø©',
       fileName: 'maathura_supplications.dart',
-      audioTitle: 'أدعية مأثورة مختارة',
+      audioTitle: 'Ø£Ø¯Ø¹ÙŠØ© Ù…Ø£Ø«ÙˆØ±Ø© Ù…Ø®ØªØ§Ø±Ø©',
       audioOptions: [
         AudioReciterOption(
           id: 'maathura_karb_online',
-          reciterName: 'دعاء الكرب والهم',
-          title: 'دعاء الكرب - حصن المسلم',
+          reciterName: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„ÙƒØ±Ø¨ ÙˆØ§Ù„Ù‡Ù…',
+          title: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„ÙƒØ±Ø¨ - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source:
               'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_036.mp3',
         ),
         AudioReciterOption(
           id: 'maathura_istighfar_online',
-          reciterName: 'سيد الاستغفار',
-          title: 'سيد الاستغفار - حصن المسلم',
+          reciterName: 'Ø³ÙŠØ¯ Ø§Ù„Ø§Ø³ØªØºÙØ§Ø±',
+          title: 'Ø³ÙŠØ¯ Ø§Ù„Ø§Ø³ØªØºÙØ§Ø± - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source: 'https://www.hisnmuslim.com/audio/ar/79.mp3',
         ),
         AudioReciterOption(
           id: 'maathura_fatiha_afasy',
-          reciterName: 'الفاتحة • العفاسي',
-          title: 'سورة الفاتحة - مشاري العفاسي',
+          reciterName: 'Ø§Ù„ÙØ§ØªØ­Ø© â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙØ§ØªØ­Ø© - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/001.mp3',
         ),
         AudioReciterOption(
           id: 'maathura_fatiha_maher',
-          reciterName: 'الفاتحة • المعيقلي',
-          title: 'سورة الفاتحة - ماهر المعيقلي',
+          reciterName: 'Ø§Ù„ÙØ§ØªØ­Ø© â€¢ Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙØ§ØªØ­Ø© - Ù…Ø§Ù‡Ø± Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ',
           source: 'https://server12.mp3quran.net/maher/001.mp3',
         ),
         AudioReciterOption(
           id: 'maathura_fatiha_ghamdi',
-          reciterName: 'الفاتحة • الغامدي',
-          title: 'سورة الفاتحة - سعد الغامدي',
+          reciterName: 'Ø§Ù„ÙØ§ØªØ­Ø© â€¢ Ø§Ù„ØºØ§Ù…Ø¯ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙØ§ØªØ­Ø© - Ø³Ø¹Ø¯ Ø§Ù„ØºØ§Ù…Ø¯ÙŠ',
           source: 'https://server7.mp3quran.net/s_gmd/001.mp3',
         ),
         AudioReciterOption(
           id: 'maathura_fatiha_qatami',
-          reciterName: 'الفاتحة • القطامي',
-          title: 'سورة الفاتحة - ناصر القطامي',
+          reciterName: 'Ø§Ù„ÙØ§ØªØ­Ø© â€¢ Ø§Ù„Ù‚Ø·Ø§Ù…ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙØ§ØªØ­Ø© - Ù†Ø§ØµØ± Ø§Ù„Ù‚Ø·Ø§Ù…ÙŠ',
           source: 'https://server6.mp3quran.net/qtm/001.mp3',
         ),
         AudioReciterOption(
           id: 'maathura_fatiha_husary',
-          reciterName: 'الفاتحة • الحصري',
-          title: 'سورة الفاتحة - محمود خليل الحصري',
+          reciterName: 'Ø§Ù„ÙØ§ØªØ­Ø© â€¢ Ø§Ù„Ø­ØµØ±ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙØ§ØªØ­Ø© - Ù…Ø­Ù…ÙˆØ¯ Ø®Ù„ÙŠÙ„ Ø§Ù„Ø­ØµØ±ÙŠ',
           source: 'https://server13.mp3quran.net/husr/001.mp3',
         ),
       ],
     ),
     AdhkarTextFileSpec(
       key: 'friday_kahf',
-      title: 'الجمعة',
-      category: 'الكهف والجمعة',
+      title: 'Ø§Ù„Ø¬Ù…Ø¹Ø©',
+      category: 'Ø§Ù„ÙƒÙ‡Ù ÙˆØ§Ù„Ø¬Ù…Ø¹Ø©',
       fileName: 'kahf_friday_adhkar.dart',
-      audioTitle: 'الكهف • الدخان • تبارك',
+      audioTitle: 'Ø§Ù„ÙƒÙ‡Ù â€¢ Ø§Ù„Ø¯Ø®Ø§Ù† â€¢ ØªØ¨Ø§Ø±Ùƒ',
       audioOptions: [
         AudioReciterOption(
           id: 'kahf_dibrov_offline',
-          reciterName: 'محمد ديبروف (محلي)',
-          title: 'سورة الكهف (محلي)',
+          reciterName: 'Ù…Ø­Ù…Ø¯ Ø¯ÙŠØ¨Ø±ÙˆÙ (Ù…Ø­Ù„ÙŠ)',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙƒÙ‡Ù (Ù…Ø­Ù„ÙŠ)',
           source: 'audio/kahf_dibrov.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_afasy_online',
-          reciterName: 'الكهف • العفاسي',
-          title: 'سورة الكهف كاملة - مشاري العفاسي',
+          reciterName: 'Ø§Ù„ÙƒÙ‡Ù â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙƒÙ‡Ù ÙƒØ§Ù…Ù„Ø© - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_muaiqly_online',
-          reciterName: 'الكهف • المعيقلي',
-          title: 'سورة الكهف كاملة - ماهر المعيقلي',
+          reciterName: 'Ø§Ù„ÙƒÙ‡Ù â€¢ Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙƒÙ‡Ù ÙƒØ§Ù…Ù„Ø© - Ù…Ø§Ù‡Ø± Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ',
           source: 'https://server12.mp3quran.net/maher/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_ghamdi_online',
-          reciterName: 'الكهف • الغامدي',
-          title: 'سورة الكهف كاملة - سعد الغامدي',
+          reciterName: 'Ø§Ù„ÙƒÙ‡Ù â€¢ Ø§Ù„ØºØ§Ù…Ø¯ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙƒÙ‡Ù ÙƒØ§Ù…Ù„Ø© - Ø³Ø¹Ø¯ Ø§Ù„ØºØ§Ù…Ø¯ÙŠ',
           source: 'https://server7.mp3quran.net/s_gmd/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_qatami_online',
-          reciterName: 'الكهف • القطامي',
-          title: 'سورة الكهف كاملة - ناصر القطامي',
+          reciterName: 'Ø§Ù„ÙƒÙ‡Ù â€¢ Ø§Ù„Ù‚Ø·Ø§Ù…ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙƒÙ‡Ù ÙƒØ§Ù…Ù„Ø© - Ù†Ø§ØµØ± Ø§Ù„Ù‚Ø·Ø§Ù…ÙŠ',
           source: 'https://server6.mp3quran.net/qtm/018.mp3',
         ),
         AudioReciterOption(
           id: 'mulk_minshawi_online',
-          reciterName: 'تبارك • المنشاوي',
-          title: 'سورة تبارك (الملك) كاملة - المنشاوي',
+          reciterName: 'ØªØ¨Ø§Ø±Ùƒ â€¢ Ø§Ù„Ù…Ù†Ø´Ø§ÙˆÙŠ',
+          title: 'Ø³ÙˆØ±Ø© ØªØ¨Ø§Ø±Ùƒ (Ø§Ù„Ù…Ù„Ùƒ) ÙƒØ§Ù…Ù„Ø© - Ø§Ù„Ù…Ù†Ø´Ø§ÙˆÙŠ',
           source: 'https://server10.mp3quran.net/minsh/067.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_dosari_online',
-          reciterName: 'الكهف • الدوسري',
-          title: 'سورة الكهف كاملة - ياسر الدوسري',
+          reciterName: 'Ø§Ù„ÙƒÙ‡Ù â€¢ Ø§Ù„Ø¯ÙˆØ³Ø±ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙƒÙ‡Ù ÙƒØ§Ù…Ù„Ø© - ÙŠØ§Ø³Ø± Ø§Ù„Ø¯ÙˆØ³Ø±ÙŠ',
           source: 'https://server11.mp3quran.net/yasser/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_ajmi_online',
-          reciterName: 'الكهف • العجمي',
-          title: 'سورة الكهف كاملة - أحمد العجمي',
+          reciterName: 'Ø§Ù„ÙƒÙ‡Ù â€¢ Ø§Ù„Ø¹Ø¬Ù…ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙƒÙ‡Ù ÙƒØ§Ù…Ù„Ø© - Ø£Ø­Ù…Ø¯ Ø§Ù„Ø¹Ø¬Ù…ÙŠ',
           source: 'https://server10.mp3quran.net/ajm/128/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_husary_online',
-          reciterName: 'الكهف • الحصري',
-          title: 'سورة الكهف كاملة - محمود خليل الحصري',
+          reciterName: 'Ø§Ù„ÙƒÙ‡Ù â€¢ Ø§Ù„Ø­ØµØ±ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙƒÙ‡Ù ÙƒØ§Ù…Ù„Ø© - Ù…Ø­Ù…ÙˆØ¯ Ø®Ù„ÙŠÙ„ Ø§Ù„Ø­ØµØ±ÙŠ',
           source: 'https://server13.mp3quran.net/husr/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_abkar_online',
-          reciterName: 'الكهف • إدريس أبكر',
-          title: 'سورة الكهف كاملة - إدريس أبكر',
+          reciterName: 'Ø§Ù„ÙƒÙ‡Ù â€¢ Ø¥Ø¯Ø±ÙŠØ³ Ø£Ø¨ÙƒØ±',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙƒÙ‡Ù ÙƒØ§Ù…Ù„Ø© - Ø¥Ø¯Ø±ÙŠØ³ Ø£Ø¨ÙƒØ±',
           source: 'https://server6.mp3quran.net/abkr/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_basit_online',
-          reciterName: 'الكهف • عبد الباسط',
-          title: 'سورة الكهف كاملة - عبد الباسط عبد الصمد',
+          reciterName: 'Ø§Ù„ÙƒÙ‡Ù â€¢ Ø¹Ø¨Ø¯ Ø§Ù„Ø¨Ø§Ø³Ø·',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙƒÙ‡Ù ÙƒØ§Ù…Ù„Ø© - Ø¹Ø¨Ø¯ Ø§Ù„Ø¨Ø§Ø³Ø· Ø¹Ø¨Ø¯ Ø§Ù„ØµÙ…Ø¯',
           source: 'https://server7.mp3quran.net/basit/018.mp3',
         ),
         AudioReciterOption(
           id: 'kahf_sudais_online',
-          reciterName: 'الكهف • السديس',
-          title: 'سورة الكهف كاملة - عبد الرحمن السديس',
+          reciterName: 'Ø§Ù„ÙƒÙ‡Ù â€¢ Ø§Ù„Ø³Ø¯ÙŠØ³',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙƒÙ‡Ù ÙƒØ§Ù…Ù„Ø© - Ø¹Ø¨Ø¯ Ø§Ù„Ø±Ø­Ù…Ù† Ø§Ù„Ø³Ø¯ÙŠØ³',
           source: 'https://server11.mp3quran.net/sds/018.mp3',
         ),
         AudioReciterOption(
           id: 'dukhan_afasy_online',
-          reciterName: 'الدخان • العفاسي',
-          title: 'سورة الدخان كاملة - مشاري العفاسي',
+          reciterName: 'Ø§Ù„Ø¯Ø®Ø§Ù† â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¯Ø®Ø§Ù† ÙƒØ§Ù…Ù„Ø© - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/044.mp3',
         ),
         AudioReciterOption(
           id: 'dukhan_muaiqly_online',
-          reciterName: 'الدخان • المعيقلي',
-          title: 'سورة الدخان كاملة - ماهر المعيقلي',
+          reciterName: 'Ø§Ù„Ø¯Ø®Ø§Ù† â€¢ Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¯Ø®Ø§Ù† ÙƒØ§Ù…Ù„Ø© - Ù…Ø§Ù‡Ø± Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ',
           source: 'https://server12.mp3quran.net/maher/044.mp3',
         ),
         AudioReciterOption(
           id: 'dukhan_dosari_online',
-          reciterName: 'الدخان • الدوسري',
-          title: 'سورة الدخان كاملة - ياسر الدوسري',
+          reciterName: 'Ø§Ù„Ø¯Ø®Ø§Ù† â€¢ Ø§Ù„Ø¯ÙˆØ³Ø±ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¯Ø®Ø§Ù† ÙƒØ§Ù…Ù„Ø© - ÙŠØ§Ø³Ø± Ø§Ù„Ø¯ÙˆØ³Ø±ÙŠ',
           source: 'https://server11.mp3quran.net/yasser/044.mp3',
         ),
         AudioReciterOption(
           id: 'dukhan_ghamdi_online',
-          reciterName: 'الدخان • الغامدي',
-          title: 'سورة الدخان كاملة - سعد الغامدي',
+          reciterName: 'Ø§Ù„Ø¯Ø®Ø§Ù† â€¢ Ø§Ù„ØºØ§Ù…Ø¯ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¯Ø®Ø§Ù† ÙƒØ§Ù…Ù„Ø© - Ø³Ø¹Ø¯ Ø§Ù„ØºØ§Ù…Ø¯ÙŠ',
           source: 'https://server7.mp3quran.net/s_gmd/044.mp3',
         ),
         AudioReciterOption(
           id: 'dukhan_minshawi_online',
-          reciterName: 'الدخان • المنشاوي',
-          title: 'سورة الدخان كاملة - المنشاوي',
+          reciterName: 'Ø§Ù„Ø¯Ø®Ø§Ù† â€¢ Ø§Ù„Ù…Ù†Ø´Ø§ÙˆÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¯Ø®Ø§Ù† ÙƒØ§Ù…Ù„Ø© - Ø§Ù„Ù…Ù†Ø´Ø§ÙˆÙŠ',
           source: 'https://server10.mp3quran.net/minsh/044.mp3',
         ),
         AudioReciterOption(
           id: 'mulk_afasy_online',
-          reciterName: 'تبارك • العفاسي',
-          title: 'سورة تبارك (الملك) كاملة - مشاري العفاسي',
+          reciterName: 'ØªØ¨Ø§Ø±Ùƒ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© ØªØ¨Ø§Ø±Ùƒ (Ø§Ù„Ù…Ù„Ùƒ) ÙƒØ§Ù…Ù„Ø© - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/067.mp3',
         ),
         AudioReciterOption(
           id: 'mulk_muaiqly_online',
-          reciterName: 'تبارك • المعيقلي',
-          title: 'سورة تبارك (الملك) كاملة - ماهر المعيقلي',
+          reciterName: 'ØªØ¨Ø§Ø±Ùƒ â€¢ Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© ØªØ¨Ø§Ø±Ùƒ (Ø§Ù„Ù…Ù„Ùƒ) ÙƒØ§Ù…Ù„Ø© - Ù…Ø§Ù‡Ø± Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ',
           source: 'https://server12.mp3quran.net/maher/067.mp3',
         ),
         AudioReciterOption(
           id: 'mulk_dosari_online',
-          reciterName: 'تبارك • الدوسري',
-          title: 'سورة تبارك (الملك) كاملة - ياسر الدوسري',
+          reciterName: 'ØªØ¨Ø§Ø±Ùƒ â€¢ Ø§Ù„Ø¯ÙˆØ³Ø±ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© ØªØ¨Ø§Ø±Ùƒ (Ø§Ù„Ù…Ù„Ùƒ) ÙƒØ§Ù…Ù„Ø© - ÙŠØ§Ø³Ø± Ø§Ù„Ø¯ÙˆØ³Ø±ÙŠ',
           source: 'https://server11.mp3quran.net/yasser/067.mp3',
         ),
         AudioReciterOption(
           id: 'mulk_ghamdi_online',
-          reciterName: 'تبارك • الغامدي',
-          title: 'سورة تبارك (الملك) كاملة - سعد الغامدي',
+          reciterName: 'ØªØ¨Ø§Ø±Ùƒ â€¢ Ø§Ù„ØºØ§Ù…Ø¯ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© ØªØ¨Ø§Ø±Ùƒ (Ø§Ù„Ù…Ù„Ùƒ) ÙƒØ§Ù…Ù„Ø© - Ø³Ø¹Ø¯ Ø§Ù„ØºØ§Ù…Ø¯ÙŠ',
           source: 'https://server7.mp3quran.net/s_gmd/067.mp3',
         ),
       ],
     ),
     AdhkarTextFileSpec(
       key: 'after_prayer',
-      title: 'أذكار بعد الصلاة',
-      category: 'أذكار بعد الصلاة',
+      title: 'Ø£Ø°ÙƒØ§Ø± Ø¨Ø¹Ø¯ Ø§Ù„ØµÙ„Ø§Ø©',
+      category: 'Ø£Ø°ÙƒØ§Ø± Ø¨Ø¹Ø¯ Ø§Ù„ØµÙ„Ø§Ø©',
       fileName: 'after_prayer_adhkar.dart',
-      audioTitle: 'أذكار بعد الصلاة',
+      audioTitle: 'Ø£Ø°ÙƒØ§Ø± Ø¨Ø¹Ø¯ Ø§Ù„ØµÙ„Ø§Ø©',
       audioOptions: [
         AudioReciterOption(
           id: 'after_prayer_hisn_full',
-          reciterName: 'حصن المسلم',
-          title: 'الأذكار بعد السلام من الصلاة - حصن المسلم',
+          reciterName: 'Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
+          title: 'Ø§Ù„Ø£Ø°ÙƒØ§Ø± Ø¨Ø¹Ø¯ Ø§Ù„Ø³Ù„Ø§Ù… Ù…Ù† Ø§Ù„ØµÙ„Ø§Ø© - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source:
               'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_026.mp3',
         ),
         AudioReciterOption(
           id: 'after_prayer_kursi_afasy',
-          reciterName: 'آية الكرسي • العفاسي',
-          title: 'آية الكرسي بعد الصلاة - مشاري العفاسي',
+          reciterName: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ Ø¨Ø¹Ø¯ Ø§Ù„ØµÙ„Ø§Ø© - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
         ),
         AudioReciterOption(
           id: 'after_prayer_kursi',
-          reciterName: 'آية الكرسي • حصن المسلم',
-          title: 'آية الكرسي بعد الصلاة - حصن المسلم',
+          reciterName: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€¢ Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
+          title: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ Ø¨Ø¹Ø¯ Ø§Ù„ØµÙ„Ø§Ø© - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
         ),
         AudioReciterOption(
           id: 'after_prayer_ikhlas',
-          reciterName: 'الإخلاص • العفاسي',
-          title: 'سورة الإخلاص بعد الصلاة',
+          reciterName: 'Ø§Ù„Ø¥Ø®Ù„Ø§Øµ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¥Ø®Ù„Ø§Øµ Ø¨Ø¹Ø¯ Ø§Ù„ØµÙ„Ø§Ø©',
           source: 'https://server8.mp3quran.net/afs/112.mp3',
         ),
         AudioReciterOption(
           id: 'after_prayer_falaq',
-          reciterName: 'الفلق • العفاسي',
-          title: 'سورة الفلق بعد الصلاة',
+          reciterName: 'Ø§Ù„ÙÙ„Ù‚ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„ÙÙ„Ù‚ Ø¨Ø¹Ø¯ Ø§Ù„ØµÙ„Ø§Ø©',
           source: 'https://server8.mp3quran.net/afs/113.mp3',
         ),
         AudioReciterOption(
           id: 'after_prayer_nas',
-          reciterName: 'الناس • العفاسي',
-          title: 'سورة الناس بعد الصلاة',
+          reciterName: 'Ø§Ù„Ù†Ø§Ø³ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ù†Ø§Ø³ Ø¨Ø¹Ø¯ Ø§Ù„ØµÙ„Ø§Ø©',
           source: 'https://server8.mp3quran.net/afs/114.mp3',
         ),
       ],
     ),
     AdhkarTextFileSpec(
       key: 'istikhara',
-      title: 'الاستخارة',
-      category: 'الاستخارة',
+      title: 'Ø§Ù„Ø§Ø³ØªØ®Ø§Ø±Ø©',
+      category: 'Ø§Ù„Ø§Ø³ØªØ®Ø§Ø±Ø©',
       fileName: 'istikhara_adhkar.dart',
-      audioTitle: 'دعاء الاستخارة',
+      audioTitle: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„Ø§Ø³ØªØ®Ø§Ø±Ø©',
       audioOptions: [
         AudioReciterOption(
           id: 'istikhara_hisn_full',
-          reciterName: 'حصن المسلم',
-          title: 'دعاء صلاة الاستخارة - حصن المسلم',
+          reciterName: 'Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
+          title: 'Ø¯Ø¹Ø§Ø¡ ØµÙ„Ø§Ø© Ø§Ù„Ø§Ø³ØªØ®Ø§Ø±Ø© - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source:
               'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_027.mp3',
         ),
         AudioReciterOption(
           id: 'istikhara_dua_only',
-          reciterName: 'دعاء الاستخارة (مختصر)',
-          title: 'دعاء الاستخارة - حصن المسلم',
+          reciterName: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„Ø§Ø³ØªØ®Ø§Ø±Ø© (Ù…Ø®ØªØµØ±)',
+          title: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„Ø§Ø³ØªØ®Ø§Ø±Ø© - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source: 'https://www.hisnmuslim.com/audio/ar/121.mp3',
         ),
         AudioReciterOption(
           id: 'istikhara_hamm',
-          reciterName: 'دعاء الكرب والهم',
-          title: 'دعاء الكرب والهم - حصن المسلم',
+          reciterName: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„ÙƒØ±Ø¨ ÙˆØ§Ù„Ù‡Ù…',
+          title: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„ÙƒØ±Ø¨ ÙˆØ§Ù„Ù‡Ù… - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source:
               'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_036.mp3',
         ),
         AudioReciterOption(
           id: 'istikhara_istighfar',
-          reciterName: 'سيد الاستغفار',
-          title: 'سيد الاستغفار - حصن المسلم',
+          reciterName: 'Ø³ÙŠØ¯ Ø§Ù„Ø§Ø³ØªØºÙØ§Ø±',
+          title: 'Ø³ÙŠØ¯ Ø§Ù„Ø§Ø³ØªØºÙØ§Ø± - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source: 'https://www.hisnmuslim.com/audio/ar/79.mp3',
         ),
       ],
     ),
     AdhkarTextFileSpec(
       key: 'travel',
-      title: 'السفر',
-      category: 'دعاء السفر',
+      title: 'Ø§Ù„Ø³ÙØ±',
+      category: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„Ø³ÙØ±',
       fileName: 'travel_adhkar.dart',
-      audioTitle: 'دعاء السفر',
+      audioTitle: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„Ø³ÙØ±',
       audioOptions: [
         AudioReciterOption(
           id: 'travel_hisn_full',
-          reciterName: 'حصن المسلم',
-          title: 'دعاء السفر كاملاً - حصن المسلم',
+          reciterName: 'Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
+          title: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„Ø³ÙØ± ÙƒØ§Ù…Ù„Ø§Ù‹ - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source:
               'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_097.mp3',
         ),
         AudioReciterOption(
           id: 'travel_exit',
-          reciterName: 'دعاء الخروج',
-          title: 'دعاء الخروج من المنزل - حصن المسلم',
+          reciterName: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„Ø®Ø±ÙˆØ¬',
+          title: 'Ø¯Ø¹Ø§Ø¡ Ø§Ù„Ø®Ø±ÙˆØ¬ Ù…Ù† Ø§Ù„Ù…Ù†Ø²Ù„ - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source: 'https://www.hisnmuslim.com/audio/ar/16.mp3',
         ),
         AudioReciterOption(
           id: 'travel_kursi_afasy',
-          reciterName: 'آية الكرسي • العفاسي',
-          title: 'آية الكرسي للحفظ - مشاري العفاسي',
+          reciterName: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ Ù„Ù„Ø­ÙØ¸ - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
         ),
         AudioReciterOption(
           id: 'travel_kursi',
-          reciterName: 'آية الكرسي • حصن المسلم',
-          title: 'آية الكرسي للحفظ - حصن المسلم',
+          reciterName: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€¢ Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
+          title: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ Ù„Ù„Ø­ÙØ¸ - Ø­ØµÙ† Ø§Ù„Ù…Ø³Ù„Ù…',
           source: 'https://www.hisnmuslim.com/audio/ar/75.mp3',
         ),
       ],
     ),
     AdhkarTextFileSpec(
       key: 'wird',
-      title: 'الورد',
-      category: 'الورد',
+      title: 'Ø§Ù„ÙˆØ±Ø¯',
+      category: 'Ø§Ù„ÙˆØ±Ø¯',
       fileName: 'wird_items.dart',
-      audioTitle: 'الورد والذكر',
+      audioTitle: 'Ø§Ù„ÙˆØ±Ø¯ ÙˆØ§Ù„Ø°ÙƒØ±',
       audioOptions: [
         AudioReciterOption(
           id: 'wird_istighfar',
-          reciterName: 'سيد الاستغفار',
-          title: 'سيد الاستغفار - الورد اليومي',
+          reciterName: 'Ø³ÙŠØ¯ Ø§Ù„Ø§Ø³ØªØºÙØ§Ø±',
+          title: 'Ø³ÙŠØ¯ Ø§Ù„Ø§Ø³ØªØºÙØ§Ø± - Ø§Ù„ÙˆØ±Ø¯ Ø§Ù„ÙŠÙˆÙ…ÙŠ',
           source: 'https://www.hisnmuslim.com/audio/ar/79.mp3',
         ),
         AudioReciterOption(
           id: 'wird_mulk_afasy',
-          reciterName: 'الملك • العفاسي',
-          title: 'سورة الملك كاملة - مشاري العفاسي',
+          reciterName: 'Ø§Ù„Ù…Ù„Ùƒ â€¢ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ù…Ù„Ùƒ ÙƒØ§Ù…Ù„Ø© - Ù…Ø´Ø§Ø±ÙŠ Ø§Ù„Ø¹ÙØ§Ø³ÙŠ',
           source: 'https://server8.mp3quran.net/afs/067.mp3',
         ),
         AudioReciterOption(
           id: 'wird_mulk_maher',
-          reciterName: 'الملك • المعيقلي',
-          title: 'سورة الملك كاملة - ماهر المعيقلي',
+          reciterName: 'Ø§Ù„Ù…Ù„Ùƒ â€¢ Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ù…Ù„Ùƒ ÙƒØ§Ù…Ù„Ø© - Ù…Ø§Ù‡Ø± Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ',
           source: 'https://server12.mp3quran.net/maher/067.mp3',
         ),
         AudioReciterOption(
           id: 'wird_mulk_ghamdi',
-          reciterName: 'الملك • الغامدي',
-          title: 'سورة الملك كاملة - سعد الغامدي',
+          reciterName: 'Ø§Ù„Ù…Ù„Ùƒ â€¢ Ø§Ù„ØºØ§Ù…Ø¯ÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ù…Ù„Ùƒ ÙƒØ§Ù…Ù„Ø© - Ø³Ø¹Ø¯ Ø§Ù„ØºØ§Ù…Ø¯ÙŠ',
           source: 'https://server7.mp3quran.net/s_gmd/067.mp3',
         ),
         AudioReciterOption(
           id: 'wird_mulk_minshawi',
-          reciterName: 'الملك • المنشاوي',
-          title: 'سورة الملك كاملة - المنشاوي',
+          reciterName: 'Ø§Ù„Ù…Ù„Ùƒ â€¢ Ø§Ù„Ù…Ù†Ø´Ø§ÙˆÙŠ',
+          title: 'Ø³ÙˆØ±Ø© Ø§Ù„Ù…Ù„Ùƒ ÙƒØ§Ù…Ù„Ø© - Ø§Ù„Ù…Ù†Ø´Ø§ÙˆÙŠ',
           source: 'https://server10.mp3quran.net/minsh/067.mp3',
         ),
       ],
@@ -909,7 +909,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       return;
     }
 
-    // احتياطي إذا لم يكن التبويب مبنياً بعد في الـ ListView الأفقي
+    // Ø§Ø­ØªÙŠØ§Ø·ÙŠ Ø¥Ø°Ø§ Ù„Ù… ÙŠÙƒÙ† Ø§Ù„ØªØ¨ÙˆÙŠØ¨ Ù…Ø¨Ù†ÙŠØ§Ù‹ Ø¨Ø¹Ø¯ ÙÙŠ Ø§Ù„Ù€ ListView Ø§Ù„Ø£ÙÙ‚ÙŠ
     const double estimatedTabStride = 118.0;
     final position = _categoryTabsScrollController.position;
     final viewportWidth = position.viewportDimension;
@@ -956,7 +956,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
   String _cleanLeadingDhikrNumber(String rawText) {
     final trimmed = rawText.trimLeft();
     return trimmed.replaceFirst(
-      RegExp(r'^[0-9٠-٩]{1,3}\s*[-–—).:：]\s*'),
+      RegExp(r'^[0-9Ù -Ù©]{1,3}\s*[-â€“â€”).:ï¼š]\s*'),
       '',
     );
   }
@@ -1126,23 +1126,23 @@ class _AdhkarTabState extends State<AdhkarTab> {
       final total = _downloadTotalBytesByOptionId[option.id] ?? 0;
       if (total > 0) {
         final pct = ((received / total) * 100).clamp(0, 100).round();
-        return '$pct% • ${_formatBytes(received)} / ${_formatBytes(total)}';
+        return '$pct% â€¢ ${_formatBytes(received)} / ${_formatBytes(total)}';
       }
       if (received > 0) {
-        return 'تم تحميل ${_formatBytes(received)}';
+        return 'ØªÙ… ØªØ­Ù…ÙŠÙ„ ${_formatBytes(received)}';
       }
-      return 'جاري بدء التحميل...';
+      return 'Ø¬Ø§Ø±ÙŠ Ø¨Ø¯Ø¡ Ø§Ù„ØªØ­Ù…ÙŠÙ„...';
     }
     if (!option.isOnline) {
-      return 'محلي داخل التطبيق (بدون نت)';
+      return 'Ù…Ø­Ù„ÙŠ Ø¯Ø§Ø®Ù„ Ø§Ù„ØªØ·Ø¨ÙŠÙ‚ (Ø¨Ø¯ÙˆÙ† Ù†Øª)';
     }
     if (_localPathForOption(option) != null) {
       final savedSize = _downloadedFileSizeByOptionId[option.id] ?? 0;
       return savedSize > 0
-          ? 'محفوظ ويعمل بدون نت (${_formatBytes(savedSize)})'
-          : 'محفوظ ويعمل بدون نت';
+          ? 'Ù…Ø­ÙÙˆØ¸ ÙˆÙŠØ¹Ù…Ù„ Ø¨Ø¯ÙˆÙ† Ù†Øª (${_formatBytes(savedSize)})'
+          : 'Ù…Ø­ÙÙˆØ¸ ÙˆÙŠØ¹Ù…Ù„ Ø¨Ø¯ÙˆÙ† Ù†Øª';
     }
-    return 'بالنت (استمع مرة ليُحفظ بدون نت)';
+    return 'Ø¨Ø§Ù„Ù†Øª (Ø§Ø³ØªÙ…Ø¹ Ù…Ø±Ø© Ù„ÙŠÙØ­ÙØ¸ Ø¨Ø¯ÙˆÙ† Ù†Øª)';
   }
 
   bool _isDirectDownloadableUrl(String source) {
@@ -1176,7 +1176,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'هذا الرابط بث إذاعي مباشر ولا يُحفظ كملف ثابت.',
+              'Ù‡Ø°Ø§ Ø§Ù„Ø±Ø§Ø¨Ø· Ø¨Ø« Ø¥Ø°Ø§Ø¹ÙŠ Ù…Ø¨Ø§Ø´Ø± ÙˆÙ„Ø§ ÙŠÙØ­ÙØ¸ ÙƒÙ…Ù„Ù Ø«Ø§Ø¨Øª.',
               style: AppTheme.resolveFontStyle(_activeFont),
             ),
           ),
@@ -1264,7 +1264,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  'تم تحميل (${option.reciterName}) بحجم ${_formatBytes(finalSize)} للعمل بدون نت.',
+                  'ØªÙ… ØªØ­Ù…ÙŠÙ„ (${option.reciterName}) Ø¨Ø­Ø¬Ù… ${_formatBytes(finalSize)} Ù„Ù„Ø¹Ù…Ù„ Ø¨Ø¯ÙˆÙ† Ù†Øª.',
                   style: AppTheme.resolveFontStyle(_activeFont),
                 ),
               ),
@@ -1280,7 +1280,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'تعذر حفظ النسخة المحلية الآن، تحقق من الإنترنت.',
+              'ØªØ¹Ø°Ø± Ø­ÙØ¸ Ø§Ù„Ù†Ø³Ø®Ø© Ø§Ù„Ù…Ø­Ù„ÙŠØ© Ø§Ù„Ø¢Ù†ØŒ ØªØ­Ù‚Ù‚ Ù…Ù† Ø§Ù„Ø¥Ù†ØªØ±Ù†Øª.',
               style: AppTheme.resolveFontStyle(_activeFont),
             ),
           ),
@@ -1439,7 +1439,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'تم حذف النسخة المحمّلة من (${option.reciterName}).',
+            'ØªÙ… Ø­Ø°Ù Ø§Ù„Ù†Ø³Ø®Ø© Ø§Ù„Ù…Ø­Ù…Ù‘Ù„Ø© Ù…Ù† (${option.reciterName}).',
             style: AppTheme.resolveFontStyle(_activeFont),
           ),
         ),
@@ -1524,6 +1524,869 @@ class _AdhkarTabState extends State<AdhkarTab> {
   }
 
   void _finishBubblePop(String entryId) {
+    if (!mounted) return;
+    setState(() {
+      _poppingEntryIds.remove(entryId);
+      _dismissedEntryIds.add(entryId);
+    });
+  }
+
+  Future<void> _loadOfficialAudioCatalog() async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 12);
+
+    try {
+      final request = await client
+          .getUrl(
+            Uri.parse('https://www.mp3quran.net/api/v3/reciters?language=ar'),
+          )
+          .timeout(const Duration(seconds: 15));
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+
+      final response = await request.close().timeout(
+            const Duration(seconds: 18),
+          );
+      if (response.statusCode != HttpStatus.ok) return;
+
+      final body = await response.transform(utf8.decoder).join().timeout(
+            const Duration(seconds: 18),
+          );
+      final decoded = jsonDecode(body);
+      if (decoded is! Map || decoded['reciters'] is! List) return;
+
+      const requestedReciters = <String, List<String>>{
+        'maher': ['Ù…Ø§Ù‡Ø± Ø§Ù„Ù…Ø¹ÙŠÙ‚Ù„ÙŠ', 'maher almuaiqly', 'maher al-muaiqly'],
+        'faris': ['ÙØ§Ø±Ø³ Ø¹Ø¨Ø§Ø¯', 'fares abbad', 'faris abbad'],
+        'qatami': ['Ù†Ø§ØµØ± Ø§Ù„Ù‚Ø·Ø§Ù…ÙŠ', 'nasser al qatami', 'nasser al-qatami'],
+        'ghamdi': ['Ø³Ø¹Ø¯ Ø§Ù„ØºØ§Ù…Ø¯ÙŠ', 'saad al ghamdi', 'saad al-ghamdi'],
+        'minshawi': [
+          'Ù…Ø­Ù…Ø¯ ØµØ¯ÙŠÙ‚ Ø§Ù„Ù…Ù†Ø´Ø§ÙˆÙŠ',
+          'Ù…Ø­Ù…Ø¯ ØµØ¯ÙŠÙ‚ Ø§Ù„Ù…Ù†Ø´Ø§ÙˆÙ‰',
+          'mohamed siddiq al-minshawi',
+          'mohammad siddiq al-minshawi',
+          'minshawi',
+        ],
+      };
+
+      String normalize(String value) => value
+          .toLowerCase()
+          .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+
+      const categorySurahs = <String, List<int>>{
+        'my_notifications': [112, 113, 114, 67],
+        'morning': [112, 113, 114],
+        'evening': [112, 113, 114],
+        'ruqyah': [1, 2, 113, 114],
+        'maathura': [1],
+        'friday_kahf': [18, 67],
+        'after_prayer': [112, 113, 114],
+        'istikhara': [1, 112],
+        'travel': [112, 113, 114],
+        'wird': [67, 112, 113, 114],
+      };
+
+      const surahNames = <int, String>{
+        1: 'Ø§Ù„ÙØ§ØªØ­Ø©',
+        2: 'Ø§Ù„Ø¨Ù‚Ø±Ø©',
+        18: 'Ø§Ù„ÙƒÙ‡Ù',
+        67: 'Ø§Ù„Ù…Ù„Ùƒ',
+        112: 'Ø§Ù„Ø¥Ø®Ù„Ø§Øµ',
+        113: 'Ø§Ù„ÙÙ„Ù‚',
+        114: 'Ø§Ù„Ù†Ø§Ø³',
+      };
+
+      final result = <String, List<AudioReciterOption>>{};
+      for (final rawReciter in decoded['reciters'] as List) {
+        if (rawReciter is! Map) continue;
+        final rawName = (rawReciter['name'] ?? '').toString();
+        final normalizedName = normalize(rawName);
+        if (normalizedName.isEmpty) continue;
+
+        String? requestedId;
+        String? displayName;
+        for (final entry in requestedReciters.entries) {
+          if (entry.value.any(
+            (alias) => normalizedName.contains(normalize(alias)),
+          )) {
+            requestedId = entry.key;
+            displayName = entry.value.first;
+            break;
+          }
+        }
+        if (requestedId == null || displayName == null) continue;
+
+        final reads = rawReciter['moshaf'];
+        if (reads is! List) continue;
+
+        for (final rawRead in reads) {
+          if (rawRead is! Map) continue;
+          final rawServer = (rawRead['server'] ?? '').toString().trim();
+          if (rawServer.isEmpty) continue;
+
+          final serverUri = Uri.tryParse(
+            _normalizeRemoteUrl(
+              rawServer.endsWith('/') ? rawServer : '$rawServer/',
+            ),
+          );
+          if (serverUri == null ||
+              (serverUri.scheme != 'https' && serverUri.scheme != 'http')) {
+            continue;
+          }
+
+          final rawSurahList = (rawRead['surah_list'] ?? '').toString();
+          final availableSurahs = rawSurahList
+              .split(',')
+              .map((value) => int.tryParse(value.trim()))
+              .whereType<int>()
+              .toSet();
+          final readId = (rawRead['id'] ?? 'read').toString();
+
+          for (final categoryEntry in categorySurahs.entries) {
+            final options = result.putIfAbsent(
+              categoryEntry.key,
+              () => <AudioReciterOption>[],
+            );
+
+            for (final surahNumber in categoryEntry.value) {
+              if (!availableSurahs.contains(surahNumber)) continue;
+              final surahName = surahNames[surahNumber] ?? 'Ø±Ù‚Ù… $surahNumber';
+              final surahFile = surahNumber.toString().padLeft(3, '0');
+              final source = serverUri.resolve('$surahFile.mp3').toString();
+
+              options.add(
+                AudioReciterOption(
+                  id: 'mp3quran_${categoryEntry.key}_${requestedId}_${readId}_$surahFile',
+                  reciterName: '$surahName â€¢ $displayName',
+                  title: 'Ø³ÙˆØ±Ø© $surahName - $displayName',
+                  source: source,
+                ),
+              );
+            }
+          }
+        }
+      }
+
+      if (result.isEmpty) return;
+      for (final entry in result.entries) {
+        final seen = <String>{};
+        entry.value.removeWhere((option) => !seen.add(option.source));
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      final serializable = <String, dynamic>{};
+      result.forEach((key, list) {
+        serializable[key] = [
+          for (final opt in list)
+            {
+              'id': opt.id,
+              'reciterName': opt.reciterName,
+              'title': opt.title,
+              'source': opt.source,
+            },
+        ];
+      });
+      await prefs.setString(
+        _officialCatalogCacheKey,
+        jsonEncode(serializable),
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _officialAudioOptionsByKey = result;
+      });
+    } catch (_) {
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  List<AudioReciterOption> _audioOptionsFor(AdhkarTextFileSpec spec) {
+    final options = <AudioReciterOption>[...spec.audioOptions];
+    final existingIds = options.map((e) => e.id).toSet();
+    final existingSources = options.map((e) => e.source).toSet();
+    final officialOptions =
+        _officialAudioOptionsByKey[spec.key] ?? const <AudioReciterOption>[];
+    for (final option in officialOptions) {
+      if (!existingSources.contains(option.source) &&
+          !existingIds.contains(option.id)) {
+        options.add(option);
+        existingIds.add(option.id);
+        existingSources.add(option.source);
+      }
+    }
+
+    final extra = _dynamicCatalog.extraRecitersByKey[spec.key] ?? const [];
+
+    for (final opt in extra) {
+      if (!existingSources.contains(opt.source) &&
+          !existingIds.contains(opt.id)) {
+        options.add(opt);
+        existingIds.add(opt.id);
+        existingSources.add(opt.source);
+      }
+    }
+
+    final customUrl = _customAudioUrlsByFileKey[spec.key];
+    if (customUrl != null &&
+        customUrl.trim().isNotEmpty &&
+        !existingSources.contains(customUrl.trim())) {
+      final isLocal = _isLocalFileSource(customUrl.trim());
+      final localName = customUrl.trim().split(RegExp(r'[/\\]')).last;
+      options.insert(
+        0,
+        AudioReciterOption(
+          id: 'custom_url_${spec.key}',
+          reciterName: isLocal ? 'ØµÙˆØª Ù…Ø­Ù„ÙŠ' : 'Ø±Ø§Ø¨Ø· Ù…Ø®ØµØµ',
+          title: isLocal && localName.isNotEmpty
+              ? localName
+              : (spec.audioTitle ?? spec.title),
+          source: customUrl.trim(),
+          isCustom: true,
+        ),
+      );
+    }
+    return options;
+  }
+
+  AudioReciterOption? _activeReciterOption(AdhkarTextFileSpec spec) {
+    final options = _audioOptionsFor(spec);
+    if (options.isEmpty) return null;
+    final selectedId = _selectedReciterIdByFileKey[spec.key];
+    if (selectedId != null) {
+      for (final opt in options) {
+        if (opt.id == selectedId) return opt;
+      }
+    }
+    final customUrl = _customAudioUrlsByFileKey[spec.key];
+    if (customUrl != null && customUrl.trim().isNotEmpty) {
+      for (final opt in options) {
+        if (opt.source == customUrl.trim()) return opt;
+      }
+    }
+    return options.first;
+  }
+
+  void _syncFromExternalSession(ExternalAudioSession? session) {
+    if (!mounted) return;
+    if (session == null) {
+      _audioProgressTimer?.cancel();
+      setState(() {
+        _playingKey = null;
+        _isPaused = false;
+        _audioLoading = false;
+        _audioPositionMs = 0;
+        _audioDurationMs = 0;
+      });
+      return;
+    }
+
+    setState(() {
+      _playingKey = session.id;
+      _isPaused = !session.isPlaying;
+      _audioLoading = false;
+    });
+    _startAudioProgressPolling();
+  }
+
+  Future<void> _refreshAudioProgressOnce() async {
+    final progress = await NotificationService.getAudioProgress();
+    if (!mounted || progress == null) return;
+    setState(() {
+      _audioPositionMs = progress['positionMs'] ?? 0;
+      _audioDurationMs = progress['durationMs'] ?? 0;
+      _isPaused = (progress['isPlaying'] ?? 0) == 0;
+    });
+  }
+
+  void _startAudioProgressPolling() {
+    _audioProgressTimer?.cancel();
+    unawaited(_refreshAudioProgressOnce());
+    _audioProgressTimer = Timer.periodic(
+      const Duration(milliseconds: 700),
+      (_) => unawaited(_refreshAudioProgressOnce()),
+    );
+  }
+
+  String _formatAudioTime(int milliseconds) {
+    final seconds = (milliseconds ~/ 1000).clamp(0, 86400);
+    final minutes = seconds ~/ 60;
+    return '${minutes.toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+
+    _selectedIndex =
+        widget.initialCategoryIndex.clamp(0, _allSpecs.length - 1).toInt();
+    _pageController = PageController(initialPage: _selectedIndex);
+
+    unawaited(_loadAllAdhkar());
+    unawaited(_loadOfficialAudioCatalog());
+    _syncFromExternalSession(NotificationService.currentAudioSession);
+
+    _audioSessionSub = NotificationService.audioSessionStream.listen(
+      _syncFromExternalSession,
+    );
+    _catalogSub = DynamicCatalogService.catalogUpdatedStream.listen((_) {
+      unawaited(_loadAllAdhkar());
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant AdhkarTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.initialCategoryIndex != widget.initialCategoryIndex) {
+      _selectCategoryIndex(widget.initialCategoryIndex, animatePage: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _resetSessionProgress();
+    _pageController.dispose();
+    _categoryTabsScrollController.dispose();
+    _downloadUiNotifier.dispose();
+    _audioSessionSub?.cancel();
+    _catalogSub?.cancel();
+    _audioProgressTimer?.cancel();
+    super.dispose();
+  }
+
+  String _keyForCategory(String category) {
+    for (final spec in _defaultAdhkarFiles) {
+      if (spec.category == category) {
+        return spec.key;
+      }
+    }
+    return '';
+  }
+
+  Future<void> _loadAllAdhkar() async {
+    if (mounted) {
+      setState(() => _loading = true);
+    }
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final dynamicCatalog = await DynamicCatalogService.loadCatalog();
+
+      final cachedOfficial = <String, List<AudioReciterOption>>{};
+      final cachedOfficialRaw = prefs.getString(_officialCatalogCacheKey);
+      if (cachedOfficialRaw != null && cachedOfficialRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(cachedOfficialRaw);
+          if (decoded is Map) {
+            decoded.forEach((key, value) {
+              if (value is List) {
+                final list = <AudioReciterOption>[];
+                for (final item in value) {
+                  if (item is Map) {
+                    final id = (item['id'] ?? '').toString();
+                    final reciterName = (item['reciterName'] ?? '').toString();
+                    final title = (item['title'] ?? '').toString();
+                    final source = (item['source'] ?? '').toString();
+                    if (id.isNotEmpty && source.isNotEmpty) {
+                      list.add(
+                        AudioReciterOption(
+                          id: id,
+                          reciterName: reciterName,
+                          title: title,
+                          source: source,
+                        ),
+                      );
+                    }
+                  }
+                }
+                if (list.isNotEmpty) {
+                  cachedOfficial[key.toString()] = list;
+                }
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
+      final combinedSpecs = <AdhkarTextFileSpec>[
+        ..._defaultAdhkarFiles,
+        for (final dynCat in dynamicCatalog.extraCategories)
+          if (!_defaultAdhkarFiles.any((d) => d.key == dynCat.key))
+            AdhkarTextFileSpec(
+              key: dynCat.key,
+              title: dynCat.title,
+              category: dynCat.title,
+              fileName: 'Ù…Ø­ØªÙˆÙ‰ Ù…ÙØªÙˆØ­',
+              audioTitle: dynCat.audioTitle,
+              audioOptions: dynCat.audioOptions,
+              isDynamic: true,
+            ),
+      ];
+
+      final defaultBundle = AdhkarBundleRepository.buildDefaultBundle();
+      final entriesMap = <String, List<AdhkarEntryRecord>>{};
+      final seenIdsByKey = <String, Set<String>>{};
+
+      for (final spec in combinedSpecs) {
+        entriesMap[spec.key] = [];
+        seenIdsByKey[spec.key] = <String>{};
+      }
+
+      for (final item in defaultBundle) {
+        final key = _keyForCategory(item.category);
+        if (key.isEmpty || !entriesMap.containsKey(key)) continue;
+        if (seenIdsByKey[key]!.contains(item.id)) continue;
+
+        final cachedSurahText = item.id == 'jf_kahf_full'
+            ? prefs.getString('${_cachedSurahPrefix}18')
+            : item.id == 'jf_dukhan_full'
+                ? prefs.getString('${_cachedSurahPrefix}44')
+                : item.id == 'jf_mulk'
+                    ? prefs.getString('${_cachedSurahPrefix}67')
+                    : null;
+
+        seenIdsByKey[key]!.add(item.id);
+        entriesMap[key]!.add(
+          AdhkarEntryRecord(
+            id: item.id,
+            fileKey: key,
+            text: (cachedSurahText != null && cachedSurahText.trim().isNotEmpty)
+                ? cachedSurahText
+                : item.text,
+            count: item.count < 1 ? 1 : item.count,
+            reward: item.reward,
+          ),
+        );
+      }
+
+      for (final dynEntry in dynamicCatalog.extraEntries) {
+        final list = entriesMap[dynEntry.categoryKey];
+        final seen = seenIdsByKey[dynEntry.categoryKey];
+        if (list != null && seen != null && !seen.contains(dynEntry.id)) {
+          seen.add(dynEntry.id);
+          list.add(
+            AdhkarEntryRecord(
+              id: dynEntry.id,
+              fileKey: dynEntry.categoryKey,
+              text: dynEntry.text,
+              count: dynEntry.count < 1 ? 1 : dynEntry.count,
+              reward: dynEntry.reward,
+            ),
+          );
+        }
+      }
+
+      final customEntriesByKey = <String, List<AdhkarEntryRecord>>{};
+      final customEntriesRaw = prefs.getString(_customEntriesKey);
+
+      if (customEntriesRaw != null && customEntriesRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(customEntriesRaw);
+          if (decoded is Map) {
+            decoded.forEach((key, value) {
+              if (value is! List) return;
+              final list = <AdhkarEntryRecord>[];
+              for (final item in value) {
+                if (item is Map) {
+                  final rec = AdhkarEntryRecord.fromJson(
+                    Map<String, dynamic>.from(item),
+                    key.toString(),
+                  );
+                  if (rec.fileKey.isNotEmpty && rec.fileKey != key.toString()) {
+                    continue;
+                  }
+                  list.add(rec.copyWith(count: rec.count < 1 ? 1 : rec.count));
+                }
+              }
+              customEntriesByKey[key.toString()] = list;
+            });
+          }
+        } catch (_) {}
+      }
+
+      final unmapped = <String, List<AdhkarEntryRecord>>{};
+      for (final entry in customEntriesByKey.entries) {
+        final isKnown = combinedSpecs.any((spec) => spec.key == entry.key);
+        if (!isKnown) {
+          unmapped[entry.key] = entry.value;
+        }
+      }
+
+      for (final spec in combinedSpecs) {
+        final customItems = customEntriesByKey[spec.key] ?? const [];
+        final seen = seenIdsByKey[spec.key]!;
+        for (final item in customItems) {
+          if (!seen.contains(item.id)) {
+            seen.add(item.id);
+            entriesMap[spec.key]!.add(item);
+          }
+        }
+      }
+
+      final replaced = <String, List<String>>{};
+      final replacedRaw = prefs.getString(_replacedEntriesKey);
+
+      if (replacedRaw != null) {
+        try {
+          final decoded = jsonDecode(replacedRaw);
+          if (decoded is Map) {
+            decoded.forEach((key, value) {
+              if (value is List) {
+                replaced[key.toString()] =
+                    value.map((e) => e.toString()).toList();
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
+      for (final spec in combinedSpecs) {
+        final hiddenIds = replaced[spec.key] ?? const [];
+        entriesMap[spec.key]!.removeWhere(
+          (entry) =>
+              hiddenIds.contains(entry.id) && !entry.id.startsWith('custom_'),
+        );
+      }
+
+      final customAudios = <String, String>{};
+      final customAudiosRaw = prefs.getString(_customAudiosKey);
+
+      if (customAudiosRaw != null && customAudiosRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(customAudiosRaw);
+          if (decoded is Map) {
+            decoded.forEach((key, value) {
+              if (value != null && value.toString().trim().isNotEmpty) {
+                customAudios[key.toString()] = value.toString().trim();
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
+      final selectedReciters = <String, String>{};
+      final selectedRecitersRaw = prefs.getString(_selectedRecitersKey);
+      if (selectedRecitersRaw != null && selectedRecitersRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(selectedRecitersRaw);
+          if (decoded is Map) {
+            decoded.forEach((key, value) {
+              if (value != null && value.toString().trim().isNotEmpty) {
+                selectedReciters[key.toString()] = value.toString().trim();
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
+      final downloadedAudios = <String, String>{};
+      final downloadedSizes = <String, int>{};
+      final downloadedRaw = prefs.getString(_downloadedAudiosKey);
+      if (downloadedRaw != null && downloadedRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(downloadedRaw);
+          if (decoded is Map) {
+            decoded.forEach((key, value) {
+              final pathStr = value?.toString().trim() ?? '';
+              if (pathStr.isNotEmpty) {
+                final f = File(pathStr);
+                if (f.existsSync()) {
+                  final len = f.lengthSync();
+                  if (len >= 1024) {
+                    downloadedAudios[key.toString()] = pathStr;
+                    downloadedSizes[key.toString()] = len;
+                  }
+                }
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
+      if (!mounted) return;
+
+      final nextIdx =
+          _selectedIndex.clamp(0, combinedSpecs.length - 1).toInt();
+      _resetSessionProgress();
+
+      setState(() {
+        _dynamicCatalog = dynamicCatalog;
+        if (_officialAudioOptionsByKey.isEmpty && cachedOfficial.isNotEmpty) {
+          _officialAudioOptionsByKey = cachedOfficial;
+        }
+        _allSpecs = combinedSpecs;
+        _selectedIndex = nextIdx;
+        _entriesByFileKey = entriesMap;
+        _customAudioUrlsByFileKey = customAudios;
+        _selectedReciterIdByFileKey = selectedReciters;
+        _downloadedPathsByOptionId = downloadedAudios;
+        _downloadedFileSizeByOptionId = downloadedSizes;
+        _unmappedLegacyEntries = unmapped;
+        _replacedBaseIds = replaced;
+        _loading = false;
+      });
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pageController.hasClients) {
+          final currentPage =
+              _pageController.page?.round() ?? _pageController.initialPage;
+          if (currentPage != nextIdx) {
+            _pageController.jumpToPage(nextIdx);
+          }
+        }
+        if (mounted) _ensureSelectedCategoryTabVisible(nextIdx);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'ØªØ¹Ø°Ø± ØªØ­Ù…ÙŠÙ„ Ø§Ù„Ø£Ø°ÙƒØ§Ø±: $e',
+            style: AppTheme.resolveFontStyle(_activeFont),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _persistCustomEntries() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedMap = <String, dynamic>{};
+
+    for (final entry in _unmappedLegacyEntries.entries) {
+      savedMap[entry.key] = entry.value.map((e) => e.toJson()).toList();
+    }
+
+    _entriesByFileKey.forEach((key, list) {
+      final serializedItems = <dynamic>[];
+      for (final entry in list) {
+        if (entry.id.startsWith('custom_')) {
+          serializedItems.add(entry.toJson());
+        }
+      }
+      if (serializedItems.isNotEmpty) {
+        savedMap[key] = serializedItems;
+      }
+    });
+
+    await prefs.setString(_customEntriesKey, jsonEncode(savedMap));
+    await prefs.setString(_replacedEntriesKey, jsonEncode(_replacedBaseIds));
+  }
+
+  Future<void> _persistCustomAudios() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _customAudiosKey,
+      jsonEncode(_customAudioUrlsByFileKey),
+    );
+  }
+
+  Future<void> _persistSelectedReciters() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _selectedRecitersKey,
+      jsonEncode(_selectedReciterIdByFileKey),
+    );
+  }
+
+  Future<void> _stopAudio() async {
+    _audioPlayReqToken++;
+    await NotificationService.stopAudioTrack();
+    if (!mounted) return;
+    setState(() {
+      _playingKey = null;
+      _isPaused = false;
+      _audioLoading = false;
+      _audioPositionMs = 0;
+      _audioDurationMs = 0;
+    });
+  }
+
+  Future<bool> _tryPlaySingleCandidate({
+    required String sessionKey,
+    required String title,
+    required String assetPath,
+    required String url,
+  }) async {
+    try {
+      await NotificationService.playAudioTrack(
+        id: sessionKey,
+        title: title,
+        assetPath: assetPath,
+        url: url,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _playAudioSource({
+    required String sessionKey,
+    required String displayTitle,
+    required String rawSource,
+    required bool isOnlineSource,
+    AudioReciterOption? cacheableOption,
+  }) async {
+    final int reqToken = ++_audioPlayReqToken;
+    final String? localPath =
+        cacheableOption != null ? _localPathForOption(cacheableOption) : null;
+
+    if (mounted) {
+      setState(() {
+        _playingKey = sessionKey;
+        _audioLoading = true;
+        _audioPositionMs = 0;
+        _audioDurationMs = 0;
+      });
+    }
+
+    bool played = false;
+
+    if (localPath != null && localPath.isNotEmpty) {
+      played = await _tryPlaySingleCandidate(
+        sessionKey: sessionKey,
+        title: '$displayTitle â€¢ Ù…Ø­ÙÙˆØ¸',
+        assetPath: '',
+        url: localPath,
+      );
+      if (!played && reqToken == _audioPlayReqToken) {
+        played = await _tryPlaySingleCandidate(
+          sessionKey: sessionKey,
+          title: '$displayTitle â€¢ Ù…Ø­ÙÙˆØ¸',
+          assetPath: '',
+          url: Uri.file(localPath).toString(),
+        );
+      }
+    }
+
+    if (!played && reqToken == _audioPlayReqToken) {
+      final candidates = _buildCandidateSources(rawSource, cacheableOption?.id);
+
+      for (final candidate in candidates) {
+        if (reqToken != _audioPlayReqToken) return;
+
+        final bool candOnline =
+            candidate.startsWith('http://') || candidate.startsWith('https://');
+        final bool candLocalFile = !candOnline && _isLocalFileSource(candidate);
+
+        if (!candOnline) {
+          played = await _tryPlaySingleCandidate(
+            sessionKey: sessionKey,
+            title: displayTitle,
+            assetPath: candLocalFile ? '' : candidate,
+            url: candLocalFile ? candidate : '',
+          );
+          if (played) break;
+          continue;
+        }
+
+        final resolvedUrl = await _resolveFinalAudioUrl(candidate);
+        if (reqToken != _audioPlayReqToken) return;
+
+        played = await _tryPlaySingleCandidate(
+          sessionKey: sessionKey,
+          title: displayTitle,
+          assetPath: '',
+          url: resolvedUrl,
+        );
+
+        if (played) {
+          if (cacheableOption != null) {
+            final optForCache = AudioReciterOption(
+              id: cacheableOption.id,
+              reciterName: cacheableOption.reciterName,
+              title: cacheableOption.title,
+              source: resolvedUrl,
+            );
+            unawaited(
+              _downloadAudioToLocalStorage(optForCache, silentAutoCache: true),
+            );
+          }
+          break;
+        }
+
+        if (cacheableOption != null && _isDirectDownloadableUrl(resolvedUrl)) {
+          final optForDl = AudioReciterOption(
+            id: cacheableOption.id,
+            reciterName: cacheableOption.reciterName,
+            title: cacheableOption.title,
+            source: resolvedUrl,
+          );
+          final downloadedPath = await _downloadAudioToLocalStorage(
+            optForDl,
+            silentAutoCache: true,
+          );
+          if (reqToken != _audioPlayReqToken) return;
+          if (downloadedPath != null && downloadedPath.isNotEmpty) {
+            played = await _tryPlaySingleCandidate(
+              sessionKey: sessionKey,
+              title: '$displayTitle â€¢ Ù…Ø­ÙÙˆØ¸',
+              assetPath: '',
+              url: downloadedPath,
+            );
+            if (played) break;
+          }
+        }
+      }
+    }
+
+    if (!mounted || reqToken != _audioPlayReqToken) {
+      return;
+    }
+
+    if (played) {
+      setState(() {
+        _playingKey = sessionKey;
+        _isPaused = false;
+        _audioLoading = false;
+      });
+      _startAudioProgressPolling();
+    } else {
+      setState(() {
+        _playingKey = null;
+        _isPaused = false;
+        _audioLoading = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          action: (cacheableOption != null && isOnlineSource)
+              ? SnackBarAction(
+                  label: 'Ø¥Ø¹Ø§Ø¯Ø© ØªØ­Ù…ÙŠÙ„',
+                  onPressed: () => unawaited(
+                    _downloadAudioToLocalStorage(
+                      cacheableOption,
+                      forceRedownload: true,
+                    ),
+                  ),
+                )
+              : null,
+          content: Text(
+            'ØªØ¹Ø°Ø± ØªØ´ØºÙŠÙ„ ($displayTitle). ØªØ­Ù‚Ù‚ Ù…Ù† Ø§ØªØµØ§Ù„ Ø§Ù„Ø¥Ù†ØªØ±Ù†Øª.',
+            style: AppTheme.resolveFontStyle(_activeFont),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _playAudioOption(
+    AdhkarTextFileSpec spec,
+    AudioReciterOption option,
+  ) async {
+    final key = 'top_${spec.key}';
+    await _playAudioSource(
+      sessionKey: key,
+      displayTitle: '${option.title} (${option.reciterName})',
+      rawSource: option.source,
+      isOnlineSource: option.isOnline,
+      cacheableOption: option,
+    );
+  }
+
   Future<void> _toggleDhikrEntryAudio(
     AdhkarTextFileSpec spec,
     AdhkarEntryRecord item,
@@ -1541,7 +2404,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
     final title = (item.customAudioTitle ?? '').trim().isNotEmpty
         ? item.customAudioTitle!.trim()
-        : 'مقطع صوتي — ${spec.title}';
+        : 'Ù…Ù‚Ø·Ø¹ ØµÙˆØªÙŠ â€” ${spec.title}';
     final isOnline = url.startsWith('http://') || url.startsWith('https://');
     final opt = isOnline
         ? AudioReciterOption(
@@ -1634,12 +2497,12 @@ class _AdhkarTabState extends State<AdhkarTab> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'مقاطع وتلاوات (${spec.title})',
+                                  'Ù…Ù‚Ø§Ø·Ø¹ ÙˆØªÙ„Ø§ÙˆØ§Øª (${spec.title})',
                                   style: _font(15, weight: FontWeight.bold),
                                 ),
                                 if (totalOfflineBytes > 0)
                                   Text(
-                                    'المحفوظ بدون نت في هذا القسم: ${_formatBytes(totalOfflineBytes)}',
+                                    'Ø§Ù„Ù…Ø­ÙÙˆØ¸ Ø¨Ø¯ÙˆÙ† Ù†Øª ÙÙŠ Ù‡Ø°Ø§ Ø§Ù„Ù‚Ø³Ù…: ${_formatBytes(totalOfflineBytes)}',
                                     style: _font(11.2, color: Colors.green),
                                   ),
                               ],
@@ -1715,7 +2578,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    '${opt.title} • ${_downloadProgressText(opt)}',
+                                    '${opt.title} â€¢ ${_downloadProgressText(opt)}',
                                     style: _font(
                                       11.5,
                                       color: isDownloading
@@ -1750,7 +2613,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                     )
                                   else if (canDownload)
                                     IconButton(
-                                      tooltip: 'تحميل بدون نت',
+                                      tooltip: 'ØªØ­Ù…ÙŠÙ„ Ø¨Ø¯ÙˆÙ† Ù†Øª',
                                       icon: Icon(
                                         Icons.download_rounded,
                                         color: primary,
@@ -1764,7 +2627,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                   else if (opt.isOnline &&
                                       _localPathForOption(opt) != null)
                                     IconButton(
-                                      tooltip: 'حذف النسخة المحمّلة',
+                                      tooltip: 'Ø­Ø°Ù Ø§Ù„Ù†Ø³Ø®Ø© Ø§Ù„Ù…Ø­Ù…Ù‘Ù„Ø©',
                                       icon: const Icon(
                                         Icons.delete_outline_rounded,
                                         color: Colors.redAccent,
@@ -1813,7 +2676,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       SnackBar(
         duration: const Duration(seconds: 2),
         content: Text(
-          'تم نسخ نص الذكر إلى الحافظة.',
+          'ØªÙ… Ù†Ø³Ø® Ù†Øµ Ø§Ù„Ø°ÙƒØ± Ø¥Ù„Ù‰ Ø§Ù„Ø­Ø§ÙØ¸Ø©.',
           style: AppTheme.resolveFontStyle(_activeFont),
         ),
       ),
@@ -1850,8 +2713,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
           child: AlertDialog(
             title: Text(
               existing == null
-                  ? 'إضافة ذكر ومقطع صوتي (${spec.title})'
-                  : 'تعديل الذكر والمقطع الصوتي',
+                  ? 'Ø¥Ø¶Ø§ÙØ© Ø°ÙƒØ± ÙˆÙ…Ù‚Ø·Ø¹ ØµÙˆØªÙŠ (${spec.title})'
+                  : 'ØªØ¹Ø¯ÙŠÙ„ Ø§Ù„Ø°ÙƒØ± ÙˆØ§Ù„Ù…Ù‚Ø·Ø¹ Ø§Ù„ØµÙˆØªÙŠ',
               style: _font(15.5, weight: FontWeight.bold),
             ),
             content: SingleChildScrollView(
@@ -1864,7 +2727,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     maxLines: 4,
                     style: AppTheme.resolveFontStyle(_activeFont),
                     decoration: InputDecoration(
-                      labelText: 'نص الذكر',
+                      labelText: 'Ù†Øµ Ø§Ù„Ø°ÙƒØ±',
                       labelStyle: AppTheme.resolveFontStyle(_activeFont),
                       border: const OutlineInputBorder(),
                     ),
@@ -1878,7 +2741,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                           keyboardType: TextInputType.number,
                           style: AppTheme.resolveFontStyle(_activeFont),
                           decoration: InputDecoration(
-                            labelText: 'عدد التكرار',
+                            labelText: 'Ø¹Ø¯Ø¯ Ø§Ù„ØªÙƒØ±Ø§Ø±',
                             labelStyle: AppTheme.resolveFontStyle(_activeFont),
                             border: const OutlineInputBorder(),
                           ),
@@ -1890,7 +2753,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                           controller: rewardCtrl,
                           style: AppTheme.resolveFontStyle(_activeFont),
                           decoration: InputDecoration(
-                            labelText: 'الفضل أو المصدر',
+                            labelText: 'Ø§Ù„ÙØ¶Ù„ Ø£Ùˆ Ø§Ù„Ù…ØµØ¯Ø±',
                             labelStyle: AppTheme.resolveFontStyle(_activeFont),
                             border: const OutlineInputBorder(),
                           ),
@@ -1903,7 +2766,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     children: [
                       Expanded(
                         child: Text(
-                          'مقطع صوتي للذكر (اختياري):',
+                          'Ù…Ù‚Ø·Ø¹ ØµÙˆØªÙŠ Ù„Ù„Ø°ÙƒØ± (Ø§Ø®ØªÙŠØ§Ø±ÙŠ):',
                           style: _font(12.2, weight: FontWeight.bold),
                         ),
                       ),
@@ -1975,7 +2838,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                             ScaffoldMessenger.of(ctx).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  'أدخل مسار أو رابط الصوت مباشرة أو فعّل قناة اختيار الصوت في MainActivity.',
+                                  'Ø£Ø¯Ø®Ù„ Ù…Ø³Ø§Ø± Ø£Ùˆ Ø±Ø§Ø¨Ø· Ø§Ù„ØµÙˆØª Ù…Ø¨Ø§Ø´Ø±Ø© Ø£Ùˆ ÙØ¹Ù‘Ù„ Ù‚Ù†Ø§Ø© Ø§Ø®ØªÙŠØ§Ø± Ø§Ù„ØµÙˆØª ÙÙŠ MainActivity.',
                                   style: AppTheme.resolveFontStyle(_activeFont),
                                 ),
                               ),
@@ -1984,7 +2847,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                         },
                         icon: const Icon(Icons.folder_open_rounded, size: 16),
                         label: Text(
-                          'صوت من الهاتف',
+                          'ØµÙˆØª Ù…Ù† Ø§Ù„Ù‡Ø§ØªÙ',
                           style: _font(11),
                         ),
                       ),
@@ -1996,7 +2859,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       isExpanded: true,
                       value: null,
                       decoration: InputDecoration(
-                        labelText: 'اختيار مقطع خاص بـ (${spec.title})',
+                        labelText: 'Ø§Ø®ØªÙŠØ§Ø± Ù…Ù‚Ø·Ø¹ Ø®Ø§Øµ Ø¨Ù€ (${spec.title})',
                         labelStyle: AppTheme.resolveFontStyle(_activeFont),
                         border: const OutlineInputBorder(),
                         contentPadding: const EdgeInsets.symmetric(
@@ -2009,7 +2872,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                           DropdownMenuItem<String>(
                             value: opt.source,
                             child: Text(
-                              '${opt.reciterName} — ${opt.title}',
+                              '${opt.reciterName} â€” ${opt.title}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: _font(12),
@@ -2040,7 +2903,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     controller: audioTitleCtrl,
                     style: AppTheme.resolveFontStyle(_activeFont),
                     decoration: InputDecoration(
-                      labelText: 'اسم المقطع الصوتي',
+                      labelText: 'Ø§Ø³Ù… Ø§Ù„Ù…Ù‚Ø·Ø¹ Ø§Ù„ØµÙˆØªÙŠ',
                       labelStyle: AppTheme.resolveFontStyle(_activeFont),
                       border: const OutlineInputBorder(),
                     ),
@@ -2051,9 +2914,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     keyboardType: TextInputType.url,
                     style: AppTheme.resolveFontStyle(_activeFont),
                     decoration: InputDecoration(
-                      labelText: 'رابط الصوت / مسار ملف من الهاتف',
+                      labelText: 'Ø±Ø§Ø¨Ø· Ø§Ù„ØµÙˆØª / Ù…Ø³Ø§Ø± Ù…Ù„Ù Ù…Ù† Ø§Ù„Ù‡Ø§ØªÙ',
                       labelStyle: AppTheme.resolveFontStyle(_activeFont),
-                      hintText: 'https://example.com/dhikr.mp3 أو /storage/...',
+                      hintText: 'https://example.com/dhikr.mp3 Ø£Ùˆ /storage/...',
                       hintStyle: AppTheme.resolveFontStyle(_activeFont),
                       border: const OutlineInputBorder(),
                     ),
@@ -2064,11 +2927,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: Text('إلغاء', style: AppTheme.resolveFontStyle(_activeFont)),
+                child: Text('Ø¥Ù„ØºØ§Ø¡', style: AppTheme.resolveFontStyle(_activeFont)),
               ),
               ElevatedButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: Text('حفظ', style: AppTheme.resolveFontStyle(_activeFont)),
+                child: Text('Ø­ÙØ¸', style: AppTheme.resolveFontStyle(_activeFont)),
               ),
             ],
           ),
@@ -2159,7 +3022,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           textDirection: TextDirection.rtl,
           child: AlertDialog(
             title: Text(
-              'ربط أو تعديل صوت (${spec.title})',
+              'Ø±Ø¨Ø· Ø£Ùˆ ØªØ¹Ø¯ÙŠÙ„ ØµÙˆØª (${spec.title})',
               style: _font(15, weight: FontWeight.bold),
             ),
             content: SingleChildScrollView(
@@ -2215,7 +3078,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                         ScaffoldMessenger.of(ctx).showSnackBar(
                           SnackBar(
                             content: Text(
-                              'أدخل مسار الملف المحلي أو رابط الصوت مباشرة.',
+                              'Ø£Ø¯Ø®Ù„ Ù…Ø³Ø§Ø± Ø§Ù„Ù…Ù„Ù Ø§Ù„Ù…Ø­Ù„ÙŠ Ø£Ùˆ Ø±Ø§Ø¨Ø· Ø§Ù„ØµÙˆØª Ù…Ø¨Ø§Ø´Ø±Ø©.',
                               style: AppTheme.resolveFontStyle(_activeFont),
                             ),
                           ),
@@ -2224,7 +3087,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     },
                     icon: const Icon(Icons.folder_open_rounded, size: 18),
                     label: Text(
-                      'اختيار صوت محلي من الهاتف',
+                      'Ø§Ø®ØªÙŠØ§Ø± ØµÙˆØª Ù…Ø­Ù„ÙŠ Ù…Ù† Ø§Ù„Ù‡Ø§ØªÙ',
                       style: AppTheme.resolveFontStyle(_activeFont),
                     ),
                   ),
@@ -2234,9 +3097,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     keyboardType: TextInputType.url,
                     style: AppTheme.resolveFontStyle(_activeFont),
                     decoration: InputDecoration(
-                      labelText: 'رابط الصوت أو مسار ملف محلي',
+                      labelText: 'Ø±Ø§Ø¨Ø· Ø§Ù„ØµÙˆØª Ø£Ùˆ Ù…Ø³Ø§Ø± Ù…Ù„Ù Ù…Ø­Ù„ÙŠ',
                       labelStyle: AppTheme.resolveFontStyle(_activeFont),
-                      hintText: 'https://.../audio.mp3 أو /storage/.../audio.mp3',
+                      hintText: 'https://.../audio.mp3 Ø£Ùˆ /storage/.../audio.mp3',
                       hintStyle: AppTheme.resolveFontStyle(_activeFont),
                       border: const OutlineInputBorder(),
                     ),
@@ -2247,11 +3110,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: Text('إلغاء', style: AppTheme.resolveFontStyle(_activeFont)),
+                child: Text('Ø¥Ù„ØºØ§Ø¡', style: AppTheme.resolveFontStyle(_activeFont)),
               ),
               ElevatedButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: Text('حفظ', style: AppTheme.resolveFontStyle(_activeFont)),
+                child: Text('Ø­ÙØ¸', style: AppTheme.resolveFontStyle(_activeFont)),
               ),
             ],
           ),
@@ -2274,7 +3137,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'أدخل رابط HTTP/HTTPS صحيح أو مسار ملف صوتي محلي.',
+              'Ø£Ø¯Ø®Ù„ Ø±Ø§Ø¨Ø· HTTP/HTTPS ØµØ­ÙŠØ­ Ø£Ùˆ Ù…Ø³Ø§Ø± Ù…Ù„Ù ØµÙˆØªÙŠ Ù…Ø­Ù„ÙŠ.',
               style: AppTheme.resolveFontStyle(_activeFont),
             ),
           ),
@@ -2330,7 +3193,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           final ayahs = decoded['data']?['ayahs'];
           if (ayahs is List && ayahs.isNotEmpty) {
             final buffer = StringBuffer(
-              '$surahTitle كاملة:\nبِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\n\n﴿',
+              '$surahTitle ÙƒØ§Ù…Ù„Ø©:\nØ¨ÙØ³Ù’Ù…Ù Ø§Ù„Ù„Ù‘ÙŽÙ‡Ù Ø§Ù„Ø±Ù‘ÙŽØ­Ù’Ù…ÙŽÙ°Ù†Ù Ø§Ù„Ø±Ù‘ÙŽØ­ÙÙŠÙ…Ù\n\nï´¿',
             );
             for (int i = 0; i < ayahs.length; i++) {
               final item = ayahs[i];
@@ -2338,14 +3201,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
               final num = (item['numberInSurah'] ?? (i + 1)).toString();
               if (i == 0 && surahNumber != 1) {
                 txt = txt
-                    .replaceFirst('بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ', '')
-                    .replaceFirst('بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ', '')
+                    .replaceFirst('Ø¨ÙØ³Ù’Ù…Ù Ù±Ù„Ù„Ù‘ÙŽÙ‡Ù Ù±Ù„Ø±Ù‘ÙŽØ­Ù’Ù…ÙŽÙ°Ù†Ù Ù±Ù„Ø±Ù‘ÙŽØ­ÙÙŠÙ…Ù ', '')
+                    .replaceFirst('Ø¨ÙØ³Ù’Ù…Ù Ø§Ù„Ù„Ù‘ÙŽÙ‡Ù Ø§Ù„Ø±Ù‘ÙŽØ­Ù’Ù…ÙŽÙ°Ù†Ù Ø§Ù„Ø±Ù‘ÙŽØ­ÙÙŠÙ…Ù ', '')
                     .trim();
               }
               if (i > 0) buffer.write('\n');
               buffer.write('$txt ($num)');
             }
-            buffer.write('﴾');
+            buffer.write('ï´¾');
             return buffer.toString();
           }
         }
@@ -2363,10 +3226,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
       final qDecoded = jsonDecode(qRaw);
       final verses = qDecoded['verses'];
       if (verses is! List || verses.isEmpty) {
-        throw const FormatException('بيانات السورة غير مكتملة');
+        throw const FormatException('Ø¨ÙŠØ§Ù†Ø§Øª Ø§Ù„Ø³ÙˆØ±Ø© ØºÙŠØ± Ù…ÙƒØªÙ…Ù„Ø©');
       }
       final buffer = StringBuffer(
-        '$surahTitle كاملة:\nبِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\n\n﴿',
+        '$surahTitle ÙƒØ§Ù…Ù„Ø©:\nØ¨ÙØ³Ù’Ù…Ù Ø§Ù„Ù„Ù‘ÙŽÙ‡Ù Ø§Ù„Ø±Ù‘ÙŽØ­Ù’Ù…ÙŽÙ°Ù†Ù Ø§Ù„Ø±Ù‘ÙŽØ­ÙÙŠÙ…Ù\n\nï´¿',
       );
       for (int i = 0; i < verses.length; i++) {
         final item = verses[i];
@@ -2378,7 +3241,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         if (i > 0) buffer.write('\n');
         buffer.write('$txt ($num)');
       }
-      buffer.write('﴾');
+      buffer.write('ï´¾');
       return buffer.toString();
     } finally {
       client.close(force: true);
@@ -2407,7 +3270,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'تم تحديث وحفظ نص $surahTitle بدقة من الإنترنت.',
+              'ØªÙ… ØªØ­Ø¯ÙŠØ« ÙˆØ­ÙØ¸ Ù†Øµ $surahTitle Ø¨Ø¯Ù‚Ø© Ù…Ù† Ø§Ù„Ø¥Ù†ØªØ±Ù†Øª.',
               style: AppTheme.resolveFontStyle(_activeFont),
             ),
           ),
@@ -2418,7 +3281,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'تعذر التحديث من الإنترنت، يتم عرض النص المحفوظ الموثّق محلياً.',
+            'ØªØ¹Ø°Ø± Ø§Ù„ØªØ­Ø¯ÙŠØ« Ù…Ù† Ø§Ù„Ø¥Ù†ØªØ±Ù†ØªØŒ ÙŠØªÙ… Ø¹Ø±Ø¶ Ø§Ù„Ù†Øµ Ø§Ù„Ù…Ø­ÙÙˆØ¸ Ø§Ù„Ù…ÙˆØ«Ù‘Ù‚ Ù…Ø­Ù„ÙŠØ§Ù‹.',
             style: AppTheme.resolveFontStyle(_activeFont),
           ),
         ),
@@ -2769,7 +3632,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   border: Border.all(color: gold.withOpacity(0.38)),
                 ),
                 child: Text(
-                  'المتبقي: $remainingCount',
+                  'Ø§Ù„Ù…ØªØ¨Ù‚ÙŠ: $remainingCount',
                   style: _font(11.5, weight: FontWeight.bold, color: gold),
                 ),
               ),
@@ -2792,7 +3655,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   ),
                   const SizedBox(width: 3),
                   Text(
-                    'تعديل',
+                    'ØªØ¹Ø¯ÙŠÙ„',
                     style: _font(11.5, weight: FontWeight.w600, color: textColor),
                   ),
                 ],
@@ -2815,7 +3678,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   ),
                   const SizedBox(width: 3),
                   Text(
-                    'نسخ',
+                    'Ù†Ø³Ø®',
                     style: _font(11.5, weight: FontWeight.w600, color: textColor),
                   ),
                 ],
@@ -2931,11 +3794,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                   reciterName:
                                       (item.customAudioTitle ?? '').trim().isNotEmpty
                                           ? item.customAudioTitle!.trim()
-                                          : 'مقطع صوتي — ${activeSpec.title}',
+                                          : 'Ù…Ù‚Ø·Ø¹ ØµÙˆØªÙŠ â€” ${activeSpec.title}',
                                   title:
                                       (item.customAudioTitle ?? '').trim().isNotEmpty
                                           ? item.customAudioTitle!.trim()
-                                          : 'مقطع صوتي للذكر',
+                                          : 'Ù…Ù‚Ø·Ø¹ ØµÙˆØªÙŠ Ù„Ù„Ø°ÙƒØ±',
                                   source: rawEntryUrl,
                                   isCustom: true,
                                 )
@@ -2981,7 +3844,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                                     .trim()
                                                     .isNotEmpty
                                                 ? item.customAudioTitle!.trim()
-                                                : 'مقطع صوتي للذكر',
+                                                : 'Ù…Ù‚Ø·Ø¹ ØµÙˆØªÙŠ Ù„Ù„Ø°ÙƒØ±',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: _font(
@@ -3013,7 +3876,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                         _isDirectDownloadableUrl(rawEntryUrl))
                                       IconButton(
                                         visualDensity: VisualDensity.compact,
-                                        tooltip: 'حفظ بدون نت',
+                                        tooltip: 'Ø­ÙØ¸ Ø¨Ø¯ÙˆÙ† Ù†Øª',
                                         icon: Icon(
                                           Icons.download_rounded,
                                           size: 18,
@@ -3051,8 +3914,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                       ),
                                       label: Text(
                                         isEntryPlaying && !_isPaused
-                                            ? 'إيقاف'
-                                            : 'استماع',
+                                            ? 'Ø¥ÙŠÙ‚Ø§Ù'
+                                            : 'Ø§Ø³ØªÙ…Ø§Ø¹',
                                         style: _font(
                                           11.5,
                                           weight: FontWeight.bold,
@@ -3085,7 +3948,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                 item.id == 'jf_dukhan_full' ||
                                 item.id == 'jf_mulk')) ...[
                           IconButton(
-                            tooltip: 'استماع للسورة',
+                            tooltip: 'Ø§Ø³ØªÙ…Ø§Ø¹ Ù„Ù„Ø³ÙˆØ±Ø©',
                             icon: Icon(
                               Icons.headphones_rounded,
                               size: 19,
@@ -3116,7 +3979,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                             },
                           ),
                           IconButton(
-                            tooltip: 'تحديث آيات السورة من الإنترنت',
+                            tooltip: 'ØªØ­Ø¯ÙŠØ« Ø¢ÙŠØ§Øª Ø§Ù„Ø³ÙˆØ±Ø© Ù…Ù† Ø§Ù„Ø¥Ù†ØªØ±Ù†Øª',
                             icon: Icon(
                               Icons.cloud_sync_outlined,
                               size: 19,
@@ -3129,10 +3992,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                       ? 67
                                       : 18;
                               final surahTitle = item.id == 'jf_dukhan_full'
-                                  ? 'سورة الدخان'
+                                  ? 'Ø³ÙˆØ±Ø© Ø§Ù„Ø¯Ø®Ø§Ù†'
                                   : item.id == 'jf_mulk'
-                                      ? 'سورة تبارك (الملك)'
-                                      : 'سورة الكهف';
+                                      ? 'Ø³ÙˆØ±Ø© ØªØ¨Ø§Ø±Ùƒ (Ø§Ù„Ù…Ù„Ùƒ)'
+                                      : 'Ø³ÙˆØ±Ø© Ø§Ù„ÙƒÙ‡Ù';
                               unawaited(
                                 _refreshFridaySurahFromNet(
                                   activeSpec,
@@ -3154,8 +4017,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                           ),
                           label: Text(
                             remainingCount > 1
-                                ? 'تم ($remainingCount)'
-                                : 'تم',
+                                ? 'ØªÙ… ($remainingCount)'
+                                : 'ØªÙ…',
                             style: AppTheme.resolveFontStyle(
                               _activeFont,
                               fontWeight: FontWeight.bold,
@@ -3207,8 +4070,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
             children: [
               Text(
                 allEntries.isEmpty
-                    ? 'لا توجد أذكار مسجلة في هذا القسم حالياً، يمكنك الضغط على «إضافة».'
-                    : 'أتممت أذكار هذا القسم، تقبّل الله منك.\nستعود القائمة تلقائياً عند تبديل التبويب أو العودة للصفحة.',
+                    ? 'Ù„Ø§ ØªÙˆØ¬Ø¯ Ø£Ø°ÙƒØ§Ø± Ù…Ø³Ø¬Ù„Ø© ÙÙŠ Ù‡Ø°Ø§ Ø§Ù„Ù‚Ø³Ù… Ø­Ø§Ù„ÙŠØ§Ù‹ØŒ ÙŠÙ…ÙƒÙ†Ùƒ Ø§Ù„Ø¶ØºØ· Ø¹Ù„Ù‰ Â«Ø¥Ø¶Ø§ÙØ©Â».'
+                    : 'Ø£ØªÙ…Ù…Øª Ø£Ø°ÙƒØ§Ø± Ù‡Ø°Ø§ Ø§Ù„Ù‚Ø³Ù…ØŒ ØªÙ‚Ø¨Ù‘Ù„ Ø§Ù„Ù„Ù‡ Ù…Ù†Ùƒ.\nØ³ØªØ¹ÙˆØ¯ Ø§Ù„Ù‚Ø§Ø¦Ù…Ø© ØªÙ„Ù‚Ø§Ø¦ÙŠØ§Ù‹ Ø¹Ù†Ø¯ ØªØ¨Ø¯ÙŠÙ„ Ø§Ù„ØªØ¨ÙˆÙŠØ¨ Ø£Ùˆ Ø§Ù„Ø¹ÙˆØ¯Ø© Ù„Ù„ØµÙØ­Ø©.',
                 textAlign: TextAlign.center,
                 style: AppTheme.resolveFontStyle(
                   _activeFont,
@@ -3222,7 +4085,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   onPressed: () => _resetSessionProgress(notify: true),
                   icon: const Icon(Icons.refresh_rounded, size: 18),
                   label: Text(
-                    'إظهار القائمة الآن',
+                    'Ø¥Ø¸Ù‡Ø§Ø± Ø§Ù„Ù‚Ø§Ø¦Ù…Ø© Ø§Ù„Ø¢Ù†',
                     style: AppTheme.resolveFontStyle(_activeFont),
                   ),
                 ),
@@ -3309,7 +4172,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
             itemBuilder: (_, i) {
               if (i == _allSpecs.length) {
                 return _build3DTopTabCard(
-                  label: 'قسم جديد',
+                  label: 'Ù‚Ø³Ù… Ø¬Ø¯ÙŠØ¯',
                   icon: Icons.add_circle_outline_rounded,
                   isSelected: false,
                   isAddAction: true,
@@ -3368,7 +4231,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       children: [
                         Text(
                           activeReciter != null
-                              ? '${activeReciter.reciterName} • ${_downloadProgressText(activeReciter)}'
+                              ? '${activeReciter.reciterName} â€¢ ${_downloadProgressText(activeReciter)}'
                               : activeSpec.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -3396,8 +4259,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       tooltip: activeIsDownloading
-                          ? 'جاري التحميل: ${_downloadProgressText(activeReciter)}'
-                          : 'تحميل الصوت للعمل بدون نت',
+                          ? 'Ø¬Ø§Ø±ÙŠ Ø§Ù„ØªØ­Ù…ÙŠÙ„: ${_downloadProgressText(activeReciter)}'
+                          : 'ØªØ­Ù…ÙŠÙ„ Ø§Ù„ØµÙˆØª Ù„Ù„Ø¹Ù…Ù„ Ø¨Ø¯ÙˆÙ† Ù†Øª',
                       icon: activeIsDownloading
                           ? SizedBox(
                               width: 16,
@@ -3424,7 +4287,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       activeIsOfflineReady)
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      tooltip: 'محفوظ بدون نت (اضغط لحذف النسخة المحمّلة)',
+                      tooltip: 'Ù…Ø­ÙÙˆØ¸ Ø¨Ø¯ÙˆÙ† Ù†Øª (Ø§Ø¶ØºØ· Ù„Ø­Ø°Ù Ø§Ù„Ù†Ø³Ø®Ø© Ø§Ù„Ù…Ø­Ù…Ù‘Ù„Ø©)',
                       icon: const Icon(
                         Icons.offline_pin_rounded,
                         color: Colors.green,
@@ -3436,7 +4299,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: 'إضافة رابط صوتي للقسم',
+                    tooltip: 'Ø¥Ø¶Ø§ÙØ© Ø±Ø§Ø¨Ø· ØµÙˆØªÙŠ Ù„Ù„Ù‚Ø³Ù…',
                     icon: Icon(
                       Icons.add_link_rounded,
                       color: gold,
@@ -3446,7 +4309,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: 'تفاصيل المشغل والشريط',
+                    tooltip: 'ØªÙØ§ØµÙŠÙ„ Ø§Ù„Ù…Ø´ØºÙ„ ÙˆØ§Ù„Ø´Ø±ÙŠØ·',
                     icon: Icon(
                       _showFullAudioBar
                           ? Icons.expand_less_rounded
@@ -3492,10 +4355,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
                         _audioLoading
                             ? '...'
                             : isTopPlaying && !_isPaused
-                                ? 'إيقاف'
+                                ? 'Ø¥ÙŠÙ‚Ø§Ù'
                                 : isTopPlaying && _isPaused
-                                    ? 'استئناف'
-                                    : 'تشغيل',
+                                    ? 'Ø§Ø³ØªØ¦Ù†Ø§Ù'
+                                    : 'ØªØ´ØºÙŠÙ„',
                         style: _font(11.5),
                       ),
                     ),
@@ -3515,7 +4378,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                         unawaited(_openAddOrEditDhikrDialog(activeSpec)),
                     icon: const Icon(Icons.add_rounded, size: 17),
                     label: Text(
-                      'إضافة',
+                      'Ø¥Ø¶Ø§ÙØ©',
                       style: _font(11.5, weight: FontWeight.bold),
                     ),
                   ),
@@ -3609,7 +4472,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'قدر التحميل (${downloadingTabOption.reciterName}): ${_downloadProgressText(downloadingTabOption)}',
+                        'Ù‚Ø¯Ø± Ø§Ù„ØªØ­Ù…ÙŠÙ„ (${downloadingTabOption.reciterName}): ${_downloadProgressText(downloadingTabOption)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: _font(
@@ -3635,7 +4498,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     if (anyAudioActive)
                       IconButton(
                         visualDensity: VisualDensity.compact,
-                        tooltip: 'إيقاف الصوت',
+                        tooltip: 'Ø¥ÙŠÙ‚Ø§Ù Ø§Ù„ØµÙˆØª',
                         onPressed: () => unawaited(_stopAudio()),
                         icon: const Icon(
                           Icons.stop_circle_outlined,
@@ -3672,7 +4535,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     ] else
                       Expanded(
                         child: Text(
-                          'اسحب يميناً أو يساراً للتنقل بين الأقسام، والمحفوظ منها يعمل بدون نت',
+                          'Ø§Ø³Ø­Ø¨ ÙŠÙ…ÙŠÙ†Ø§Ù‹ Ø£Ùˆ ÙŠØ³Ø§Ø±Ø§Ù‹ Ù„Ù„ØªÙ†Ù‚Ù„ Ø¨ÙŠÙ† Ø§Ù„Ø£Ù‚Ø³Ø§Ù…ØŒ ÙˆØ§Ù„Ù…Ø­ÙÙˆØ¸ Ù…Ù†Ù‡Ø§ ÙŠØ¹Ù…Ù„ Ø¨Ø¯ÙˆÙ† Ù†Øª',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: _font(10.5, color: subColor),
