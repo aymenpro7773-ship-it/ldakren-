@@ -1,3 +1,4 @@
+
 package com.example.muslim_adhkar
 
 import android.app.AlarmManager
@@ -36,6 +37,12 @@ object AdhanScheduler {
     const val MASTER_ENABLED_KEY = "adhan_master_enabled"
     const val DISABLED_PRAYERS_KEY = "adhan_disabled_prayers"
     private const val LAST_SCHEDULE_SIG_KEY = "last_schedule_signature_v1"
+
+    @Volatile
+    private var lastScheduleSigMem: String? = null
+    @Volatile
+    private var lastScheduleAtMs: Long = 0L
+    private const val RAPID_DUP_WINDOW_MS = 2_500L
 
     private val schedulerExecutor = Executors.newSingleThreadExecutor()
 
@@ -249,7 +256,7 @@ object AdhanScheduler {
                 PRAYERS_JSON_KEY,
                 jsonArray.toString()
             )
-            .apply()
+            .commit()
     }
 
     private fun parseHhMm(raw: String?): Pair<Int, Int>? {
@@ -573,21 +580,22 @@ object AdhanScheduler {
             locRaw = locRaw
         )
 
-        if (!force && nativePrefs.getString(LAST_SCHEDULE_SIG_KEY, null) == signature) {
-            Log.d(TAG, "Skipping duplicate scheduleAll (unchanged signature)")
+        val nowMs = System.currentTimeMillis()
+        if (!force && lastScheduleSigMem == signature && (nowMs - lastScheduleAtMs) in 0L until RAPID_DUP_WINDOW_MS) {
+            Log.d(TAG, "Skipping rapid duplicate scheduleAll")
             return
         }
 
-        // إلغاء جميع المواعيد السابقة قبل إنشاء جدول الـ 30 يوماً
-        cancelAll(context)
-
-        // حفظ المواقيت الأساسية
+        // حفظ المواقيت الأساسية فوراً لضمان قراءتها بعد إعادة التشغيل أو تغيير الوقت
         savePrayers(
             context,
             validFive
         )
 
         if (!masterEnabled) {
+            cancelAll(context)
+            lastScheduleSigMem = signature
+            lastScheduleAtMs = nowMs
             nativePrefs.edit().putString(LAST_SCHEDULE_SIG_KEY, signature).apply()
             Log.i(
                 TAG,
@@ -596,7 +604,15 @@ object AdhanScheduler {
             return
         }
 
-        // قراءة الكاش والموقع مرة واحدة فقط بدل 29 مرة لتحسين سرعة الفتح
+        // إلغاء الصلوات المعطّلة فقط؛ الصلوات المفعّلة يتم تحديث خاناتها مباشرة بـ FLAG_UPDATE_CURRENT
+        // لتجنّب وجود أي لحظة يختفي فيها المنبّه أو يحدث سباق مع AlarmManager
+        for (disabledName in disabledPrayers) {
+            if (disabledName in FIVE_PRAYERS) {
+                cancelPrayer(context, disabledName)
+            }
+        }
+
+        // قراءة الكاش والموقع مرة واحدة فقط لتحسين سرعة الفتح
         val cachedDaysObj: JSONObject? = if (!manualMode) {
             val cacheRaw = flutterPrefs.getString(FLUTTER_ONLINE_CACHE_KEY, null)
             if (!cacheRaw.isNullOrBlank()) {
@@ -622,22 +638,28 @@ object AdhanScheduler {
 
         val alarmManager =
             context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val cachedShowIntent: PendingIntent? =
+
+        val showIntentsByPrayer = Array<PendingIntent?>(FIVE_PRAYERS.size) { idx ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     PendingIntent.getActivity(
                         context,
-                        7200,
-                        it,
+                        7200 + idx,
+                        launch,
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
                 }
             } else null
+        }
+
+        val scheduledDaySlots = mutableSetOf<Int>()
 
         for (dayOffset in 0 until DAYS_AHEAD) {
             val targetDate = (now.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_YEAR, dayOffset)
             }
+            scheduledDaySlots.add(slotForCalendar(targetDate))
             val dayPrayers = when {
                 dayOffset == 0 -> validFive
                 manualMode -> validFive
@@ -664,10 +686,12 @@ object AdhanScheduler {
 
             for (prayer in dayPrayers) {
                 if (prayer.name in disabledPrayers) continue
+                val pIdx = prayerIndex(prayer.name)
+                val showIntent = if (pIdx in showIntentsByPrayer.indices) showIntentsByPrayer[pIdx] else null
                 schedulePrayerForDateFast(
                     context = context,
                     alarmManager = alarmManager,
-                    cachedShowIntent = cachedShowIntent,
+                    cachedShowIntent = showIntent,
                     prayer = prayer,
                     date = targetDate,
                     now = now
@@ -675,10 +699,29 @@ object AdhanScheduler {
             }
         }
 
+        // إزالة أي خانات قديمة خارج نافذة الـ 30 يوماً (إن وُجدت)
+        for (unusedSlot in 0 until SLOT_MOD) {
+            if (unusedSlot in scheduledDaySlots) continue
+            for (index in FIVE_PRAYERS.indices) {
+                val pi = buildCancellationPendingIntent(
+                    context,
+                    actionName = "${ACTION_PREFIX}${unusedSlot}_$index",
+                    requestCode = 7100 + (unusedSlot * 10) + index
+                ) ?: continue
+                try {
+                    alarmManager.cancel(pi)
+                    pi.cancel()
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        lastScheduleSigMem = signature
+        lastScheduleAtMs = nowMs
         nativePrefs.edit().putString(LAST_SCHEDULE_SIG_KEY, signature).apply()
         Log.i(
             TAG,
-            "All prayer alarms scheduled for $DAYS_AHEAD days"
+            "All prayer alarms scheduled for $DAYS_AHEAD days (force=$force, manual=$manualMode)"
         )
     }
 
@@ -720,11 +763,12 @@ object AdhanScheduler {
 
         val isToday = target.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
             target.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
-        if (isToday && AdhanPlaybackService.isSlotRecentlyTriggered(context, prayer.name)) {
+        val formattedTime = String.format(Locale.US, "%02d:%02d", prayer.hour, prayer.minute)
+        if (isToday && AdhanPlaybackService.isSlotRecentlyTriggered(context, prayer.name, formattedTime)) {
             return
         }
 
-        if (target.timeInMillis <= now.timeInMillis + 1500L) {
+        if (target.timeInMillis <= now.timeInMillis + 500L) {
             return
         }
 
@@ -816,11 +860,12 @@ object AdhanScheduler {
 
         val isToday = target.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
             target.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
-        if (isToday && AdhanPlaybackService.isSlotRecentlyTriggered(context, prayer.name)) {
+        val formattedTime = String.format(Locale.US, "%02d:%02d", prayer.hour, prayer.minute)
+        if (isToday && AdhanPlaybackService.isSlotRecentlyTriggered(context, prayer.name, formattedTime)) {
             return
         }
 
-        if (target.timeInMillis <= now.timeInMillis + 1500L) {
+        if (target.timeInMillis <= now.timeInMillis + 500L) {
             return
         }
 
@@ -1073,6 +1118,8 @@ object AdhanScheduler {
                 name
             )
         }
+        lastScheduleSigMem = null
+        lastScheduleAtMs = 0L
         try {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
