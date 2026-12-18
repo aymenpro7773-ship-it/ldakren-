@@ -2395,6 +2395,9 @@ class NotificationService {
     String? preferredItemId,
   }) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
+    try {
+      await prefs.reload();
+    } catch (_) {}
     final List<WirdItem> items = await _loadCombinedWirdList();
     final WirdItem selected = preferredItemId != null
         ? items.firstWhere(
@@ -2502,9 +2505,7 @@ class NotificationService {
     }
 
     await _persistAndPublishWirdState(updated, showCountdownNotif: false);
-    if (completed) {
-      await AzkariHubService.recordWirdCompleted(delta: 1);
-    }
+    await AzkariHubService.recordWirdCompleted(delta: 1);
 
     if (openAlertCard) {
       await triggerWirdReminderAlert(
