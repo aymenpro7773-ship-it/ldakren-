@@ -33,6 +33,7 @@ class _WirdTabState extends State<WirdTab> {
   WirdItem _selectedItem = initialWirdItems.first;
   int _remaining = initialWirdItems.first.targetCount;
   bool _isLoading = true;
+  bool _isRecordingCompletion = false;
   StreamSubscription<WirdCountdownState>? _sub;
 
   TextStyle _font(
@@ -105,27 +106,43 @@ class _WirdTabState extends State<WirdTab> {
     } catch (_) {}
   }
 
-  Future<void> _onTapCount() async {
+  Future<void> _recordCompletionOnce() async {
+    if (_isRecordingCompletion) return;
+    _isRecordingCompletion = true;
     try {
-      final prevRemaining = _remaining;
+      await AzkariHubService.recordWirdCompleted(delta: 1);
+      widget.onWirdCompleted?.call();
+    } finally {
+      _isRecordingCompletion = false;
+    }
+  }
+
+  Future<void> _onTapCount() async {
+    final prevRemaining = _remaining;
+
+    try {
       final s = await WirdListenerHub.tapCountdown();
       if (!mounted) return;
       _applyState(s);
-      if (prevRemaining > 0 && _remaining == 0) {
-        await AzkariHubService.recordWirdCompleted(delta: 1);
-        widget.onWirdCompleted?.call();
+
+      // يدعم الحالتين: إبقاء العدّاد عند 0 أو إعادة تدويره تلقائياً بعد آخر نقرة (prevRemaining == 1)
+      final bool completedNow =
+          (prevRemaining == 1 && s.remainingCount != 1) ||
+          (prevRemaining > 0 && s.remainingCount == 0);
+
+      if (completedNow) {
+        await _recordCompletionOnce();
       }
     } catch (_) {
       if (!mounted) return;
-      final bool completedNow = _remaining == 1;
+      final bool completedNow = prevRemaining == 1;
       setState(() {
         if (_remaining > 0) {
           _remaining--;
         }
       });
       if (completedNow) {
-        await AzkariHubService.recordWirdCompleted(delta: 1);
-        widget.onWirdCompleted?.call();
+        await _recordCompletionOnce();
       }
     }
   }
