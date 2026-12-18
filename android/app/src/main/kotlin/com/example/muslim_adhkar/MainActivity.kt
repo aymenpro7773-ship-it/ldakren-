@@ -407,7 +407,10 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
-                    if (!hasOverlayPermission()) {
+                    val isCircleOverlay = enrichedArgs["overlayType"]?.toString() == "circle"
+                    if (enrichedArgs["isAdhan"] != true && !isCircleOverlay && !DhikrOverlayReceiver.isPhoneAwakeAndUnlocked(this)) {
+                        result.success(false)
+                    } else if (!hasOverlayPermission()) {
                         pendingOverlay = enrichedArgs
                         result.success(false)
                     } else {
