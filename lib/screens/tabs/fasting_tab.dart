@@ -2068,10 +2068,7 @@ class _FastingTabState extends State<FastingTab>
                     children: [
                       Text(
                         '۞ ☾ ۞',
-                        style: TextStyle(
-                          color: palette.secondaryAccent,
-                          fontSize: 16,
-                        ),
+                        style: _font(16, color: palette.secondaryAccent),
                       ),
                       const SizedBox(height: 6),
                       Text(
