@@ -871,19 +871,16 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
         );
       }
 
-      final bool syncedFromNet = await AzkariHubService.syncPrayerTimesFromInternet(
-        force: forceAutoCompute,
-      );
+      // لا ننتظر الإنترنت هنا: اعرض المواقيت المحفوظة/المحسوبة محلياً
+      // وجدول الأذان بها فوراً، ثم حدّثها من الشبكة في الخلفية.
       final onlineToday =
           await AzkariHubService.getCachedOnlineTimesForDate(DateTime.now());
-
       final computedFallback = AzkariHubService.calculatePrayerTimesForDate(
         latitude: lat,
         longitude: lng,
         date: DateTime.now(),
         timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
       );
-
       final activeTimes = Map<String, TimeOfDay>.from(
         onlineToday ?? computedFallback,
       );
@@ -897,18 +894,16 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
       await _syncAdhanWithMap(activeTimes);
 
       if (!mounted) return;
-      final bool gotOnline = syncedFromNet || onlineToday != null;
       final String methodName =
           AzkariHubService.resolveEffectiveMethod(latitude: lat, longitude: lng)
               .label;
       setState(() {
         _prayerTimes = activeTimes;
         _locationUnavailable = missingGps;
-        if (gotOnline && resolvedPos != null) {
-          _locationLabel =
-              'محدّث من الإنترنت • $methodName (${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)';
-        } else if (gotOnline) {
-          _locationLabel = 'محدّث من الإنترنت • $methodName';
+        if (onlineToday != null) {
+          _locationLabel = resolvedPos != null
+              ? 'مواقيت محفوظة • $methodName (${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)'
+              : 'مواقيت محفوظة • $methodName';
         } else if (resolvedPos != null) {
           _locationLabel =
               'تلقائي ($methodName • ${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)';
@@ -918,10 +913,71 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               : 'حساب فلكي تلقائي — فعّل GPS لدقة الأذان ($methodName)';
         }
       });
+
+      // التحديث الشبكي لا يمنع ظهور الشاشة ولا يؤخر المواقيت المحلية.
+      unawaited(_syncPrayerTimesInBackground(
+        latitude: lat,
+        longitude: lng,
+        resolvedPos: resolvedPos,
+        missingGps: missingGps,
+        force: forceAutoCompute,
+        fallbackTimes: computedFallback,
+      ));
     } catch (e) {
       debugPrint('تعذر تحديث مواقيت الصلاة: $e');
     } finally {
       if (mounted) setState(() => _isRefreshingPrayers = false);
+    }
+  }
+
+  Future<void> _syncPrayerTimesInBackground({
+    required double latitude,
+    required double longitude,
+    required Position? resolvedPos,
+    required bool missingGps,
+    required bool force,
+    required Map<String, TimeOfDay> fallbackTimes,
+  }) async {
+    try {
+      final bool synced =
+          await AzkariHubService.syncPrayerTimesFromInternet(force: force);
+      final onlineToday =
+          await AzkariHubService.getCachedOnlineTimesForDate(DateTime.now());
+      if (!mounted || (!synced && onlineToday == null)) return;
+      // إذا اختار المستخدم المواقيت اليدوية أثناء المزامنة، لا نستبدلها.
+      if (await AzkariHubService.isManualPrayerModeEnabled()) return;
+
+      final updatedTimes = Map<String, TimeOfDay>.from(
+        onlineToday ?? fallbackTimes,
+      );
+      if (!updatedTimes.containsKey('الشروق') &&
+          fallbackTimes['الشروق'] != null) {
+        updatedTimes['الشروق'] = fallbackTimes['الشروق']!;
+      }
+
+      await AzkariHubService.savePrayerTimes(
+        updatedTimes,
+        markAsManual: false,
+      );
+      await _syncAdhanWithMap(updatedTimes);
+      if (!mounted) return;
+
+      final methodName = AzkariHubService.resolveEffectiveMethod(
+        latitude: latitude,
+        longitude: longitude,
+      ).label;
+      setState(() {
+        _prayerTimes = updatedTimes;
+        _locationUnavailable = missingGps;
+        if (resolvedPos != null) {
+          _locationLabel =
+              'محدّث من الإنترنت • $methodName (${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)';
+        } else {
+          _locationLabel = 'محدّث من الإنترنت • $methodName';
+        }
+      });
+    } catch (e, st) {
+      debugPrint('تحديث مواقيت الصلاة بالخلفية تعذّر: $e\n$st');
     }
   }
 
