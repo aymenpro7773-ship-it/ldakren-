@@ -623,13 +623,14 @@ class _WirdAlertCardWidgetState extends State<WirdAlertCardWidget>
     with SingleTickerProviderStateMixin {
   late final AnimationController _shimmerCtrl;
   late final Animation<double> _shimmerOpacity;
+  bool _isTapping = false;
 
   @override
   void initState() {
     super.initState();
     _shimmerCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 240),
     );
     _shimmerOpacity = Tween<double>(begin: 0.0, end: 0.22).animate(
       CurvedAnimation(parent: _shimmerCtrl, curve: Curves.easeOut),
@@ -684,14 +685,21 @@ class _WirdAlertCardWidgetState extends State<WirdAlertCardWidget>
         Flexible(
           child: GestureDetector(
             onTap: () async {
-              _shimmerCtrl.forward(from: 0.0).then((_) {
-                if (mounted) _shimmerCtrl.reverse();
-              });
-              await NotificationService.decrementWirdOnTap(
-                openAlertCard: false,
-                updateActiveAlert: true,
-              );
-              widget.onDecrement();
+              if (_isTapping) return;
+              _isTapping = true;
+              try {
+                NotificationService.resetWirdIdleDismissTimer();
+                _shimmerCtrl.forward(from: 0.0).then((_) {
+                  if (mounted) _shimmerCtrl.reverse();
+                });
+                await NotificationService.decrementWirdOnTap(
+                  openAlertCard: false,
+                  updateActiveAlert: true,
+                );
+                widget.onDecrement();
+              } finally {
+                _isTapping = false;
+              }
             },
             child: AnimatedBuilder(
               animation: _shimmerOpacity,
@@ -1106,10 +1114,10 @@ class NotificationService {
         if (decoded is Map<String, dynamic>) {
           final dynamic rawSec = decoded['wirdDisplaySeconds'];
           if (rawSec is int && rawSec > 0) {
-            return rawSec.clamp(4, 60);
+            return rawSec.clamp(4, 300);
           }
           if (rawSec is num && rawSec.isFinite && rawSec > 0) {
-            return rawSec.round().clamp(4, 60);
+            return rawSec.round().clamp(4, 300);
           }
         }
       } catch (_) {}
@@ -1119,21 +1127,21 @@ class NotificationService {
       if (!prefs.containsKey(key)) continue;
       final dynamic raw = prefs.get(key);
       if (raw is int && raw > 0) {
-        return raw.clamp(4, 60);
+        return raw.clamp(4, 300);
       }
       if (raw is double && raw.isFinite && raw > 0) {
-        return raw.round().clamp(4, 60);
+        return raw.round().clamp(4, 300);
       }
       if (raw is String) {
         final parsed =
             int.tryParse(raw.trim()) ?? double.tryParse(raw.trim())?.round();
         if (parsed != null && parsed > 0) {
-          return parsed.clamp(4, 60);
+          return parsed.clamp(4, 300);
         }
       }
     }
 
-    return fallbackSeconds.clamp(4, 60);
+    return fallbackSeconds.clamp(4, 300);
   }
 
   static Future<Duration> getReappearDelayDuration() async {
@@ -1297,7 +1305,26 @@ class NotificationService {
       );
       _autoHideAlertTimer?.cancel();
       _autoHideAlertTimer = Timer(Duration(seconds: seconds), () {
-        dismissCurrentAlert();
+        if (_currentAlert?.isWirdReminder != true) {
+          dismissCurrentAlert();
+        }
+      });
+    }());
+  }
+
+  /// يُجدول إخفاء كرت الورد فقط بعد انتهاء مهلة عدم التفاعل (ويُعاد ضبطه مع كل نقرة).
+  static void resetWirdIdleDismissTimer() {
+    _autoHideAlertTimer?.cancel();
+    _autoHideAlertTimer = null;
+    unawaited(() async {
+      final seconds = await getNotificationDisplayDurationSeconds(
+        fallbackSeconds: 15,
+      );
+      _autoHideAlertTimer?.cancel();
+      _autoHideAlertTimer = Timer(Duration(seconds: seconds), () {
+        if (_currentAlert?.isWirdReminder == true) {
+          dismissCurrentAlert();
+        }
       });
     }());
   }
@@ -1619,7 +1646,7 @@ class NotificationService {
     await _hideAudioShadeNotification();
   }
 
-  static Future<Map<String, dynamic>?> getAudioProgress() async {
+  static Future?> getAudioProgress() async {
     try {
       if (_currentAudioSession == null) return null;
       if (_nativeAudioSession) {
@@ -2162,6 +2189,7 @@ class NotificationService {
     for (final listener in List.of(_alertListeners)) {
       listener(alert);
     }
+    resetWirdIdleDismissTimer();
   }
 
   static Future<void> triggerStyledAlert(ActiveDhikrAlert alert) async {
@@ -2469,6 +2497,7 @@ class NotificationService {
     bool openAlertCard = false,
     bool updateActiveAlert = true,
   }) async {
+    resetWirdIdleDismissTimer();
     final WirdCountdownState current = await ensureWirdCountdownInitialized();
     final bool completed = current.remainingCount <= 1;
     WirdCountdownState updated;
@@ -2505,7 +2534,9 @@ class NotificationService {
     }
 
     await _persistAndPublishWirdState(updated, showCountdownNotif: false);
-    await AzkariHubService.recordWirdCompleted(delta: 1);
+    if (completed) {
+      await AzkariHubService.recordWirdCompleted(delta: 1);
+    }
 
     if (openAlertCard) {
       await triggerWirdReminderAlert(
@@ -2958,7 +2989,7 @@ class NotificationService {
     }
   }
 
-  static Future<Map<String, dynamic>> _loadNotificationTabOptions() async {
+  static Future> _loadNotificationTabOptions() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('azkari_notif_tab_state_v1');
     if (raw == null || raw.isEmpty) return <String, dynamic>{};
