@@ -1,4 +1,3 @@
-
 package com.example.muslim_adhkar
 
 import android.app.AlarmManager
@@ -13,6 +12,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.atan
@@ -35,6 +35,9 @@ object AdhanScheduler {
     const val PRAYERS_JSON_KEY = "scheduled_prayers_json"
     const val MASTER_ENABLED_KEY = "adhan_master_enabled"
     const val DISABLED_PRAYERS_KEY = "adhan_disabled_prayers"
+    private const val LAST_SCHEDULE_SIG_KEY = "last_schedule_signature_v1"
+
+    private val schedulerExecutor = Executors.newSingleThreadExecutor()
 
     private const val FLUTTER_PREFS = "FlutterSharedPreferences"
     private const val FLUTTER_MASTER_KEY = "flutter.azkari_adhan_master_enabled_v1"
@@ -472,10 +475,65 @@ object AdhanScheduler {
         return loadPrayersForDate(context, Calendar.getInstance())
     }
 
+    private fun buildScheduleSignature(
+        dayKey: String,
+        validFive: List<PrayerAlarmEntry>,
+        masterEnabled: Boolean,
+        manualMode: Boolean,
+        disabledPrayers: Set<String>,
+        methodId: String,
+        locRaw: String
+    ): String {
+        val timesPart = validFive.joinToString(",") { "${it.name}=${it.hour}:${it.minute}" }
+        val disabledPart = disabledPrayers.sorted().joinToString(",")
+        return "$dayKey|$masterEnabled|$manualMode|$methodId|$disabledPart|$timesPart|${locRaw.hashCode()}"
+    }
+
+    fun scheduleAllAsync(
+        context: Context,
+        prayers: List<PrayerAlarmEntry>,
+        force: Boolean = false
+    ) {
+        val appContext = context.applicationContext
+        schedulerExecutor.execute {
+            try {
+                scheduleAll(appContext, prayers, force = force)
+            } catch (e: Exception) {
+                Log.e(TAG, "Background scheduleAll failed", e)
+            }
+        }
+    }
+
+    fun rescheduleSavedAsync(
+        context: Context,
+        force: Boolean = false
+    ) {
+        val appContext = context.applicationContext
+        schedulerExecutor.execute {
+            try {
+                rescheduleSaved(appContext, force = force)
+            } catch (e: Exception) {
+                Log.e(TAG, "Background rescheduleSaved failed", e)
+            }
+        }
+    }
+
+    fun cancelAllAsync(context: Context) {
+        val appContext = context.applicationContext
+        schedulerExecutor.execute {
+            try {
+                cancelAll(appContext)
+            } catch (e: Exception) {
+                Log.e(TAG, "Background cancelAll failed", e)
+            }
+        }
+    }
+
     @Synchronized
     fun scheduleAll(
         context: Context,
-        prayers: List<PrayerAlarmEntry>
+        prayers: List<PrayerAlarmEntry>,
+        force: Boolean = false
     ) {
         val validFive = FIVE_PRAYERS.mapNotNull { name ->
             prayers.firstOrNull {
@@ -490,7 +548,33 @@ object AdhanScheduler {
                 TAG,
                 "Skipping scheduleAll: expected 5 prayers, got ${validFive.size}"
             )
+            return
+        }
 
+        val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+        val nativePrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val now = Calendar.getInstance()
+        val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val todayKey = dateFmt.format(now.time)
+
+        val masterEnabled = isMasterEnabled(context)
+        val manualMode = flutterPrefs.getBoolean(FLUTTER_MANUAL_MODE_KEY, false)
+        val disabledPrayers = getDisabledPrayers(context)
+        val methodId = flutterPrefs.getString(FLUTTER_METHOD_KEY, "auto") ?: "auto"
+        val locRaw = flutterPrefs.getString(FLUTTER_LOCATION_KEY, "") ?: ""
+
+        val signature = buildScheduleSignature(
+            dayKey = todayKey,
+            validFive = validFive,
+            masterEnabled = masterEnabled,
+            manualMode = manualMode,
+            disabledPrayers = disabledPrayers,
+            methodId = methodId,
+            locRaw = locRaw
+        )
+
+        if (!force && nativePrefs.getString(LAST_SCHEDULE_SIG_KEY, null) == signature) {
+            Log.d(TAG, "Skipping duplicate scheduleAll (unchanged signature)")
             return
         }
 
@@ -503,37 +587,95 @@ object AdhanScheduler {
             validFive
         )
 
-        if (!isMasterEnabled(context)) {
+        if (!masterEnabled) {
+            nativePrefs.edit().putString(LAST_SCHEDULE_SIG_KEY, signature).apply()
             Log.i(
                 TAG,
                 "Adhan disabled; alarms cancelled"
             )
-
             return
         }
 
-        val now = Calendar.getInstance()
-        val manualMode = isManualModeEnabled(context)
+        // قراءة الكاش والموقع مرة واحدة فقط بدل 29 مرة لتحسين سرعة الفتح
+        val cachedDaysObj: JSONObject? = if (!manualMode) {
+            val cacheRaw = flutterPrefs.getString(FLUTTER_ONLINE_CACHE_KEY, null)
+            if (!cacheRaw.isNullOrBlank()) {
+                try {
+                    JSONObject(cacheRaw).optJSONObject("days")
+                } catch (_: Exception) {
+                    null
+                }
+            } else null
+        } else null
+
+        val parsedLoc: Triple<Double, Double, Double?>? = if (!manualMode && locRaw.isNotBlank()) {
+            try {
+                val loc = JSONObject(locRaw)
+                if (loc.has("lat") && loc.has("lng")) {
+                    val tzOpt = if (loc.has("tz") && !loc.isNull("tz")) loc.getDouble("tz") else null
+                    Triple(loc.getDouble("lat"), loc.getDouble("lng"), tzOpt)
+                } else null
+            } catch (_: Exception) {
+                null
+            }
+        } else null
+
+        val alarmManager =
+            context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val cachedShowIntent: PendingIntent? =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                    PendingIntent.getActivity(
+                        context,
+                        7200,
+                        it,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                }
+            } else null
 
         for (dayOffset in 0 until DAYS_AHEAD) {
-            val targetDate = Calendar.getInstance().apply {
+            val targetDate = (now.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_YEAR, dayOffset)
             }
             val dayPrayers = when {
                 dayOffset == 0 -> validFive
                 manualMode -> validFive
                 else -> {
-                    val computed = loadPrayersForDate(context, targetDate)
-                    if (computed.size == FIVE_PRAYERS.size) computed else validFive
+                    val dateKey = dateFmt.format(targetDate.time)
+                    val fromCache = parseFiveFromJsonObject(cachedDaysObj?.optJSONObject(dateKey))
+                    if (fromCache != null && fromCache.size == FIVE_PRAYERS.size) {
+                        fromCache
+                    } else if (parsedLoc != null) {
+                        val tzHours = parsedLoc.third
+                            ?: (TimeZone.getDefault().getOffset(targetDate.timeInMillis) / 3_600_000.0)
+                        computeOfflineForDate(
+                            parsedLoc.first,
+                            parsedLoc.second,
+                            tzHours,
+                            methodId,
+                            targetDate
+                        )
+                    } else {
+                        validFive
+                    }
                 }
             }
 
             for (prayer in dayPrayers) {
-                if (!isPrayerEnabled(context, prayer.name)) continue
-                schedulePrayerForDate(context, prayer, targetDate, now)
+                if (prayer.name in disabledPrayers) continue
+                schedulePrayerForDateFast(
+                    context = context,
+                    alarmManager = alarmManager,
+                    cachedShowIntent = cachedShowIntent,
+                    prayer = prayer,
+                    date = targetDate,
+                    now = now
+                )
             }
         }
 
+        nativePrefs.edit().putString(LAST_SCHEDULE_SIG_KEY, signature).apply()
         Log.i(
             TAG,
             "All prayer alarms scheduled for $DAYS_AHEAD days"
@@ -541,7 +683,7 @@ object AdhanScheduler {
     }
 
     @Synchronized
-    fun rescheduleSaved(context: Context) {
+    fun rescheduleSaved(context: Context, force: Boolean = false) {
         val saved = loadPrayers(context)
 
         if (saved.size != FIVE_PRAYERS.size) {
@@ -549,14 +691,111 @@ object AdhanScheduler {
                 TAG,
                 "Cannot reschedule: saved prayer times incomplete"
             )
-
             return
         }
 
         scheduleAll(
             context,
-            saved
+            saved,
+            force = force
         )
+    }
+
+    private fun schedulePrayerForDateFast(
+        context: Context,
+        alarmManager: AlarmManager,
+        cachedShowIntent: PendingIntent?,
+        prayer: PrayerAlarmEntry,
+        date: Calendar,
+        now: Calendar
+    ) {
+        if (!isValidPrayer(prayer)) return
+
+        val target = (date.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, prayer.hour)
+            set(Calendar.MINUTE, prayer.minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        val isToday = target.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
+            target.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
+        if (isToday && AdhanPlaybackService.isSlotRecentlyTriggered(context, prayer.name)) {
+            return
+        }
+
+        if (target.timeInMillis <= now.timeInMillis + 1500L) {
+            return
+        }
+
+        val slot = slotForCalendar(target)
+        setAlarmForSlotFast(
+            context = context,
+            alarmManager = alarmManager,
+            cachedShowIntent = cachedShowIntent,
+            prayer = prayer,
+            slot = slot,
+            triggerAtMillis = target.timeInMillis
+        )
+    }
+
+    private fun setAlarmForSlotFast(
+        context: Context,
+        alarmManager: AlarmManager,
+        cachedShowIntent: PendingIntent?,
+        prayer: PrayerAlarmEntry,
+        slot: Int,
+        triggerAtMillis: Long
+    ) {
+        val pendingIntent = buildPendingIntent(
+            context,
+            prayer,
+            slot
+        )
+
+        try {
+            val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                alarmManager.canScheduleExactAlarms()
+
+            if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(triggerAtMillis, cachedShowIntent),
+                    pendingIntent
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                try {
+                    alarmManager.setExactAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        triggerAtMillis,
+                        pendingIntent
+                    )
+                } catch (_: SecurityException) {
+                    alarmManager.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        triggerAtMillis,
+                        pendingIntent
+                    )
+                }
+            } else {
+                alarmManager.set(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAtMillis,
+                    pendingIntent
+                )
+            }
+        } catch (e: SecurityException) {
+            try {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAtMillis,
+                    pendingIntent
+                )
+            } catch (inner: Exception) {
+                Log.e(TAG, "Fallback alarm failed for ${prayer.name}", inner)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to schedule ${prayer.name}", e)
+        }
     }
 
     private fun schedulePrayerForDate(
@@ -833,6 +1072,13 @@ object AdhanScheduler {
                 context,
                 name
             )
+        }
+        try {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(LAST_SCHEDULE_SIG_KEY)
+                .apply()
+        } catch (_: Exception) {
         }
 
         Log.d(
