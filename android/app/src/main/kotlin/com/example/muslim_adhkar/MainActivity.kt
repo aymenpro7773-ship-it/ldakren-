@@ -519,7 +519,7 @@ class MainActivity : FlutterActivity() {
                             )
                         }
 
-                        AdhanScheduler.scheduleAll(this, prayers)
+                        AdhanScheduler.scheduleAllAsync(applicationContext, prayers)
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("SCHEDULE_ERROR", e.message, null)
@@ -528,7 +528,7 @@ class MainActivity : FlutterActivity() {
 
                 "cancelPrayerTimes" -> {
                     stopAdhanServiceAndOverlay()
-                    AdhanScheduler.cancelAll(this)
+                    AdhanScheduler.cancelAllAsync(applicationContext)
                     result.success(true)
                 }
 
@@ -946,7 +946,7 @@ class MainActivity : FlutterActivity() {
             overlayMethodChannel?.invokeMethod("overlayPermissionGranted", null)
         }
         if (exactAlarmBefore == false && exactAlarmNow) {
-            AdhanScheduler.rescheduleSaved(this)
+            AdhanScheduler.rescheduleSavedAsync(applicationContext, force = true)
             overlayMethodChannel?.invokeMethod("exactAlarmPermissionGranted", null)
         }
         if (overlayPermissionNow) {
