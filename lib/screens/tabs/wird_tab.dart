@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
+import '../../data/adhkar/wird_items.dart';
+import '../../services/azkari_hub_service.dart';
 import '../../services/notification_service.dart';
 import '../../theme/app_theme.dart';
-import '../../data/adhkar/wird_items.dart';
 
 class WirdTab extends StatefulWidget {
   final String fontFamily;
@@ -30,11 +30,25 @@ class WirdTab extends StatefulWidget {
 }
 
 class _WirdTabState extends State<WirdTab> {
-  WirdCountdownState? _state;
   WirdItem _selectedItem = initialWirdItems.first;
   int _remaining = initialWirdItems.first.targetCount;
   bool _isLoading = true;
   StreamSubscription<WirdCountdownState>? _sub;
+
+  TextStyle _font(
+    double size, {
+    FontWeight weight = FontWeight.normal,
+    Color? color,
+    double? height,
+  }) {
+    return AppTheme.resolveFontStyle(
+      widget.fontFamily,
+      fontSize: size * widget.appFontScale,
+      fontWeight: weight,
+      color: color,
+      height: height,
+    );
+  }
 
   @override
   void initState() {
@@ -59,7 +73,6 @@ class _WirdTabState extends State<WirdTab> {
       orElse: () => _selectedItem,
     );
     setState(() {
-      _state = s;
       _selectedItem = matched;
       _remaining = s.remainingCount < 0 ? 0 : s.remainingCount;
       _isLoading = false;
@@ -99,18 +112,21 @@ class _WirdTabState extends State<WirdTab> {
       if (!mounted) return;
       _applyState(s);
       if (prevRemaining > 0 && _remaining == 0) {
+        await AzkariHubService.recordWirdCompleted(delta: 1);
         widget.onWirdCompleted?.call();
       }
     } catch (_) {
       if (!mounted) return;
+      final bool completedNow = _remaining == 1;
       setState(() {
         if (_remaining > 0) {
           _remaining--;
-          if (_remaining == 0) {
-            widget.onWirdCompleted?.call();
-          }
         }
       });
+      if (completedNow) {
+        await AzkariHubService.recordWirdCompleted(delta: 1);
+        widget.onWirdCompleted?.call();
+      }
     }
   }
 
@@ -130,7 +146,12 @@ class _WirdTabState extends State<WirdTab> {
       await WirdListenerHub.snoozeReminder(minutes: 15);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم تأجيل تذكير الورد 15 دقيقة')),
+        SnackBar(
+          content: Text(
+            'تم تأجيل تذكير الورد 15 دقيقة',
+            style: _font(13, color: Colors.white),
+          ),
+        ),
       );
     } catch (_) {}
   }
@@ -176,7 +197,7 @@ class _WirdTabState extends State<WirdTab> {
                     children: [
                       Row(
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.auto_stories_rounded,
                             color: Colors.white,
                             size: 26,
@@ -185,12 +206,9 @@ class _WirdTabState extends State<WirdTab> {
                           Expanded(
                             child: Text(
                               'الورد اليومي',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 18 *
-                                    widget.appFontScale *
-                                    widget.largeTextScale,
+                              style: _font(
+                                18 * widget.largeTextScale,
+                                weight: FontWeight.bold,
                                 color: Colors.white,
                               ),
                             ),
@@ -206,10 +224,9 @@ class _WirdTabState extends State<WirdTab> {
                             ),
                             child: Text(
                               'المتبقي: $_remaining / $target',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12.5 * widget.appFontScale,
+                              style: _font(
+                                12.5,
+                                weight: FontWeight.bold,
                                 color: Colors.white,
                               ),
                             ),
@@ -243,10 +260,9 @@ class _WirdTabState extends State<WirdTab> {
                       children: [
                         Text(
                           _selectedItem.title,
-                          style: TextStyle(
-                            fontFamily: widget.fontFamily,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13.5 * widget.appFontScale,
+                          style: _font(
+                            13.5,
+                            weight: FontWeight.bold,
                             color: gold,
                           ),
                         ),
@@ -254,13 +270,11 @@ class _WirdTabState extends State<WirdTab> {
                         Text(
                           _selectedItem.text,
                           textAlign: TextAlign.center,
-                          style: GoogleFonts.amiri(
-                            fontSize: 22 *
-                                widget.appFontScale *
-                                widget.largeTextScale,
-                            height: 1.75,
+                          style: _font(
+                            22 * widget.largeTextScale,
+                            weight: FontWeight.bold,
                             color: textColor,
-                            fontWeight: FontWeight.bold,
+                            height: 1.75,
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -279,10 +293,10 @@ class _WirdTabState extends State<WirdTab> {
                             _remaining > 0
                                 ? 'تسبيح / قراءة (المتبقي $_remaining)'
                                 : 'اكتمل هذا البند — اضغط لإعادة البدء',
-                            style: TextStyle(
-                              fontFamily: widget.fontFamily,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15 * widget.appFontScale,
+                            style: _font(
+                              15,
+                              weight: FontWeight.bold,
+                              color: Colors.white,
                             ),
                           ),
                         ),
@@ -295,10 +309,7 @@ class _WirdTabState extends State<WirdTab> {
                                 icon: const Icon(Icons.refresh_rounded, size: 18),
                                 label: Text(
                                   'إعادة ضبط',
-                                  style: TextStyle(
-                                    fontFamily: widget.fontFamily,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                  style: _font(13, weight: FontWeight.bold),
                                 ),
                               ),
                             ),
@@ -309,10 +320,7 @@ class _WirdTabState extends State<WirdTab> {
                                 icon: const Icon(Icons.snooze_rounded, size: 18),
                                 label: Text(
                                   'تأجيل 15د',
-                                  style: TextStyle(
-                                    fontFamily: widget.fontFamily,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                  style: _font(13, weight: FontWeight.bold),
                                 ),
                               ),
                             ),
@@ -325,10 +333,9 @@ class _WirdTabState extends State<WirdTab> {
                 const SizedBox(height: 12),
                 Text(
                   'بنود الورد (${initialWirdItems.length})',
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15 * widget.appFontScale * widget.largeTextScale,
+                  style: _font(
+                    15 * widget.largeTextScale,
+                    weight: FontWeight.bold,
                     color: textColor,
                   ),
                 ),
@@ -351,18 +358,16 @@ class _WirdTabState extends State<WirdTab> {
                       onTap: () => _onSelectItem(item),
                       title: Text(
                         item.text,
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13.5 * widget.appFontScale,
+                        style: _font(
+                          13.5,
+                          weight: FontWeight.bold,
                           color: textColor,
                         ),
                       ),
                       subtitle: Text(
                         '${item.title} • العدد: ${item.targetCount}',
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
-                          fontSize: 11.5 * widget.appFontScale,
+                        style: _font(
+                          11.5 * widget.smallTextScale,
                           color: subColor,
                         ),
                       ),
