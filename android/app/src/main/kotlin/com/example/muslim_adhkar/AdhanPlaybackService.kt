@@ -20,7 +20,6 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.media.VolumeProvider
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
@@ -310,6 +309,7 @@ class AdhanPlaybackService : Service() {
     }
 
     private var mediaPlayer: MediaPlayer? = null
+    private var playbackWakeLock: PowerManager.WakeLock? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -324,10 +324,6 @@ class AdhanPlaybackService : Service() {
     private val legacyAudioFocusListener = AudioManager.OnAudioFocusChangeListener { }
 
     private var initialAlarmVol = -1
-    private var initialMusicVol = -1
-    private var initialRingVol = -1
-    private var initialNotifVol = -1
-    private var initialSystemVol = -1
 
     override fun onCreate() {
         super.onCreate()
@@ -508,7 +504,7 @@ class AdhanPlaybackService : Service() {
     }
 
     private fun isPastVolumeGracePeriod(): Boolean {
-        return (SystemClock.elapsedRealtime() - playbackStartedElapsedMs) >= 300L
+        return (SystemClock.elapsedRealtime() - playbackStartedElapsedMs) >= 2500L
     }
 
     private fun acquireAdhanAudioFocus() {
@@ -519,7 +515,7 @@ class AdhanPlaybackService : Service() {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                     .setAudioAttributes(attrs)
                     .setOnAudioFocusChangeListener(legacyAudioFocusListener, mainHandler)
                     .build()
@@ -530,7 +526,7 @@ class AdhanPlaybackService : Service() {
                 am.requestAudioFocus(
                     legacyAudioFocusListener,
                     AudioManager.STREAM_ALARM,
-                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
                 )
             }
         } catch (_: Exception) {
@@ -551,6 +547,33 @@ class AdhanPlaybackService : Service() {
         }
     }
 
+    private fun acquirePlaybackWakeLock() {
+        try {
+            if (playbackWakeLock == null) {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                playbackWakeLock = pm?.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK,
+                    "azkari:adhan_playback_wl"
+                )?.apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (playbackWakeLock?.isHeld != true) {
+                playbackWakeLock?.acquire(6 * 60 * 1000L)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releasePlaybackWakeLock() {
+        try {
+            if (playbackWakeLock?.isHeld == true) {
+                playbackWakeLock?.release()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun registerVolumeButtonObserver() {
         unregisterVolumeButtonObserver()
 
@@ -558,36 +581,26 @@ class AdhanPlaybackService : Service() {
             val audioManager =
                 getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-            initialAlarmVol =
-                audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-            initialMusicVol =
-                audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-            initialRingVol =
-                audioManager.getStreamVolume(AudioManager.STREAM_RING)
-            initialNotifVol =
-                audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION)
-            initialSystemVol =
-                audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM)
+            initialAlarmVol = -1
+            mainHandler.postDelayed({
+                if (isPlayingNow) {
+                    try {
+                        initialAlarmVol =
+                            audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+                    } catch (_: Exception) {
+                    }
+                }
+            }, 1500L)
 
             val observer = object : ContentObserver(mainHandler) {
                 override fun onChange(selfChange: Boolean) {
                     super.onChange(selfChange)
                     if (!isPlayingNow || !isPastVolumeGracePeriod()) return
+                    if (initialAlarmVol < 0) return
 
                     try {
                         val curAlarm = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-                        val curMusic = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                        val curRing = audioManager.getStreamVolume(AudioManager.STREAM_RING)
-                        val curNotif = audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION)
-                        val curSys = audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM)
-
-                        if (
-                            curAlarm != initialAlarmVol ||
-                            curMusic != initialMusicVol ||
-                            curRing != initialRingVol ||
-                            curNotif != initialNotifVol ||
-                            curSys != initialSystemVol
-                        ) {
+                        if (curAlarm != initialAlarmVol) {
                             stopAllAndNotify(applicationContext, notifyFlutter = true)
                         }
                     } catch (_: Exception) {
@@ -609,19 +622,9 @@ class AdhanPlaybackService : Service() {
                 override fun onReceive(ctx: Context?, intent: Intent?) {
                     if (!isPlayingNow || !isPastVolumeGracePeriod()) return
                     val act = intent?.action ?: return
-                    if (
-                        act == "android.media.VOLUME_CHANGED_ACTION" ||
-                        act == AudioManager.RINGER_MODE_CHANGED_ACTION ||
-                        act == "android.media.INTERNAL_RINGER_MODE_CHANGED_ACTION"
-                    ) {
+                    if (act == "android.media.VOLUME_CHANGED_ACTION") {
                         val streamType = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
-                        val relevantStream = streamType == -1 ||
-                            streamType == AudioManager.STREAM_ALARM ||
-                            streamType == AudioManager.STREAM_MUSIC ||
-                            streamType == AudioManager.STREAM_RING ||
-                            streamType == AudioManager.STREAM_NOTIFICATION ||
-                            streamType == AudioManager.STREAM_SYSTEM
-                        if (relevantStream) {
+                        if (streamType == AudioManager.STREAM_ALARM) {
                             stopAllAndNotify(applicationContext, notifyFlutter = true)
                         }
                     }
@@ -630,8 +633,6 @@ class AdhanPlaybackService : Service() {
 
             val filter = IntentFilter().apply {
                 addAction("android.media.VOLUME_CHANGED_ACTION")
-                addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
-                addAction("android.media.INTERNAL_RINGER_MODE_CHANGED_ACTION")
             }
             ContextCompat.registerReceiver(
                 this,
@@ -652,16 +653,6 @@ class AdhanPlaybackService : Service() {
                         MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
                             MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
                     )
-                    val volumeProvider = object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 100, 50) {
-                        override fun onAdjustVolume(direction: Int) {
-                            if (direction != 0 && isPlayingNow && isPastVolumeGracePeriod()) {
-                                mainHandler.post {
-                                    stopAllAndNotify(applicationContext, notifyFlutter = true)
-                                }
-                            }
-                        }
-                    }
-                    setPlaybackToRemote(volumeProvider)
                     setPlaybackState(
                         PlaybackState.Builder()
                             .setActions(
@@ -674,13 +665,13 @@ class AdhanPlaybackService : Service() {
                     )
                     setCallback(object : MediaSession.Callback() {
                         override fun onStop() {
-                            if (isPlayingNow) {
+                            if (isPlayingNow && isPastVolumeGracePeriod()) {
                                 stopAllAndNotify(applicationContext, notifyFlutter = true)
                             }
                         }
 
                         override fun onPause() {
-                            if (isPlayingNow) {
+                            if (isPlayingNow && isPastVolumeGracePeriod()) {
                                 stopAllAndNotify(applicationContext, notifyFlutter = true)
                             }
                         }
@@ -692,7 +683,14 @@ class AdhanPlaybackService : Service() {
                                 @Suppress("DEPRECATION")
                                 mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
                             }
-                            if (isPlayingNow && keyEvent?.action == KeyEvent.ACTION_DOWN) {
+                            if (
+                                isPlayingNow &&
+                                isPastVolumeGracePeriod() &&
+                                keyEvent?.action == KeyEvent.ACTION_DOWN &&
+                                (keyEvent.keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+                                    keyEvent.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+                                    keyEvent.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE)
+                            ) {
                                 stopAllAndNotify(applicationContext, notifyFlutter = true)
                                 return true
                             }
@@ -859,6 +857,7 @@ class AdhanPlaybackService : Service() {
                 if (safeVol > 0.0f) {
                     isPlayingNow = true
                     playbackStartedElapsedMs = SystemClock.elapsedRealtime()
+                    acquirePlaybackWakeLock()
                     acquireAdhanAudioFocus()
                     registerVolumeButtonObserver()
                     start()
@@ -1067,6 +1066,7 @@ class AdhanPlaybackService : Service() {
 
         unregisterVolumeButtonObserver()
         abandonAdhanAudioFocus()
+        releasePlaybackWakeLock()
 
         try {
             mediaPlayer?.stop()
