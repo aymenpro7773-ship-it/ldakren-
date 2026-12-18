@@ -22,10 +22,12 @@ class AppColors {
 
 class AppTheme {
   static const List<String> supportedFonts = [
-    'Amiri',
     'Cairo',
+    'Amiri',
     'Tajawal',
     'Almarai',
+    'Readex Pro',
+    'Noto Naskh Arabic',
   ];
 
   static TextTheme _fontTextTheme(String fontFamily, TextTheme? base) {
@@ -36,6 +38,10 @@ class AppTheme {
         return GoogleFonts.tajawalTextTheme(base);
       case 'Almarai':
         return GoogleFonts.almaraiTextTheme(base);
+      case 'Readex Pro':
+        return GoogleFonts.readexProTextTheme(base);
+      case 'Noto Naskh Arabic':
+        return GoogleFonts.notoNaskhArabicTextTheme(base);
       case 'Cairo':
       default:
         return GoogleFonts.cairoTextTheme(base);
@@ -48,6 +54,10 @@ class AppTheme {
     FontWeight? fontWeight,
     Color? color,
     double? height,
+    TextDecoration? decoration,
+    double? letterSpacing,
+    List<Shadow>? shadows,
+    FontStyle? fontStyle,
   }) {
     switch (fontFamily) {
       case 'Amiri':
@@ -56,6 +66,10 @@ class AppTheme {
           fontWeight: fontWeight,
           color: color,
           height: height,
+          decoration: decoration,
+          letterSpacing: letterSpacing,
+          shadows: shadows,
+          fontStyle: fontStyle,
         );
       case 'Tajawal':
         return GoogleFonts.tajawal(
@@ -63,6 +77,10 @@ class AppTheme {
           fontWeight: fontWeight,
           color: color,
           height: height,
+          decoration: decoration,
+          letterSpacing: letterSpacing,
+          shadows: shadows,
+          fontStyle: fontStyle,
         );
       case 'Almarai':
         return GoogleFonts.almarai(
@@ -70,6 +88,32 @@ class AppTheme {
           fontWeight: fontWeight,
           color: color,
           height: height,
+          decoration: decoration,
+          letterSpacing: letterSpacing,
+          shadows: shadows,
+          fontStyle: fontStyle,
+        );
+      case 'Readex Pro':
+        return GoogleFonts.readexPro(
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+          color: color,
+          height: height,
+          decoration: decoration,
+          letterSpacing: letterSpacing,
+          shadows: shadows,
+          fontStyle: fontStyle,
+        );
+      case 'Noto Naskh Arabic':
+        return GoogleFonts.notoNaskhArabic(
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+          color: color,
+          height: height,
+          decoration: decoration,
+          letterSpacing: letterSpacing,
+          shadows: shadows,
+          fontStyle: fontStyle,
         );
       case 'Cairo':
       default:
@@ -78,6 +122,10 @@ class AppTheme {
           fontWeight: fontWeight,
           color: color,
           height: height,
+          decoration: decoration,
+          letterSpacing: letterSpacing,
+          shadows: shadows,
+          fontStyle: fontStyle,
         );
     }
   }
@@ -140,10 +188,15 @@ class AppTheme {
     );
   }
 
-  static TextStyle dhikrTextStyle(BuildContext context, double fontScale) {
+  static TextStyle dhikrTextStyle(
+    BuildContext context,
+    double fontScale, {
+    String fontFamily = 'Cairo',
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GoogleFonts.amiri(
-      fontSize: 24 * fontScale,
+    return resolveFontStyle(
+      fontFamily,
+      fontSize: 22 * fontScale,
       height: 1.85,
       fontWeight: FontWeight.w600,
       color: isDark ? AppColors.darkText : AppColors.lightText,
