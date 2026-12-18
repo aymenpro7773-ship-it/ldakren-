@@ -51,6 +51,21 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
   bool _busy = false;
   DynamicCatalogData? _catalog;
 
+  TextStyle _font(
+    double size, {
+    FontWeight weight = FontWeight.normal,
+    Color? color,
+    double? height,
+  }) {
+    return AppTheme.resolveFontStyle(
+      widget.fontFamily,
+      fontSize: size * widget.fontScale,
+      fontWeight: weight,
+      color: color,
+      height: height,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -78,7 +93,7 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
       SnackBar(
         content: Text(
           message,
-          style: TextStyle(fontFamily: widget.fontFamily),
+          style: _font(13, color: Colors.white),
         ),
       ),
     );
@@ -119,10 +134,7 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
         child: AlertDialog(
           title: Text(
             'إضافة قسم أذكار جديد',
-            style: TextStyle(
-              fontFamily: widget.fontFamily,
-              fontWeight: FontWeight.bold,
-            ),
+            style: _font(15.5, weight: FontWeight.bold),
           ),
           content: SingleChildScrollView(
             child: Column(
@@ -130,30 +142,30 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
               children: [
                 TextField(
                   controller: titleCtrl,
-                  style: TextStyle(fontFamily: widget.fontFamily),
+                  style: _font(13.5),
                   decoration: InputDecoration(
                     labelText: 'اسم القسم / التبويب الجديد',
-                    labelStyle: TextStyle(fontFamily: widget.fontFamily),
+                    labelStyle: _font(12.5),
                     border: const OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: audioTitleCtrl,
-                  style: TextStyle(fontFamily: widget.fontFamily),
+                  style: _font(13.5),
                   decoration: InputDecoration(
                     labelText: 'عنوان الصوت (اختياري)',
-                    labelStyle: TextStyle(fontFamily: widget.fontFamily),
+                    labelStyle: _font(12.5),
                     border: const OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: reciterCtrl,
-                  style: TextStyle(fontFamily: widget.fontFamily),
+                  style: _font(13.5),
                   decoration: InputDecoration(
                     labelText: 'اسم القارئ (اختياري)',
-                    labelStyle: TextStyle(fontFamily: widget.fontFamily),
+                    labelStyle: _font(12.5),
                     border: const OutlineInputBorder(),
                   ),
                 ),
@@ -161,11 +173,12 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                 TextField(
                   controller: audioUrlCtrl,
                   keyboardType: TextInputType.url,
-                  style: TextStyle(fontFamily: widget.fontFamily),
+                  style: _font(13.5),
                   decoration: InputDecoration(
                     labelText: 'رابط صوت MP3 بالنت (اختياري)',
                     hintText: 'https://...',
-                    labelStyle: TextStyle(fontFamily: widget.fontFamily),
+                    hintStyle: _font(12),
+                    labelStyle: _font(12.5),
                     border: const OutlineInputBorder(),
                   ),
                 ),
@@ -175,11 +188,11 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: Text('إلغاء', style: TextStyle(fontFamily: widget.fontFamily)),
+              child: Text('إلغاء', style: _font(13)),
             ),
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text('إضافة', style: TextStyle(fontFamily: widget.fontFamily)),
+              child: Text('إضافة', style: _font(13, weight: FontWeight.bold)),
             ),
           ],
         ),
@@ -237,10 +250,7 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
           child: AlertDialog(
             title: Text(
               'إضافة قارئ / رابط صوتي بالنت',
-              style: TextStyle(
-                fontFamily: widget.fontFamily,
-                fontWeight: FontWeight.bold,
-              ),
+              style: _font(15, weight: FontWeight.bold),
             ),
             content: SingleChildScrollView(
               child: Column(
@@ -250,7 +260,7 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                     value: selectedKey,
                     decoration: InputDecoration(
                       labelText: 'القسم',
-                      labelStyle: TextStyle(fontFamily: widget.fontFamily),
+                      labelStyle: _font(12.5),
                       border: const OutlineInputBorder(),
                     ),
                     items: allCats
@@ -259,7 +269,7 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                             value: c.key,
                             child: Text(
                               c.title,
-                              style: TextStyle(fontFamily: widget.fontFamily),
+                              style: _font(13),
                             ),
                           ),
                         )
@@ -271,11 +281,12 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: reciterCtrl,
-                    style: TextStyle(fontFamily: widget.fontFamily),
+                    style: _font(13.5),
                     decoration: InputDecoration(
                       labelText: 'اسم القارئ',
                       hintText: 'مثال: فارس عباد',
-                      labelStyle: TextStyle(fontFamily: widget.fontFamily),
+                      hintStyle: _font(12),
+                      labelStyle: _font(12.5),
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -283,11 +294,12 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                   TextField(
                     controller: urlCtrl,
                     keyboardType: TextInputType.url,
-                    style: TextStyle(fontFamily: widget.fontFamily),
+                    style: _font(13.5),
                     decoration: InputDecoration(
                       labelText: 'رابط الصوت MP3',
                       hintText: 'https://...',
-                      labelStyle: TextStyle(fontFamily: widget.fontFamily),
+                      hintStyle: _font(12),
+                      labelStyle: _font(12.5),
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -297,13 +309,11 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child:
-                    Text('إلغاء', style: TextStyle(fontFamily: widget.fontFamily)),
+                child: Text('إلغاء', style: _font(13)),
               ),
               ElevatedButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child:
-                    Text('حفظ', style: TextStyle(fontFamily: widget.fontFamily)),
+                child: Text('حفظ', style: _font(13, weight: FontWeight.bold)),
               ),
             ],
           ),
@@ -340,28 +350,26 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
         child: AlertDialog(
           title: Text(
             'استيراد تحديث JSON مباشرة',
-            style: TextStyle(
-              fontFamily: widget.fontFamily,
-              fontWeight: FontWeight.bold,
-            ),
+            style: _font(15, weight: FontWeight.bold),
           ),
           content: TextField(
             controller: jsonCtrl,
             maxLines: 7,
-            style: const TextStyle(fontSize: 12),
-            decoration: const InputDecoration(
+            style: _font(12),
+            decoration: InputDecoration(
               hintText: '{"categories": [...], "reciters": {...}, "items": [...]}',
-              border: OutlineInputBorder(),
+              hintStyle: _font(11.5),
+              border: const OutlineInputBorder(),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: Text('إلغاء', style: TextStyle(fontFamily: widget.fontFamily)),
+              child: Text('إلغاء', style: _font(13)),
             ),
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text('استيراد', style: TextStyle(fontFamily: widget.fontFamily)),
+              child: Text('استيراد', style: _font(13, weight: FontWeight.bold)),
             ),
           ],
         ),
@@ -418,19 +426,17 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
               ),
               Text(
                 'المحتوى المفتوح والإضافات المستقبلية',
-                style: TextStyle(
-                  fontFamily: widget.fontFamily,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 17 * widget.fontScale,
+                style: _font(
+                  17,
+                  weight: FontWeight.bold,
                   color: textColor,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 'أضف أقساماً جديدة وأذكاراً وقراء بالنت في أي وقت بدون إعادة بناء التطبيق.',
-                style: TextStyle(
-                  fontFamily: widget.fontFamily,
-                  fontSize: 12 * widget.fontScale,
+                style: _font(
+                  12,
                   color: subColor,
                 ),
               ),
@@ -447,7 +453,7 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                       icon: const Icon(Icons.create_new_folder_rounded, size: 18),
                       label: Text(
                         'قسم جديد',
-                        style: TextStyle(fontFamily: widget.fontFamily),
+                        style: _font(13, weight: FontWeight.bold, color: Colors.white),
                       ),
                     ),
                   ),
@@ -462,7 +468,7 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                       icon: const Icon(Icons.record_voice_over_rounded, size: 18),
                       label: Text(
                         'إضافة قارئ بالنت',
-                        style: TextStyle(fontFamily: widget.fontFamily),
+                        style: _font(13, weight: FontWeight.bold, color: Colors.black87),
                       ),
                     ),
                   ),
@@ -472,13 +478,10 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
               TextField(
                 controller: _remoteUrlCtrl,
                 keyboardType: TextInputType.url,
-                style: TextStyle(
-                  fontFamily: widget.fontFamily,
-                  fontSize: 12 * widget.fontScale,
-                ),
+                style: _font(12),
                 decoration: InputDecoration(
                   labelText: 'رابط ملف التحديث المفتوح (remote_catalog.json)',
-                  labelStyle: TextStyle(fontFamily: widget.fontFamily),
+                  labelStyle: _font(12),
                   border: const OutlineInputBorder(),
                 ),
               ),
@@ -494,7 +497,7 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                     : const Icon(Icons.cloud_download_rounded),
                 label: Text(
                   _busy ? 'جاري التحديث...' : 'تحديث المحتوى من النت الآن',
-                  style: TextStyle(fontFamily: widget.fontFamily),
+                  style: _font(13, weight: FontWeight.bold),
                 ),
               ),
               const SizedBox(height: 8),
@@ -507,7 +510,7 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                     icon: const Icon(Icons.data_object_rounded, size: 18),
                     label: Text(
                       'استيراد JSON',
-                      style: TextStyle(fontFamily: widget.fontFamily),
+                      style: _font(12.5, weight: FontWeight.bold),
                     ),
                   ),
                   OutlinedButton.icon(
@@ -519,7 +522,7 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                     icon: const Icon(Icons.copy_rounded, size: 18),
                     label: Text(
                       'نسخ قالب JSON',
-                      style: TextStyle(fontFamily: widget.fontFamily),
+                      style: _font(12.5, weight: FontWeight.bold),
                     ),
                   ),
                   OutlinedButton.icon(
@@ -532,7 +535,7 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                     icon: const Icon(Icons.share_rounded, size: 18),
                     label: Text(
                       'مشاركة القالب',
-                      style: TextStyle(fontFamily: widget.fontFamily),
+                      style: _font(12.5, weight: FontWeight.bold),
                     ),
                   ),
                 ],
@@ -541,10 +544,10 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                 const Divider(height: 22),
                 Text(
                   'الأقسام المضافة (${extraCats.length}):',
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13 * widget.fontScale,
+                  style: _font(
+                    13,
+                    weight: FontWeight.bold,
+                    color: textColor,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -555,14 +558,11 @@ class _OpenCatalogManagerSheetState extends State<_OpenCatalogManagerSheet> {
                     leading: Icon(Icons.folder_open_rounded, color: gold),
                     title: Text(
                       c.title,
-                      style: TextStyle(fontFamily: widget.fontFamily),
+                      style: _font(13, weight: FontWeight.bold),
                     ),
                     subtitle: Text(
                       'عدد الصوتيات: ${c.audioOptions.length}',
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
-                        fontSize: 11.5,
-                      ),
+                      style: _font(11.5, color: subColor),
                     ),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete_outline, color: Colors.red),
