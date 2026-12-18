@@ -196,7 +196,7 @@ class MainActivity : FlutterActivity() {
                             borderColor = borderCol,
                             textColor = textCol,
                             iconColor = iconCol,
-                            fontFamily = args["fontFamily"]?.toString() ?: "Amiri",
+                            fontFamily = args["fontFamily"]?.toString() ?: "Cairo",
                             isCompact = true,
                             style = "compact",
                             placement = args["placement"]?.toString() ?: "أعلى الشاشة",
@@ -250,7 +250,7 @@ class MainActivity : FlutterActivity() {
                             sideAlignment = args["sideAlignment"]?.toString() ?: "وسط",
                             shapeIndex = (args["shapeIndex"] as? Number)?.toInt() ?: 0,
                             iconShapeName = args["iconShapeName"]?.toString() ?: "هلال",
-                            fontFamily = args["fontFamily"]?.toString() ?: "Amiri",
+                            fontFamily = args["fontFamily"]?.toString() ?: "Cairo",
                             showOrnaments = args["decoration"] as? Boolean ?: true,
                             scale = (args["scale"] as? Number)?.toDouble() ?: 0.72,
                             durationSeconds = (args["durationSeconds"] as? Number)?.toInt() ?: 12,
@@ -295,7 +295,7 @@ class MainActivity : FlutterActivity() {
                             borderColor = borderCol,
                             textColor = textCol,
                             iconColor = iconCol,
-                            fontFamily = args["fontFamily"]?.toString() ?: "Amiri",
+                            fontFamily = args["fontFamily"]?.toString() ?: "Cairo",
                             isCompact = false,
                             style = kind,
                             placement = args["placement"]?.toString() ?: "أعلى الشاشة",
@@ -441,6 +441,18 @@ class MainActivity : FlutterActivity() {
                 adhanMethodChannel?.invokeMethod("stopAdhanAudio", null)
             }
         }
+        AdhanPlaybackService.registerExternalStartListener { prayerName, prayerTime, playAudio ->
+            runOnUiThread {
+                adhanMethodChannel?.invokeMethod(
+                    "onNativeAdhanStarted",
+                    mapOf(
+                        "prayerName" to prayerName,
+                        "prayerTime" to prayerTime,
+                        "playAudio" to playAudio
+                    )
+                )
+            }
+        }
         adhanMethod.setMethodCallHandler { call, result ->
             when (call.method) {
                 "playAdhan", "playAdhanAudio" -> {
@@ -507,7 +519,6 @@ class MainActivity : FlutterActivity() {
                             )
                         }
 
-                        AdhanScheduler.cancelAll(this)
                         AdhanScheduler.scheduleAll(this, prayers)
                         result.success(true)
                     } catch (e: Exception) {
@@ -519,6 +530,10 @@ class MainActivity : FlutterActivity() {
                     stopAdhanServiceAndOverlay()
                     AdhanScheduler.cancelAll(this)
                     result.success(true)
+                }
+
+                "isNativeAdhanPlaying" -> {
+                    result.success(isAnyNativeOrAlarmAdhanActive())
                 }
 
                 else -> result.notImplemented()
@@ -557,6 +572,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         AdhanPlaybackService.registerExternalStopListener(null)
+        AdhanPlaybackService.registerExternalStartListener(null)
         super.onDestroy()
     }
 
@@ -663,7 +679,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+        if ((keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            (event == null || event.repeatCount == 0)
+        ) {
             if (handleVolumeStopIfActive()) {
                 return true
             }
@@ -764,30 +782,25 @@ class MainActivity : FlutterActivity() {
         }
 
         return when (colorName.trim().lowercase()) {
-            "زمردي", "emerald" -> buildPaletteForAccent(0xFF10B981.toInt(), 0xFF062E22.toInt())
-            "فيروزي", "teal" -> buildPaletteForAccent(0xFF14B8A6.toInt(), 0xFF0F2926.toInt())
-            "كحلي", "navy", "أزرق", "blue" -> buildPaletteForAccent(0xFF2563EB.toInt(), 0xFF0F172A.toInt())
-            "ذهبي", "gold", "عنبر", "amber" -> buildPaletteForAccent(0xFFF59E0B.toInt(), 0xFF1E1B12.toInt())
-            "بنفسجي", "أرجواني", "purple", "violet" -> buildPaletteForAccent(0xFF8B5CF6.toInt(), 0xFF23153C.toInt())
-            "وردي", "زهري", "pink", "rose" -> buildPaletteForAccent(0xFFEC4899.toInt(), 0xFF3B1026.toInt())
-            "سماوي", "cyan", "sky" -> buildPaletteForAccent(0xFF0EA5E9.toInt(), 0xFF0C2738.toInt())
-            "أخضر", "green" -> buildPaletteForAccent(0xFF22C55E.toInt(), 0xFF0D2E1A.toInt())
-            "برتقالي", "orange" -> buildPaletteForAccent(0xFFF97316.toInt(), 0xFF331808.toInt())
-            "أحمر", "red" -> buildPaletteForAccent(0xFFEF4444.toInt(), 0xFF331010.toInt())
-            "نيلي", "indigo" -> buildPaletteForAccent(0xFF6366F1.toInt(), 0xFF18193B.toInt())
-            "بني", "دافئ", "brown", "warm" -> buildPaletteForAccent(0xFF9A6B43.toInt(), 0xFF291B10.toInt())
+            "برتقالي عصري", "برتقالي", "orange" -> buildPaletteForAccent(0xFFEA580C.toInt(), 0xFF331808.toInt())
+            "بنفسجي سوسني", "بنفسجي", "أرجواني", "purple", "violet" -> buildPaletteForAccent(0xFF7E22CE.toInt(), 0xFF23153C.toInt())
+            "رمادي ثلجي نيوني", "رمادي", "gray", "grey" -> buildPaletteForAccent(0xFF475569.toInt(), 0xFF0F172A.toInt())
+            "بني متوهج", "بني", "دافئ", "brown", "warm" -> buildPaletteForAccent(0xFFB45309.toInt(), 0xFF291B10.toInt())
+            "نيون مبيض", "أبيض", "white" -> buildPaletteForAccent(0xFF1E293B.toInt(), 0xFF0F172A.toInt())
+            "دم الغزال", "وردي", "زهري", "أحمر", "red", "pink", "rose" -> buildPaletteForAccent(0xFFBE123C.toInt(), 0xFF3B0D18.toInt())
+            "زمردي", "أخضر", "emerald", "green" -> buildPaletteForAccent(0xFF10B981.toInt(), 0xFF062E22.toInt())
+            "فيروزي", "سماوي", "teal", "cyan", "sky" -> buildPaletteForAccent(0xFF14B8A6.toInt(), 0xFF0F2926.toInt())
+            "كحلي", "نيلي", "أزرق", "navy", "blue", "indigo" -> buildPaletteForAccent(0xFF3B82F6.toInt(), 0xFF0F172A.toInt())
+            "ذهبي", "عنبر", "gold", "amber" -> buildPaletteForAccent(0xFFF59E0B.toInt(), 0xFF1E1B12.toInt())
             else -> {
                 val accents = intArrayOf(
                     0xFF10B981.toInt(),
                     0xFF14B8A6.toInt(),
-                    0xFF2563EB.toInt(),
+                    0xFF3B82F6.toInt(),
                     0xFFF59E0B.toInt(),
-                    0xFF8B5CF6.toInt(),
-                    0xFFEC4899.toInt(),
-                    0xFF0EA5E9.toInt(),
-                    0xFFF97316.toInt(),
-                    0xFF22C55E.toInt(),
-                    0xFF6366F1.toInt()
+                    0xFF7E22CE.toInt(),
+                    0xFFBE123C.toInt(),
+                    0xFFEA580C.toInt()
                 )
                 val idx = abs(colorName.hashCode()) % accents.size
                 buildPaletteForAccent(accents[idx], 0xFF111827.toInt())
@@ -826,7 +839,7 @@ class MainActivity : FlutterActivity() {
             putExtra("sideAlignment", args["sideAlignment"]?.toString() ?: "وسط")
             putExtra("colorName", colorName)
             putExtra("iconShapeName", args["iconShapeName"]?.toString() ?: "هلال")
-            putExtra("fontFamily", args["fontFamily"]?.toString() ?: "Amiri")
+            putExtra("fontFamily", args["fontFamily"]?.toString() ?: "Cairo")
             putExtra("sizeScale", rawScale)
             putExtra("scale", rawScale.toDouble())
             putExtra(
@@ -870,6 +883,14 @@ class MainActivity : FlutterActivity() {
             ?: (args["scale"] as? Number)?.toDouble()
             ?: 1.0
 
+        val primaryCol = parseColorArg(args["primaryColor"]) ?: palette[0]
+        val templateCol = parseColorArg(args["templateColor"])
+            ?: parseColorArg(args["surfaceColor"])
+            ?: palette[1]
+        val borderCol = parseColorArg(args["borderColor"]) ?: palette[2]
+        val textCol = parseColorArg(args["textColor"]) ?: palette[3]
+        val iconCol = parseColorArg(args["iconColor"]) ?: primaryCol
+
         val intent = Intent(this, DhikrOverlayService::class.java).apply {
             action = DhikrOverlayService.ACTION_SHOW
             putExtra("isAdhan", args["isAdhan"] as? Boolean ?: false)
@@ -877,34 +898,24 @@ class MainActivity : FlutterActivity() {
             putExtra("body", args["body"]?.toString() ?: "")
             putExtra("shapeIndex", (args["shapeIndex"] as? Number)?.toInt() ?: 0)
             putExtra("placement", args["placement"]?.toString() ?: "أعلى الشاشة")
+            putExtra("sideAlignment", args["sideAlignment"]?.toString() ?: "وسط")
             putExtra("colorName", colorName)
             putExtra("iconShapeName", args["iconShapeName"]?.toString() ?: "مسجد")
-            putExtra("fontFamily", args["fontFamily"]?.toString() ?: "Amiri")
+            putExtra("fontFamily", args["fontFamily"]?.toString() ?: "Cairo")
             putExtra("scale", rawScale)
+            putExtra("borderLineStyle", (args["borderLineStyle"] as? Number)?.toInt() ?: 1)
+            putExtra("durationSeconds", (args["durationSeconds"] as? Number)?.toInt() ?: 12)
             putExtra(
                 "showOrnaments",
                 (args["decoration"] as? Boolean)
                     ?: (args["showOrnaments"] as? Boolean)
                     ?: true
             )
-            putExtra(
-                "primaryColor",
-                parseColorArg(args["primaryColor"]) ?: palette[0]
-            )
-            putExtra(
-                "surfaceColor",
-                parseColorArg(args["templateColor"])
-                    ?: parseColorArg(args["surfaceColor"])
-                    ?: palette[1]
-            )
-            putExtra(
-                "borderColor",
-                parseColorArg(args["borderColor"]) ?: palette[2]
-            )
-            putExtra(
-                "textColor",
-                parseColorArg(args["textColor"]) ?: palette[3]
-            )
+            putExtra("primaryColor", primaryCol)
+            putExtra("surfaceColor", templateCol)
+            putExtra("borderColor", borderCol)
+            putExtra("textColor", textCol)
+            putExtra("iconColor", iconCol)
         }
 
         try {
