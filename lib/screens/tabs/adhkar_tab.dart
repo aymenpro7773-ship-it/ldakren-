@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/adhkar/adhkar_bundle.dart';
+import '../../services/azkari_hub_service.dart';
 import '../../services/dynamic_catalog_service.dart';
 import '../../services/notification_service.dart';
 import '../../theme/app_theme.dart';
@@ -876,6 +877,21 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   String get _activeFont => widget.fontFamily;
 
+  TextStyle _font(
+    double size, {
+    FontWeight weight = FontWeight.normal,
+    Color? color,
+    double? height,
+  }) {
+    return AppTheme.resolveFontStyle(
+      _activeFont,
+      fontSize: size * widget.appFontScale,
+      fontWeight: weight,
+      color: color,
+      height: height,
+    );
+  }
+
   void _ensureSelectedCategoryTabVisible(int index) {
     if (index < 0 || index >= _allSpecs.length) return;
     if (!_categoryTabsScrollController.hasClients) return;
@@ -1161,7 +1177,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           SnackBar(
             content: Text(
               'هذا الرابط بث إذاعي مباشر ولا يُحفظ كملف ثابت.',
-              style: TextStyle(fontFamily: _activeFont),
+              style: AppTheme.resolveFontStyle(_activeFont),
             ),
           ),
         );
@@ -1249,7 +1265,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
               SnackBar(
                 content: Text(
                   'تم تحميل (${option.reciterName}) بحجم ${_formatBytes(finalSize)} للعمل بدون نت.',
-                  style: TextStyle(fontFamily: _activeFont),
+                  style: AppTheme.resolveFontStyle(_activeFont),
                 ),
               ),
             );
@@ -1265,7 +1281,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           SnackBar(
             content: Text(
               'تعذر حفظ النسخة المحلية الآن، تحقق من الإنترنت.',
-              style: TextStyle(fontFamily: _activeFont),
+              style: AppTheme.resolveFontStyle(_activeFont),
             ),
           ),
         );
@@ -1424,7 +1440,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         SnackBar(
           content: Text(
             'تم حذف النسخة المحمّلة من (${option.reciterName}).',
-            style: TextStyle(fontFamily: _activeFont),
+            style: AppTheme.resolveFontStyle(_activeFont),
           ),
         ),
       );
@@ -1498,7 +1514,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
       _poppingEntryIds.add(item.id);
     });
 
-    unawaited(widget.onDhikrDone());
+    if (item.fileKey == 'wird') {
+      await AzkariHubService.recordWirdCompleted(delta: 1);
+    }
+    await widget.onDhikrDone();
   }
 
   void _finishBubblePop(String entryId) {
@@ -2123,7 +2142,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         SnackBar(
           content: Text(
             'تعذر تحميل الأذكار: $e',
-            style: TextStyle(fontFamily: _activeFont),
+            style: AppTheme.resolveFontStyle(_activeFont),
           ),
         ),
       );
@@ -2344,7 +2363,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
               : null,
           content: Text(
             'تعذر تشغيل ($displayTitle). تحقق من اتصال الإنترنت.',
-            style: TextStyle(fontFamily: _activeFont),
+            style: AppTheme.resolveFontStyle(_activeFont),
           ),
         ),
       );
@@ -2476,20 +2495,12 @@ class _AdhkarTabState extends State<AdhkarTab> {
                               children: [
                                 Text(
                                   'مقاطع وتلاوات (${spec.title})',
-                                  style: TextStyle(
-                                    fontFamily: _activeFont,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15 * widget.appFontScale,
-                                  ),
+                                  style: _font(15, weight: FontWeight.bold),
                                 ),
                                 if (totalOfflineBytes > 0)
                                   Text(
                                     'المحفوظ بدون نت في هذا القسم: ${_formatBytes(totalOfflineBytes)}',
-                                    style: TextStyle(
-                                      fontFamily: _activeFont,
-                                      fontSize: 11.2 * widget.appFontScale,
-                                      color: Colors.green,
-                                    ),
+                                    style: _font(11.2, color: Colors.green),
                                   ),
                               ],
                             ),
@@ -2552,8 +2563,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                               ),
                               title: Text(
                                 opt.reciterName,
-                                style: TextStyle(
-                                  fontFamily: _activeFont,
+                                style: AppTheme.resolveFontStyle(
+                                  _activeFont,
                                   fontWeight: selected
                                       ? FontWeight.bold
                                       : FontWeight.w600,
@@ -2565,9 +2576,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                 children: [
                                   Text(
                                     '${opt.title} • ${_downloadProgressText(opt)}',
-                                    style: TextStyle(
-                                      fontFamily: _activeFont,
-                                      fontSize: 11.5,
+                                    style: _font(
+                                      11.5,
                                       color: isDownloading
                                           ? primary
                                           : isOfflineReady
@@ -2664,7 +2674,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         duration: const Duration(seconds: 2),
         content: Text(
           'تم نسخ نص الذكر إلى الحافظة.',
-          style: TextStyle(fontFamily: _activeFont),
+          style: AppTheme.resolveFontStyle(_activeFont),
         ),
       ),
     );
@@ -2702,11 +2712,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
               existing == null
                   ? 'إضافة ذكر ومقطع صوتي (${spec.title})'
                   : 'تعديل الذكر والمقطع الصوتي',
-              style: TextStyle(
-                fontFamily: _activeFont,
-                fontWeight: FontWeight.bold,
-                fontSize: 15.5 * widget.appFontScale,
-              ),
+              style: _font(15.5, weight: FontWeight.bold),
             ),
             content: SingleChildScrollView(
               child: Column(
@@ -2716,10 +2722,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   TextField(
                     controller: textCtrl,
                     maxLines: 4,
-                    style: TextStyle(fontFamily: _activeFont),
+                    style: AppTheme.resolveFontStyle(_activeFont),
                     decoration: InputDecoration(
                       labelText: 'نص الذكر',
-                      labelStyle: TextStyle(fontFamily: _activeFont),
+                      labelStyle: AppTheme.resolveFontStyle(_activeFont),
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -2730,10 +2736,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
                         child: TextField(
                           controller: countCtrl,
                           keyboardType: TextInputType.number,
-                          style: TextStyle(fontFamily: _activeFont),
+                          style: AppTheme.resolveFontStyle(_activeFont),
                           decoration: InputDecoration(
                             labelText: 'عدد التكرار',
-                            labelStyle: TextStyle(fontFamily: _activeFont),
+                            labelStyle: AppTheme.resolveFontStyle(_activeFont),
                             border: const OutlineInputBorder(),
                           ),
                         ),
@@ -2742,10 +2748,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       Expanded(
                         child: TextField(
                           controller: rewardCtrl,
-                          style: TextStyle(fontFamily: _activeFont),
+                          style: AppTheme.resolveFontStyle(_activeFont),
                           decoration: InputDecoration(
                             labelText: 'الفضل أو المصدر',
-                            labelStyle: TextStyle(fontFamily: _activeFont),
+                            labelStyle: AppTheme.resolveFontStyle(_activeFont),
                             border: const OutlineInputBorder(),
                           ),
                         ),
@@ -2758,11 +2764,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       Expanded(
                         child: Text(
                           'مقطع صوتي للذكر (اختياري):',
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12.2 * widget.appFontScale,
-                          ),
+                          style: _font(12.2, weight: FontWeight.bold),
                         ),
                       ),
                       OutlinedButton.icon(
@@ -2805,16 +2807,13 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                       ),
                                       title: Text(
                                         fileName,
-                                        style: TextStyle(
-                                          fontFamily: _activeFont,
-                                          fontSize: 12.5,
-                                        ),
+                                        style: _font(12.5),
                                       ),
                                       subtitle: Text(
                                         f.path,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 10.5),
+                                        style: _font(10.5),
                                       ),
                                       onTap: () {
                                         setDialogState(() {
@@ -2837,7 +2836,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                               SnackBar(
                                 content: Text(
                                   'أدخل مسار أو رابط الصوت مباشرة أو فعّل قناة اختيار الصوت في MainActivity.',
-                                  style: TextStyle(fontFamily: _activeFont),
+                                  style: AppTheme.resolveFontStyle(_activeFont),
                                 ),
                               ),
                             );
@@ -2846,10 +2845,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                         icon: const Icon(Icons.folder_open_rounded, size: 16),
                         label: Text(
                           'صوت من الهاتف',
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontSize: 11 * widget.appFontScale,
-                          ),
+                          style: _font(11),
                         ),
                       ),
                     ],
@@ -2861,7 +2857,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       value: null,
                       decoration: InputDecoration(
                         labelText: 'اختيار مقطع خاص بـ (${spec.title})',
-                        labelStyle: TextStyle(fontFamily: _activeFont),
+                        labelStyle: AppTheme.resolveFontStyle(_activeFont),
                         border: const OutlineInputBorder(),
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -2876,10 +2872,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                               '${opt.reciterName} — ${opt.title}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: _activeFont,
-                                fontSize: 12,
-                              ),
+                              style: _font(12),
                             ),
                           ),
                       ],
@@ -2905,10 +2898,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   const SizedBox(height: 8),
                   TextField(
                     controller: audioTitleCtrl,
-                    style: TextStyle(fontFamily: _activeFont),
+                    style: AppTheme.resolveFontStyle(_activeFont),
                     decoration: InputDecoration(
                       labelText: 'اسم المقطع الصوتي',
-                      labelStyle: TextStyle(fontFamily: _activeFont),
+                      labelStyle: AppTheme.resolveFontStyle(_activeFont),
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -2916,12 +2909,12 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   TextField(
                     controller: audioUrlCtrl,
                     keyboardType: TextInputType.url,
-                    style: TextStyle(fontFamily: _activeFont),
+                    style: AppTheme.resolveFontStyle(_activeFont),
                     decoration: InputDecoration(
                       labelText: 'رابط الصوت / مسار ملف من الهاتف',
-                      labelStyle: TextStyle(fontFamily: _activeFont),
+                      labelStyle: AppTheme.resolveFontStyle(_activeFont),
                       hintText: 'https://example.com/dhikr.mp3 أو /storage/...',
-                      hintStyle: TextStyle(fontFamily: _activeFont),
+                      hintStyle: AppTheme.resolveFontStyle(_activeFont),
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -2931,11 +2924,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: Text('إلغاء', style: TextStyle(fontFamily: _activeFont)),
+                child: Text('إلغاء', style: AppTheme.resolveFontStyle(_activeFont)),
               ),
               ElevatedButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: Text('حفظ', style: TextStyle(fontFamily: _activeFont)),
+                child: Text('حفظ', style: AppTheme.resolveFontStyle(_activeFont)),
               ),
             ],
           ),
@@ -3027,11 +3020,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           child: AlertDialog(
             title: Text(
               'ربط أو تعديل صوت (${spec.title})',
-              style: TextStyle(
-                fontFamily: _activeFont,
-                fontWeight: FontWeight.bold,
-                fontSize: 15 * widget.appFontScale,
-              ),
+              style: _font(15, weight: FontWeight.bold),
             ),
             content: SingleChildScrollView(
               child: Column(
@@ -3063,16 +3052,13 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                   ),
                                   title: Text(
                                     fileName,
-                                    style: TextStyle(
-                                      fontFamily: _activeFont,
-                                      fontSize: 12.5,
-                                    ),
+                                    style: _font(12.5),
                                   ),
                                   subtitle: Text(
                                     f.path,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 10.5),
+                                    style: _font(10.5),
                                   ),
                                   onTap: () {
                                     setDialogState(() {
@@ -3090,7 +3076,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                           SnackBar(
                             content: Text(
                               'أدخل مسار الملف المحلي أو رابط الصوت مباشرة.',
-                              style: TextStyle(fontFamily: _activeFont),
+                              style: AppTheme.resolveFontStyle(_activeFont),
                             ),
                           ),
                         );
@@ -3099,19 +3085,19 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     icon: const Icon(Icons.folder_open_rounded, size: 18),
                     label: Text(
                       'اختيار صوت محلي من الهاتف',
-                      style: TextStyle(fontFamily: _activeFont),
+                      style: AppTheme.resolveFontStyle(_activeFont),
                     ),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: urlCtrl,
                     keyboardType: TextInputType.url,
-                    style: TextStyle(fontFamily: _activeFont),
+                    style: AppTheme.resolveFontStyle(_activeFont),
                     decoration: InputDecoration(
                       labelText: 'رابط الصوت أو مسار ملف محلي',
-                      labelStyle: TextStyle(fontFamily: _activeFont),
+                      labelStyle: AppTheme.resolveFontStyle(_activeFont),
                       hintText: 'https://.../audio.mp3 أو /storage/.../audio.mp3',
-                      hintStyle: TextStyle(fontFamily: _activeFont),
+                      hintStyle: AppTheme.resolveFontStyle(_activeFont),
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -3121,11 +3107,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: Text('إلغاء', style: TextStyle(fontFamily: _activeFont)),
+                child: Text('إلغاء', style: AppTheme.resolveFontStyle(_activeFont)),
               ),
               ElevatedButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: Text('حفظ', style: TextStyle(fontFamily: _activeFont)),
+                child: Text('حفظ', style: AppTheme.resolveFontStyle(_activeFont)),
               ),
             ],
           ),
@@ -3149,7 +3135,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           SnackBar(
             content: Text(
               'أدخل رابط HTTP/HTTPS صحيح أو مسار ملف صوتي محلي.',
-              style: TextStyle(fontFamily: _activeFont),
+              style: AppTheme.resolveFontStyle(_activeFont),
             ),
           ),
         );
@@ -3282,7 +3268,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
           SnackBar(
             content: Text(
               'تم تحديث وحفظ نص $surahTitle بدقة من الإنترنت.',
-              style: TextStyle(fontFamily: _activeFont),
+              style: AppTheme.resolveFontStyle(_activeFont),
             ),
           ),
         );
@@ -3293,7 +3279,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         SnackBar(
           content: Text(
             'تعذر التحديث من الإنترنت، يتم عرض النص المحفوظ الموثّق محلياً.',
-            style: TextStyle(fontFamily: _activeFont),
+            style: AppTheme.resolveFontStyle(_activeFont),
           ),
         ),
       );
@@ -3411,10 +3397,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
                 const SizedBox(width: 5),
                 Text(
                   label,
-                  style: TextStyle(
-                    fontFamily: _activeFont,
-                    fontSize: 11.8 * widget.appFontScale,
-                    fontWeight: isSelected || isAddAction
+                  style: _font(
+                    11.8,
+                    weight: isSelected || isAddAction
                         ? FontWeight.bold
                         : FontWeight.w600,
                     color: isSelected ? onAccent : textColor,
@@ -3551,10 +3536,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       ? '${option.reciterName} ($dlPercent%)'
                       : option.reciterName,
                   maxLines: 1,
-                  style: TextStyle(
-                    fontFamily: _activeFont,
-                    fontSize: 11.8 * widget.appFontScale,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                  style: _font(
+                    11.8,
+                    weight: isSelected ? FontWeight.bold : FontWeight.w600,
                     color: isDownloading
                         ? primary
                         : isSelected
@@ -3625,12 +3609,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
             ),
             child: Text(
               '$displayNumber',
-              style: TextStyle(
-                fontFamily: _activeFont,
-                fontSize: 13 * widget.appFontScale,
-                fontWeight: FontWeight.bold,
-                color: primary,
-              ),
+              style: _font(13, weight: FontWeight.bold, color: primary),
             ),
           ),
           const SizedBox(width: 8),
@@ -3651,12 +3630,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                 ),
                 child: Text(
                   'المتبقي: $remainingCount',
-                  style: TextStyle(
-                    fontFamily: _activeFont,
-                    fontSize: 11.5 * widget.appFontScale,
-                    fontWeight: FontWeight.bold,
-                    color: gold,
-                  ),
+                  style: _font(11.5, weight: FontWeight.bold, color: gold),
                 ),
               ),
             ),
@@ -3679,12 +3653,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   const SizedBox(width: 3),
                   Text(
                     'تعديل',
-                    style: TextStyle(
-                      fontFamily: _activeFont,
-                      fontSize: 11.5 * widget.appFontScale,
-                      fontWeight: FontWeight.w600,
-                      color: textColor,
-                    ),
+                    style: _font(11.5, weight: FontWeight.w600, color: textColor),
                   ),
                 ],
               ),
@@ -3707,12 +3676,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   const SizedBox(width: 3),
                   Text(
                     'نسخ',
-                    style: TextStyle(
-                      fontFamily: _activeFont,
-                      fontSize: 11.5 * widget.appFontScale,
-                      fontWeight: FontWeight.w600,
-                      color: textColor,
-                    ),
+                    style: _font(11.5, weight: FontWeight.w600, color: textColor),
                   ),
                 ],
               ),
@@ -3804,22 +3768,13 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   children: [
                     Text(
                       cleanText,
-                      style: TextStyle(
-                        fontFamily: _activeFont,
-                        fontSize: 19.5 * widget.appFontScale,
-                        height: 1.75,
-                        color: textColor,
-                      ),
+                      style: _font(19.5, height: 1.75, color: textColor),
                     ),
                     if (item.reward.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(
                         item.reward,
-                        style: TextStyle(
-                          fontFamily: _activeFont,
-                          fontSize: 12 * widget.appFontScale,
-                          color: subColor,
-                        ),
+                        style: _font(12, color: subColor),
                       ),
                     ],
                     if (hasEntryAudio) ...[
@@ -3889,11 +3844,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                                 : 'مقطع صوتي للذكر',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontFamily: _activeFont,
-                                              fontSize:
-                                                  11.5 * widget.appFontScale,
-                                              fontWeight: FontWeight.w600,
+                                            style: _font(
+                                              11.5,
+                                              weight: FontWeight.w600,
                                               color: textColor,
                                             ),
                                           ),
@@ -3902,10 +3855,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                               _downloadProgressText(entryOpt),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontFamily: _activeFont,
-                                                fontSize:
-                                                    9.8 * widget.appFontScale,
+                                              style: _font(
+                                                9.8,
                                                 color: entryIsDownloading
                                                     ? primary
                                                     : entryOffline
@@ -3962,10 +3913,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                         isEntryPlaying && !_isPaused
                                             ? 'إيقاف'
                                             : 'استماع',
-                                        style: TextStyle(
-                                          fontFamily: _activeFont,
-                                          fontSize: 11.5 * widget.appFontScale,
-                                          fontWeight: FontWeight.bold,
+                                        style: _font(
+                                          11.5,
+                                          weight: FontWeight.bold,
                                           color: primary,
                                         ),
                                       ),
@@ -4066,8 +4016,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                             remainingCount > 1
                                 ? 'تم ($remainingCount)'
                                 : 'تم',
-                            style: TextStyle(
-                              fontFamily: _activeFont,
+                            style: AppTheme.resolveFontStyle(
+                              _activeFont,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -4120,8 +4070,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     ? 'لا توجد أذكار مسجلة في هذا القسم حالياً، يمكنك الضغط على «إضافة».'
                     : 'أتممت أذكار هذا القسم، تقبّل الله منك.\nستعود القائمة تلقائياً عند تبديل التبويب أو العودة للصفحة.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: _activeFont,
+                style: AppTheme.resolveFontStyle(
+                  _activeFont,
                   height: 1.6,
                   color: subColor,
                 ),
@@ -4133,7 +4083,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   icon: const Icon(Icons.refresh_rounded, size: 18),
                   label: Text(
                     'إظهار القائمة الآن',
-                    style: TextStyle(fontFamily: _activeFont),
+                    style: AppTheme.resolveFontStyle(_activeFont),
                   ),
                 ),
               ],
@@ -4282,10 +4232,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
                               : activeSpec.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12.0 * widget.appFontScale,
+                          style: _font(
+                            12.0,
+                            weight: FontWeight.bold,
                             color: activeIsDownloading
                                 ? primary
                                 : activeIsOfflineReady
@@ -4297,11 +4246,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                           activeSpec.audioTitle ?? activeSpec.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontSize: 10.8 * widget.appFontScale,
-                            color: subColor,
-                          ),
+                          style: _font(10.8, color: subColor),
                         ),
                       ],
                     ),
@@ -4411,10 +4356,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                 : isTopPlaying && _isPaused
                                     ? 'استئناف'
                                     : 'تشغيل',
-                        style: TextStyle(
-                          fontFamily: _activeFont,
-                          fontSize: 11.5 * widget.appFontScale,
-                        ),
+                        style: _font(11.5),
                       ),
                     ),
                   const SizedBox(width: 6),
@@ -4434,11 +4376,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     icon: const Icon(Icons.add_rounded, size: 17),
                     label: Text(
                       'إضافة',
-                      style: TextStyle(
-                        fontFamily: _activeFont,
-                        fontSize: 11.5 * widget.appFontScale,
-                        fontWeight: FontWeight.bold,
-                      ),
+                      style: _font(11.5, weight: FontWeight.bold),
                     ),
                   ),
                 ],
@@ -4490,10 +4428,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
                                     Text(
                                       '+${audioOptions.length - quickBarOptions.length}',
                                       maxLines: 1,
-                                      style: TextStyle(
-                                        fontFamily: _activeFont,
-                                        fontSize: 11 * widget.appFontScale,
-                                        fontWeight: FontWeight.bold,
+                                      style: _font(
+                                        11,
+                                        weight: FontWeight.bold,
                                         color: gold,
                                       ),
                                     ),
@@ -4535,10 +4472,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
                         'قدر التحميل (${downloadingTabOption.reciterName}): ${_downloadProgressText(downloadingTabOption)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: _activeFont,
-                          fontSize: 11 * widget.appFontScale,
-                          fontWeight: FontWeight.w600,
+                        style: _font(
+                          11,
+                          weight: FontWeight.w600,
                           color: primary,
                         ),
                       ),
@@ -4570,7 +4506,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     if (_audioDurationMs > 0) ...[
                       Text(
                         _formatAudioTime(_audioPositionMs),
-                        style: TextStyle(fontSize: 10.5 * widget.appFontScale),
+                        style: _font(10.5),
                       ),
                       Expanded(
                         child: Slider(
@@ -4591,7 +4527,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                       ),
                       Text(
                         _formatAudioTime(_audioDurationMs),
-                        style: TextStyle(fontSize: 10.5 * widget.appFontScale),
+                        style: _font(10.5),
                       ),
                     ] else
                       Expanded(
@@ -4599,11 +4535,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                           'اسحب يميناً أو يساراً للتنقل بين الأقسام، والمحفوظ منها يعمل بدون نت',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontSize: 10.5 * widget.appFontScale,
-                            color: subColor,
-                          ),
+                          style: _font(10.5, color: subColor),
                         ),
                       ),
                   ],
