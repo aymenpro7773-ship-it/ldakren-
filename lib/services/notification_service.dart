@@ -911,6 +911,7 @@ class NotificationService {
     required AndroidNotificationDetails androidDetails,
     DateTimeComponents? matchDateTimeComponents,
     String? payload,
+    bool allowWhileIdle = true,
   }) async {
     final details = _buildNotificationDetails(androidDetails);
     try {
@@ -920,7 +921,9 @@ class NotificationService {
         body,
         scheduledDate,
         details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        androidScheduleMode: allowWhileIdle
+            ? AndroidScheduleMode.exactAllowWhileIdle
+            : AndroidScheduleMode.inexact,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
         matchDateTimeComponents: matchDateTimeComponents,
@@ -934,7 +937,9 @@ class NotificationService {
           body,
           scheduledDate,
           details,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          androidScheduleMode: allowWhileIdle
+              ? AndroidScheduleMode.inexactAllowWhileIdle
+              : AndroidScheduleMode.inexact,
           uiLocalNotificationDateInterpretation:
               UILocalNotificationDateInterpretation.absoluteTime,
           matchDateTimeComponents: matchDateTimeComponents,
@@ -2162,10 +2167,6 @@ class NotificationService {
     for (final listener in List.of(_alertListeners)) {
       listener(alert);
     }
-
-    // Hide the wird overlay after the configured idle duration.
-    // Each tap refreshes this timer, so active counting keeps it visible.
-    _scheduleAutoDismissAfterConfiguredDuration();
   }
 
   static Future<void> triggerStyledAlert(ActiveDhikrAlert alert) async {
@@ -2532,10 +2533,6 @@ class NotificationService {
       for (final listener in List.of(_alertListeners)) {
         listener(refreshed);
       }
-
-      // Reset the hide timer after every wird tap. If the user pauses for
-      // the configured duration, the alert disappears; progress stays saved.
-      _scheduleAutoDismissAfterConfiguredDuration();
     }
 
     return updated;
@@ -3167,11 +3164,13 @@ class NotificationService {
           final tz.TZDateTime nowTz = tz.TZDateTime.now(tz.local);
           const AndroidNotificationDetails periodicDetails =
               AndroidNotificationDetails(
-            _periodicChannelId,
-            'الاشعارات',
-            channelDescription: 'اشعارات الاذكار',
-            importance: Importance.high,
-            priority: Priority.high,
+            'azkari_periodic_quiet_v2',
+            'الأذكار الدورية (هادئة)',
+            channelDescription: 'تذكير هادئ بالأذكار بدون إيقاظ الهاتف أثناء النوم',
+            importance: Importance.low,
+            priority: Priority.low,
+            playSound: false,
+            enableVibration: false,
             autoCancel: true,
           );
           for (int i = 0; i < 4; i++) {
@@ -3187,6 +3186,7 @@ class NotificationService {
               scheduledDate: triggerTime,
               androidDetails: periodicDetails,
               payload: 'dismiss_route:/my_adhkar',
+              allowWhileIdle: false,
             );
           }
         }
