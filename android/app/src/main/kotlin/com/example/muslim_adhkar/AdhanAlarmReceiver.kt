@@ -211,6 +211,11 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                         prayerTime,
                         offerPlayButton = false
                     )
+                    AdhanPlaybackService.notifyFlutterStart(
+                        prayerName,
+                        prayerTime,
+                        false
+                    )
                 }
 
                 // عرض التنبيه العائم إذا كانت الصلاحية متاحة
@@ -468,7 +473,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             .setOngoing(true)
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
-                "إغلاق التنبيه",
+                "إغلاق الأذان",
                 dismissPending
             )
 
