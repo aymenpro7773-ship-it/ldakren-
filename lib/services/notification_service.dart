@@ -14,6 +14,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../data/adhkar/adhkar_my_notifications.dart';
 import '../data/adhkar/wird_items.dart';
 import '../theme/app_theme.dart';
+import 'azkari_hub_service.dart';
 import 'unified_adhan_engine.dart';
 
 enum NotificationStylePreset {
@@ -160,7 +161,7 @@ class AzkariSettingsConfig {
     this.customAlignmentX = 0.0,
     this.customAlignmentY = -0.75,
     this.useCustomAlignment = false,
-    this.fontFamily = 'Amiri',
+    this.fontFamily = 'Cairo',
     this.alertFontFamily = 'Cairo',
     this.appFontScale = 1.0,
     this.compassAutoCalibrate = true,
@@ -264,7 +265,7 @@ class AzkariSettingsConfig {
     final rawAppFont = fontFamily ?? this.fontFamily;
     final rawAlertFont = alertFontFamily ?? this.alertFontFamily;
     final safeAppFont =
-        (rawAppFont.isEmpty || rawAppFont == 'Arial') ? 'Amiri' : rawAppFont;
+        (rawAppFont.isEmpty || rawAppFont == 'Arial') ? 'Cairo' : rawAppFont;
     final safeAlertFont = (rawAlertFont.isEmpty || rawAlertFont == 'Arial')
         ? 'Cairo'
         : rawAlertFont;
@@ -671,7 +672,7 @@ class _WirdAlertCardWidgetState extends State<WirdAlertCardWidget>
         ((13.5 * ratio) + 9.5).clamp(9.5, 15.0) * scale.clamp(0.85, 1.2);
 
     final double dhikrFontSize = computeBalancedAlertFontSize(
-      baseSize: 13.5,
+      baseSize: 15.2,
       alertScale: cfg.cardScaleFactor,
       appFontScale: widget.fontScale,
     );
@@ -2234,8 +2235,8 @@ class NotificationService {
           _safeDouble(prefs.get(_customAlignYKey), -0.75, -1.0, 1.0),
       useCustomAlignment: prefs.getBool(_useCustomAlignKey) ?? false,
       fontFamily: () {
-        final f = (prefs.getString(_fontFamilyKey) ?? 'Amiri').trim();
-        return (f.isEmpty || f == 'Arial') ? 'Amiri' : f;
+        final f = (prefs.getString(_fontFamilyKey) ?? 'Cairo').trim();
+        return (f.isEmpty || f == 'Arial') ? 'Cairo' : f;
       }(),
       alertFontFamily: () {
         final f = (prefs.getString(_alertFontFamilyKey) ?? 'Cairo').trim();
@@ -2466,9 +2467,10 @@ class NotificationService {
     bool updateActiveAlert = true,
   }) async {
     final WirdCountdownState current = await ensureWirdCountdownInitialized();
+    final bool completed = current.remainingCount <= 1;
     WirdCountdownState updated;
 
-    if (current.remainingCount > 1) {
+    if (!completed) {
       updated = current.copyWith(
         title: 'ورد اليوم',
         remainingCount: current.remainingCount - 1,
@@ -2500,6 +2502,9 @@ class NotificationService {
     }
 
     await _persistAndPublishWirdState(updated, showCountdownNotif: false);
+    if (completed) {
+      await AzkariHubService.recordWirdCompleted(delta: 1);
+    }
 
     if (openAlertCard) {
       await triggerWirdReminderAlert(
