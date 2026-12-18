@@ -5,7 +5,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/adhan_service.dart';
@@ -57,14 +56,9 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const MethodChannel _overlayChannel =
       MethodChannel('muslim_adhkar/overlay_channel');
-
-  static const String _dismissedMorningPrefKey =
-      'azkari_dismissed_morning_day_v1';
-  static const String _dismissedEveningPrefKey =
-      'azkari_dismissed_evening_day_v1';
 
   int _tabIndex = 0;
   int _adhkarSectionIndex = 0;
@@ -117,9 +111,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void _onExternalRoute(String routeName) {
     if (!mounted) return;
     setState(() {
-      if (_primaryAlert?.isMorningEveningCircle == true) {
-        _primaryAlert = null;
-      }
       if (routeName == '/fasting') {
         if (!_showFastingTab) {
           _showFastingTab = true;
@@ -146,6 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     NotificationService.addRouteListener(_onExternalRoute);
     FastingService.isFastingTabVisible().then((visible) {
       if (mounted && visible != _showFastingTab) {
@@ -177,9 +169,6 @@ class _HomeScreenState extends State<HomeScreen> {
         final args = call.arguments as Map<dynamic, dynamic>?;
         final category = (args?['categoryIndex'] as num?)?.toInt() ?? 0;
         setState(() {
-          if (_primaryAlert?.isMorningEveningCircle == true) {
-            _primaryAlert = null;
-          }
           _adhkarSectionIndex = category.clamp(0, 20);
           _tabIndex = 1;
         });
@@ -236,9 +225,6 @@ class _HomeScreenState extends State<HomeScreen> {
               -1;
       if (idx >= 0 && mounted) {
         setState(() {
-          if (_primaryAlert?.isMorningEveningCircle == true) {
-            _primaryAlert = null;
-          }
           _adhkarSectionIndex = idx.clamp(0, 20);
           _tabIndex = 1;
         });
@@ -247,7 +233,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshStats());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     NotificationService.removeRouteListener(_onExternalRoute);
     _alertAutoHideTimer?.cancel();
     _periodicReminderTimer?.cancel();
@@ -265,32 +259,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return NotificationService.getNextMyNotificationDhikr();
   }
 
-  Future<void> _loadDismissedDayKeys() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      _dismissedMorningDayKey = prefs.getString(_dismissedMorningPrefKey);
-      _dismissedEveningDayKey = prefs.getString(_dismissedEveningPrefKey);
-    } catch (_) {}
-  }
-
-  Future<void> _persistDismissedDayKey({required bool evening}) async {
-    final now = DateTime.now();
-    final dayKey = '${now.year}-${now.month}-${now.day}';
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (evening) {
-        _dismissedEveningDayKey = dayKey;
-        await prefs.setString(_dismissedEveningPrefKey, dayKey);
-      } else {
-        _dismissedMorningDayKey = dayKey;
-        await prefs.setString(_dismissedMorningPrefKey, dayKey);
-      }
-    } catch (_) {}
-  }
-
   Future<void> _loadInitialAppSettings() async {
     try {
-      await _loadDismissedDayKeys();
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString('azkari_settings_tab_state_v1');
       final rawSound = prefs.getBool('notifSoundEnabled');
@@ -345,6 +315,15 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {}
   }
 
+  bool _isEveningScheduleWindow(int nowMin, int morningMin, int eveningMin) {
+    if (morningMin < eveningMin) {
+      return nowMin >= eveningMin || nowMin < morningMin;
+    } else if (eveningMin < morningMin) {
+      return nowMin >= eveningMin && nowMin < morningMin;
+    }
+    return nowMin >= (16 * 60 + 30);
+  }
+
   void _checkMorningEveningSchedule() {
     if (!mounted) return;
     final now = DateTime.now();
@@ -356,12 +335,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final eTime = _appSettings.eveningAdhkarTime;
     final eMinutes = eTime.hour * 60 + eTime.minute;
 
-    final bool isEveningTimeReached =
-        nowMinutes >= eMinutes && nowMinutes <= (eMinutes + 1);
-    final bool isMorningTimeReached =
-        nowMinutes >= mMinutes && nowMinutes <= (mMinutes + 1);
+    final bool inEveningWindow =
+        _isEveningScheduleWindow(nowMinutes, mMinutes, eMinutes);
 
-    if (isEveningTimeReached) {
+    if (inEveningWindow) {
       if (_primaryAlert?.isMorningEveningCircle == true &&
           !_primaryAlert!.isEvening &&
           !_primaryAlert!.isFriday) {
@@ -372,9 +349,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _lastTriggeredEveningDayKey = dayKey;
         showEveningAdhkarCircleAlert();
       }
-    }
-
-    if (isMorningTimeReached) {
+    } else {
       if (_primaryAlert?.isMorningEveningCircle == true &&
           _primaryAlert!.isEvening &&
           !_primaryAlert!.isFriday) {
@@ -1007,20 +982,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   TextStyle _resolveAlertBodyStyle(double fontSize, Color color) {
-    final fontName = _notifConfig.alertFontFamily;
-    if (fontName == 'Readex Pro' || fontName == 'Noto Naskh Arabic') {
-      try {
-        return GoogleFonts.getFont(
-          fontName,
-          fontSize: fontSize,
-          height: 1.4,
-          color: color,
-          fontWeight: FontWeight.w700,
-        );
-      } catch (_) {}
-    }
     return AppTheme.resolveFontStyle(
-      fontName,
+      _notifConfig.alertFontFamily,
       fontSize: fontSize,
       height: 1.4,
       color: color,
@@ -1156,8 +1119,14 @@ class _HomeScreenState extends State<HomeScreen> {
           onTap: () {
             _alertAutoHideTimer?.cancel();
             _circleProgressTimer?.cancel();
-            unawaited(_persistDismissedDayKey(evening: !friday && evening));
+            final now = DateTime.now();
+            final dayKey = '${now.year}-${now.month}-${now.day}';
             setState(() {
+              if (!friday && evening) {
+                _dismissedEveningDayKey = dayKey;
+              } else if (!friday) {
+                _dismissedMorningDayKey = dayKey;
+              }
               _primaryAlert = null;
             });
           },
@@ -1212,14 +1181,10 @@ class _HomeScreenState extends State<HomeScreen> {
           setState(() => _primaryAlert = null);
         },
         onDecrement: () async {
-          final completed = (alert.remainingWird) <= 1;
           final updated =
               await NotificationService.ensureWirdCountdownInitialized();
+          await _refreshStats();
           if (!mounted) return;
-          if (completed) {
-            await AzkariHubService.recordWirdCompleted(delta: 1);
-            await _refreshStats();
-          }
           setState(() {
             _primaryAlert = _primaryAlert?.copyWith(
               body: updated.text,
@@ -1269,8 +1234,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final Color iconContrastInk = customIcon.computeLuminance() > 0.56
         ? const Color(0xFF0F172A)
         : Colors.white;
-    final double syncedBadgeSize = (26.0 * s).clamp(20.0, 36.0);
-    final double syncedIconSize = (14.5 * s).clamp(11.5, 20.0);
+    final double bodyFontSize = (15.6 * s).clamp(12.5, 21.5);
+    final double syncedBadgeSize = (bodyFontSize * 1.90).clamp(24.0, 42.0);
+    final double syncedIconSize = (syncedBadgeSize * 0.56).clamp(13.0, 23.0);
 
     final BorderRadius radius = switch (idx) {
       0 => BorderRadius.circular(999),
@@ -1286,7 +1252,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final double screenH = MediaQuery.sizeOf(context).height;
     final double maxCardWidth = ((idx == 0 ? 310.0 : 325.0) * s)
         .clamp(200.0, (screenW - 24.0).clamp(210.0, 385.0));
-    final double bodyFontSize = (14.5 * s).clamp(11.5, 20.0);
 
     Widget buildRichBody({
       required TextAlign align,
@@ -1332,12 +1297,12 @@ class _HomeScreenState extends State<HomeScreen> {
         borderStyle == 2 ? 2.6 : (borderStyle == 1 ? 2.0 : (dec ? 1.8 : 1.1));
 
     if (idx == 3) {
-      final double circleSize = (138.0 * s).clamp(116.0, 175.0);
+      final double circleSize = (142.0 * s).clamp(120.0, 184.0);
       final double circleFont = (bodyFontSize *
               (alert.body.length > 70
-                  ? 0.78
-                  : (alert.body.length > 42 ? 0.86 : 0.94)))
-          .clamp(10.0, 14.5);
+                  ? 0.80
+                  : (alert.body.length > 42 ? 0.88 : 0.94)))
+          .clamp(11.0, 16.5);
       return GestureDetector(
         onTap: () {
           _alertAutoHideTimer?.cancel();
@@ -1708,28 +1673,36 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Theme(
         data: theme,
         child: DefaultTextStyle.merge(
-          style: TextStyle(
-            fontFamily: _appSettings.fontFamily,
+          style: AppTheme.resolveFontStyle(
+            _appSettings.fontFamily,
             fontSize: 14 * _appSettings.appFontScale,
           ),
-          child: Directionality(
-            textDirection: TextDirection.rtl,
-            child: Scaffold(
-              backgroundColor: bgColor,
-              appBar: AppBar(
-                elevation: 0,
-                backgroundColor: isDark ? const Color(0xFF0E1626) : primary,
-                foregroundColor: Colors.white,
-                title: Text(
-                  'أذكاري',
-                  style: TextStyle(
-                    fontFamily: _appSettings.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 19 *
-                        _appSettings.appFontScale *
-                        _appSettings.largeTextScale,
+          child: PopScope(
+            canPop: safeTabIndex == 0,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && safeTabIndex != 0 && mounted) {
+                setState(() => _tabIndex = 0);
+              }
+            },
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                backgroundColor: bgColor,
+                appBar: AppBar(
+                  elevation: 0,
+                  backgroundColor: isDark ? const Color(0xFF0E1626) : primary,
+                  foregroundColor: Colors.white,
+                  title: Text(
+                    'أذكاري',
+                    style: AppTheme.resolveFontStyle(
+                      _appSettings.fontFamily,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 19 *
+                          _appSettings.appFontScale *
+                          _appSettings.largeTextScale,
+                      color: Colors.white,
+                    ),
                   ),
-                ),
                 actions: [
                   IconButton(
                     tooltip: 'القبلة',
@@ -1873,9 +1846,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                     unawaited(_cloudPrompt!.onAction()),
                                 child: Text(
                                   _cloudPrompt!.actionLabel,
-                                  style: const TextStyle(
-                                    fontSize: 12,
+                                  style: AppTheme.resolveFontStyle(
+                                    _appSettings.fontFamily,
+                                    fontSize: 12 * _appSettings.appFontScale,
                                     fontWeight: FontWeight.bold,
+                                    color: Colors.white,
                                   ),
                                 ),
                               ),
@@ -1921,15 +1896,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 selectedItemColor: primary,
                 unselectedItemColor:
                     isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
-                selectedLabelStyle: TextStyle(
-                  fontFamily: _appSettings.fontFamily,
+                selectedLabelStyle: AppTheme.resolveFontStyle(
+                  _appSettings.fontFamily,
                   fontWeight: FontWeight.bold,
                   fontSize: (_showFastingTab ? 9.8 : 11.0) *
                       _appSettings.appFontScale *
                       _appSettings.smallTextScale,
                 ),
-                unselectedLabelStyle: TextStyle(
-                  fontFamily: _appSettings.fontFamily,
+                unselectedLabelStyle: AppTheme.resolveFontStyle(
+                  _appSettings.fontFamily,
                   fontSize: (_showFastingTab ? 9.3 : 10.5) *
                       _appSettings.appFontScale *
                       _appSettings.smallTextScale,
@@ -1979,6 +1954,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
               ),
+            ),
             ),
           ),
         ),
