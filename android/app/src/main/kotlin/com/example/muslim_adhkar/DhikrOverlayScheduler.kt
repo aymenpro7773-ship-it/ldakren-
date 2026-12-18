@@ -32,7 +32,7 @@ object DhikrOverlayScheduler {
         shapeIndex: Int = 0,
         iconShapeName: String = "هلال",
         iconColor: Int = primaryColor,
-        fontFamily: String = "Amiri",
+        fontFamily: String = "Cairo",
         showOrnaments: Boolean = true,
         allowLater: Boolean = false,
         scale: Double = 0.72,
@@ -111,7 +111,7 @@ object DhikrOverlayScheduler {
         sideAlignment: String = "وسط",
         shapeIndex: Int = 0,
         iconShapeName: String = "هلال",
-        fontFamily: String = "Amiri",
+        fontFamily: String = "Cairo",
         showOrnaments: Boolean = true,
         scale: Double = 0.72,
         durationSeconds: Int = 12,
@@ -192,7 +192,7 @@ object DhikrOverlayScheduler {
                 putExtra("borderColor", data.optInt("borderColor", 0xFFF5B014.toInt()))
                 putExtra("textColor", data.optInt("textColor", 0xFF1E1B12.toInt()))
                 putExtra("iconColor", data.optInt("iconColor", data.optInt("primaryColor", 0xFFF59E0B.toInt())))
-                putExtra("fontFamily", data.optString("fontFamily", "Amiri"))
+                putExtra("fontFamily", data.optString("fontFamily", "Cairo"))
                 putExtra("placement", data.optString("placement", "أعلى الشاشة"))
                 putExtra("sideAlignment", data.optString("sideAlignment", "وسط"))
                 putExtra("shapeIndex", data.optInt("shapeIndex", 0))
@@ -275,7 +275,7 @@ object DhikrOverlayScheduler {
             putExtra("borderColor", data.optInt("borderColor", 0xFF2DD4BF.toInt()))
             putExtra("textColor", data.optInt("textColor", 0xFF102A27.toInt()))
             putExtra("iconColor", data.optInt("iconColor", data.optInt("primaryColor", 0xFF0F766E.toInt())))
-            putExtra("fontFamily", data.optString("fontFamily", "Amiri"))
+            putExtra("fontFamily", data.optString("fontFamily", "Cairo"))
             putExtra("isCompact", isCompact)
             putExtra("compact", isCompact)
             putExtra("smallNotification", isCompact)
@@ -334,6 +334,7 @@ object DhikrOverlayScheduler {
         showRequestCode: Int
     ) {
         val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+        val alarmType = if (useAlarmClock) AlarmManager.RTC_WAKEUP else AlarmManager.RTC
         try {
             if (useAlarmClock && canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 val showIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
@@ -350,19 +351,19 @@ object DhikrOverlayScheduler {
                 )
             } else if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
+                    alarmType,
                     triggerAtMillis,
                     pendingIntent
                 )
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
+                    alarmType,
                     triggerAtMillis,
                     pendingIntent
                 )
             } else {
                 alarmManager.setExact(
-                    AlarmManager.RTC_WAKEUP,
+                    alarmType,
                     triggerAtMillis,
                     pendingIntent
                 )
@@ -370,7 +371,7 @@ object DhikrOverlayScheduler {
         } catch (_: SecurityException) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
+                    alarmType,
                     triggerAtMillis,
                     pendingIntent
                 )
