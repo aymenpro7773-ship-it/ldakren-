@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-import '../data/adhkar/adhkar_bundle.dart'; // عدّل المسار حسب مكان الملف
+import '../data/adhkar/adhkar_bundle.dart';
+import '../services/azkari_hub_service.dart';
 import '../theme/app_theme.dart';
 
 class SimpleWirdView extends StatefulWidget {
@@ -33,6 +33,21 @@ class _SimpleWirdViewState extends State<SimpleWirdView> {
   bool _loading = true;
   bool _flash = false;
   Timer? _flashTimer;
+
+  TextStyle _font(
+    double size, {
+    FontWeight weight = FontWeight.normal,
+    Color? color,
+    double? height,
+  }) {
+    return AppTheme.resolveFontStyle(
+      widget.fontFamily,
+      fontSize: size * widget.appFontScale,
+      fontWeight: weight,
+      color: color,
+      height: height,
+    );
+  }
 
   @override
   void initState() {
@@ -127,6 +142,7 @@ class _SimpleWirdViewState extends State<SimpleWirdView> {
       setState(() => _remaining--);
     } else {
       setState(() => _remaining = 0);
+      unawaited(AzkariHubService.recordWirdCompleted(delta: 1));
       widget.onWirdFinished?.call();
       Future<void>.delayed(const Duration(milliseconds: 220), () {
         if (mounted) _goNextItem();
@@ -138,9 +154,12 @@ class _SimpleWirdViewState extends State<SimpleWirdView> {
     _goNextItem();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('تم الانتقال للورد التالي، ويمكنك العودة لهذا الورد لاحقاً'),
-        duration: Duration(seconds: 2),
+      SnackBar(
+        content: Text(
+          'تم الانتقال للورد التالي، ويمكنك العودة لهذا الورد لاحقاً',
+          style: _font(13, color: Colors.white),
+        ),
+        duration: const Duration(seconds: 2),
       ),
     );
   }
@@ -193,10 +212,9 @@ class _SimpleWirdViewState extends State<SimpleWirdView> {
                             current.reward.isNotEmpty
                                 ? current.reward
                                 : 'ورد اليوم (${_index + 1} من ${_items.length})',
-                            style: TextStyle(
-                              fontFamily: widget.fontFamily,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13.5 * widget.appFontScale,
+                            style: _font(
+                              13.5,
+                              weight: FontWeight.bold,
                               color: gold,
                             ),
                           ),
@@ -212,10 +230,9 @@ class _SimpleWirdViewState extends State<SimpleWirdView> {
                           ),
                           child: Text(
                             'المتبقي: $_remaining',
-                            style: TextStyle(
-                              fontFamily: widget.fontFamily,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13 * widget.appFontScale,
+                            style: _font(
+                              13,
+                              weight: FontWeight.bold,
                               color: primary,
                             ),
                           ),
@@ -241,13 +258,11 @@ class _SimpleWirdViewState extends State<SimpleWirdView> {
                         child: Text(
                           current.text,
                           textAlign: TextAlign.center,
-                          style: GoogleFonts.amiri(
-                            fontSize: 22 *
-                                widget.appFontScale *
-                                widget.largeTextScale,
-                            height: 1.75,
+                          style: _font(
+                            22 * widget.largeTextScale,
+                            weight: FontWeight.bold,
                             color: textColor,
-                            fontWeight: FontWeight.bold,
+                            height: 1.75,
                           ),
                         ),
                       ),
@@ -268,10 +283,10 @@ class _SimpleWirdViewState extends State<SimpleWirdView> {
                         _remaining > 0
                             ? 'تسبيح / إنقاص ($_remaining)'
                             : 'الورد التالي',
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14.5 * widget.appFontScale,
+                        style: _font(
+                          14.5,
+                          weight: FontWeight.bold,
+                          color: Colors.white,
                         ),
                       ),
                     ),
@@ -284,10 +299,7 @@ class _SimpleWirdViewState extends State<SimpleWirdView> {
                             icon: const Icon(Icons.schedule_rounded, size: 18),
                             label: Text(
                               'لاحقاً',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
-                                fontWeight: FontWeight.bold,
-                              ),
+                              style: _font(13, weight: FontWeight.bold),
                             ),
                           ),
                         ),
@@ -302,10 +314,7 @@ class _SimpleWirdViewState extends State<SimpleWirdView> {
                             icon: const Icon(Icons.refresh_rounded, size: 18),
                             label: Text(
                               'إعادة العدد',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
-                                fontWeight: FontWeight.bold,
-                              ),
+                              style: _font(13, weight: FontWeight.bold),
                             ),
                           ),
                         ),
@@ -341,18 +350,16 @@ class _SimpleWirdViewState extends State<SimpleWirdView> {
                   item.text,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13 * widget.appFontScale,
+                  style: _font(
+                    13,
+                    weight: FontWeight.bold,
                     color: textColor,
                   ),
                 ),
                 subtitle: Text(
                   'العدد: ${item.count}',
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
-                    fontSize: 11.5 * widget.appFontScale,
+                  style: _font(
+                    11.5,
                     color: subColor,
                   ),
                 ),
