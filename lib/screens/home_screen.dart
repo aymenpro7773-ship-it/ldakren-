@@ -17,6 +17,7 @@ import 'tabs/adhkar_tab.dart';
 import 'tabs/fasting_tab.dart';
 import 'tabs/notification_tab.dart';
 import 'tabs/qibla_tab.dart';
+import 'tabs/quran_tab.dart';
 import 'tabs/settings_tab.dart';
 import 'tabs/tasbih_tab.dart';
 import 'tabs/today_tab.dart';
@@ -100,6 +101,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _generalNotifsEnabled = true;
   bool _morningNotifsEnabled = true;
   bool _eveningNotifsEnabled = true;
+  bool _isAppForeground = true;
   int _statsRefreshSeq = 0;
 
   ({
@@ -244,8 +246,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    final isNowForeground = state == AppLifecycleState.resumed;
+    _isAppForeground = isNowForeground;
+    if (isNowForeground) {
       unawaited(_refreshStats());
+      _reschedulePeriodicAlert();
+      _startMorningEveningWatch();
+    } else {
+      _periodicReminderTimer?.cancel();
+      _periodWatchTimer?.cancel();
     }
   }
 
@@ -434,8 +443,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _startMorningEveningWatch() {
     _periodWatchTimer?.cancel();
+    if (!_isAppForeground) return;
     _checkMorningEveningSchedule();
     _periodWatchTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (!_isAppForeground) return;
       _checkMorningEveningSchedule();
       unawaited(AzkariHubService.syncNativePendingStats());
     });
@@ -667,13 +678,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _reschedulePeriodicAlert() {
     _periodicReminderTimer?.cancel();
-    if (!_notifConfig.notifEnabled) return;
+    if (!_notifConfig.notifEnabled || !_isAppForeground) return;
 
     final intervalMins = _notifConfig.intervalMinutes.clamp(5, 180);
     _periodicReminderTimer = Timer.periodic(
       Duration(minutes: intervalMins),
       (_) async {
-        if (!mounted) return;
+        if (!mounted || !_isAppForeground) return;
         final prefs = await SharedPreferences.getInstance();
         final nowMs = DateTime.now().millisecondsSinceEpoch;
         final lastMs = prefs.getInt('azkari_last_periodic_ms_v1') ?? 0;
@@ -682,7 +693,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
         await prefs.setInt('azkari_last_periodic_ms_v1', nowMs);
         final dhikr = await _nextRotatingDhikr();
-        if (!mounted || _primaryAlert?.isWird == true) return;
+        if (!mounted || !_isAppForeground || _primaryAlert?.isWird == true) return;
         await _showPrimaryAlert(
           title: '',
           body: dhikr,
@@ -701,12 +712,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required int durationSeconds,
     bool isSimulation = true,
   }) async {
+    if (!_isAppForeground && !isSimulation) return;
     await _suppressBlackBar();
 
-    if (_appSettings.notifVibrationEnabled) {
+    if (_appSettings.notifVibrationEnabled && _isAppForeground) {
       HapticFeedback.mediumImpact();
     }
-    if (_appSettings.notifSoundEnabled) {
+    if (_appSettings.notifSoundEnabled && _isAppForeground) {
       SystemSound.play(SystemSoundType.click);
     }
 
@@ -1834,6 +1846,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                 actions: [
+                  IconButton(
+                    tooltip: 'المصحف الشريف',
+                    icon: const Icon(Icons.auto_stories_rounded),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => Theme(
+                            data: theme,
+                            child: QuranScreen(
+                              fontFamily: _appSettings.fontFamily,
+                              appFontScale: _appSettings.appFontScale,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                   IconButton(
                     tooltip: 'القبلة',
                     icon: const Icon(Icons.explore_outlined),
