@@ -109,6 +109,8 @@ class AzkariHubService {
   static const String _locationKey = 'azkari_user_location_v1';
   static const String _onlineCacheKey = 'azkari_online_prayer_cache_v1';
   static const String _calculationMethodKey = 'azkari_prayer_calc_method_v1';
+  static const String _nativeWirdPendingKey =
+      'azkari_native_wird_completed_pending_v1';
 
   static const List<PrayerCalculationMethod> calculationMethods =
       <PrayerCalculationMethod>[
@@ -1225,9 +1227,32 @@ class AzkariHubService {
     await recordDailyActivity(wirdDelta: delta);
   }
 
+  static Future<void> syncNativePendingStats() {
+    return _runSerializedMutation<void>(() async {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final dynamic rawPending = prefs.get(_nativeWirdPendingKey);
+      int pending = 0;
+      if (rawPending is int) {
+        pending = rawPending;
+      } else if (rawPending is num) {
+        pending = rawPending.toInt();
+      } else if (rawPending is String) {
+        pending = int.tryParse(rawPending.trim()) ?? 0;
+      }
+      if (pending > 0) {
+        await prefs.setInt(_nativeWirdPendingKey, 0);
+        await _recordDailyActivityUnlocked(
+          prefs: prefs,
+          wirdDelta: pending,
+        );
+      }
+    });
+  }
+
   // FIX: تحديد نوع Future حتى يستطيع Dart استنتاج
   // نوع Map الذي تستخدمه شاشة الإحصائيات.
   static Future<Map<String, int>> getTodayStats() async {
+    await syncNativePendingStats();
     final DailyActivityRecord rec =
         await getTodayRecord();
 
@@ -1241,6 +1266,7 @@ class AzkariHubService {
 
   // FIX: إرجاع Map<String, int> صراحة.
   static Future<Map<String, int>> getTotalStats() async {
+    await syncNativePendingStats();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final List<DailyActivityRecord> list =
         await _loadHistoryUnlocked(prefs: prefs);
