@@ -41,11 +41,11 @@ class UnifiedAdhanEngine {
       MethodChannel('muslim_adhkar/adhan_channel');
 
   static const List<String> fivePrayers = <String>[
-    'الفجر',
-    'الظهر',
-    'العصر',
-    'المغرب',
-    'العشاء',
+    'Ø§Ù„ÙØ¬Ø±',
+    'Ø§Ù„Ø¸Ù‡Ø±',
+    'Ø§Ù„Ø¹ØµØ±',
+    'Ø§Ù„Ù…ØºØ±Ø¨',
+    'Ø§Ù„Ø¹Ø´Ø§Ø¡',
   ];
 
   static bool _initialized = false;
@@ -79,22 +79,11 @@ class UnifiedAdhanEngine {
     if (idx >= 0 && idx < fivePrayers.length) {
       return fivePrayers[idx];
     }
-    return 'الصلاة';
+    return 'Ø§Ù„ØµÙ„Ø§Ø©';
   }
 
   static bool _isAdhanAlarmId(int id) =>
       id >= _alarmIdBase && id < _alarmIdBase + 500;
-
-  static Future<void> _clearPluginAdhanAlarms() async {
-    try {
-      final existing = await Alarm.getAlarms();
-      for (final item in existing) {
-        if (_isAdhanAlarmId(item.id)) {
-          await Alarm.stop(item.id);
-        }
-      }
-    } catch (_) {}
-  }
 
   static Future<void> init() async {
     if (_initialized) return;
@@ -105,7 +94,7 @@ class UnifiedAdhanEngine {
         switch (call.method) {
           case 'onNativeAdhanStarted':
             final args = call.arguments as Map<dynamic, dynamic>?;
-            final prayerName = args?['prayerName']?.toString() ?? 'الصلاة';
+            final prayerName = args?['prayerName']?.toString() ?? 'Ø§Ù„ØµÙ„Ø§Ø©';
             final prayerTime = args?['prayerTime']?.toString() ?? '';
             final playAudio = args?['playAudio'] as bool? ?? true;
             final key = '$prayerName|$prayerTime';
@@ -141,16 +130,12 @@ class UnifiedAdhanEngine {
         }
       });
 
-      await Alarm.init();
-
       if (Platform.isAndroid) {
-        // على أندرويد نعتمد حصرياً على محرك Android Native لمنع تعدد الأذان في الوقت نفسه
+        // Ø¹Ù„Ù‰ Ø£Ù†Ø¯Ø±ÙˆÙŠØ¯ Ù†Ø¹ØªÙ…Ø¯ Ø­ØµØ±ÙŠØ§Ù‹ Ø¹Ù„Ù‰ Ù…Ø­Ø±Ùƒ Android Native Ø¯ÙˆÙ† ØªÙ‡ÙŠØ¦Ø© Ù…ÙƒØªØ¨Ø© alarm Ù„ØªØ³Ø±ÙŠØ¹ Ø§Ù„ÙØªØ­
         unawaited(_ringSub?.cancel() ?? Future<void>.value());
         _ringSub = null;
-        try {
-          await _clearPluginAdhanAlarms();
-        } catch (_) {}
       } else {
+        await Alarm.init();
         _ringSub?.cancel();
         _ringSub = Alarm.ringing.listen((alarmSet) {
           final nextIds = <int>{};
@@ -198,7 +183,7 @@ class UnifiedAdhanEngine {
     unawaited(AzkariHubService.syncPrayerTimesFromInternet(force: false));
   }
 
-  /// يمكن استدعاؤها عند ضغط أزرار الصوت في Flutter لإيقاف الأذان إذا كان يرن
+  /// ÙŠÙ…ÙƒÙ† Ø§Ø³ØªØ¯Ø¹Ø§Ø¤Ù‡Ø§ Ø¹Ù†Ø¯ Ø¶ØºØ· Ø£Ø²Ø±Ø§Ø± Ø§Ù„ØµÙˆØª ÙÙŠ Flutter Ù„Ø¥ÙŠÙ‚Ø§Ù Ø§Ù„Ø£Ø°Ø§Ù† Ø¥Ø°Ø§ ÙƒØ§Ù† ÙŠØ±Ù†
   static Future<bool> handleVolumeButtonPressed() async {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return false;
     final bool ringingNow = await isAnyAdhanCurrentlyRinging();
@@ -214,8 +199,10 @@ class UnifiedAdhanEngine {
         final nativePlaying =
             await _adhanChannel.invokeMethod<bool>('isNativeAdhanPlaying') ??
                 false;
-        if (nativePlaying) return true;
-      } catch (_) {}
+        return nativePlaying;
+      } catch (_) {
+        return false;
+      }
     }
     try {
       final existing = await Alarm.getAlarms();
@@ -231,6 +218,12 @@ class UnifiedAdhanEngine {
   static Future<void> cancelAll() async {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
     try {
+      if (Platform.isAndroid) {
+        try {
+          await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
+        } catch (_) {}
+        return;
+      }
       final existing = await Alarm.getAlarms();
       for (final item in existing) {
         if (_isAdhanAlarmId(item.id)) {
@@ -240,11 +233,6 @@ class UnifiedAdhanEngine {
             await Alarm.stop(item.id);
           }
         }
-      }
-      if (Platform.isAndroid) {
-        try {
-          await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
-        } catch (_) {}
       }
     } catch (_) {}
   }
@@ -267,6 +255,19 @@ class UnifiedAdhanEngine {
     _lastNativeRingAt = null;
 
     try {
+      if (Platform.isAndroid) {
+        _activeRingingIds.clear();
+        if (notifyNative) {
+          try {
+            await _adhanChannel.invokeMethod<void>('stopNativeAdhanAndOverlay');
+          } catch (_) {}
+        }
+        if (!_stopEventController.isClosed) {
+          _stopEventController.add(null);
+        }
+        return;
+      }
+
       final now = DateTime.now();
       final existing = await Alarm.getAlarms();
 
@@ -289,12 +290,6 @@ class UnifiedAdhanEngine {
       }
 
       _activeRingingIds.clear();
-
-      if (notifyNative && Platform.isAndroid) {
-        try {
-          await _adhanChannel.invokeMethod<void>('stopNativeAdhanAndOverlay');
-        } catch (_) {}
-      }
 
       if (!_stopEventController.isClosed) {
         _stopEventController.add(null);
@@ -344,7 +339,9 @@ class UnifiedAdhanEngine {
 
     try {
       if (!_initialized) {
-        await Alarm.init();
+        if (Platform.isIOS) {
+          await Alarm.init();
+        }
         _initialized = true;
       }
 
@@ -354,8 +351,6 @@ class UnifiedAdhanEngine {
       final masterEnabled = prefs.getBool(_masterEnabledKey) ?? true;
 
       if (Platform.isAndroid) {
-        // إزالة أي منبهات متبقية من مكتبة alarm على أندرويد لمنع التكرار
-        await _clearPluginAdhanAlarms();
         if (!masterEnabled) {
           try {
             await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
@@ -409,7 +404,7 @@ class UnifiedAdhanEngine {
         return true;
       }
 
-      // مسار iOS: جدولة 30 يوماً عبر مكتبة alarm
+      // Ù…Ø³Ø§Ø± iOS: Ø¬Ø¯ÙˆÙ„Ø© 30 ÙŠÙˆÙ…Ø§Ù‹ Ø¹Ø¨Ø± Ù…ÙƒØªØ¨Ø© alarm
       await cancelAll();
       if (!masterEnabled) return true;
 
@@ -477,10 +472,10 @@ class UnifiedAdhanEngine {
               volumeEnforced: audioEnabled,
             ),
             notificationSettings: NotificationSettings(
-              title: 'حان الآن موعد أذان $prayerName ($timeLabel)',
+              title: 'Ø­Ø§Ù† Ø§Ù„Ø¢Ù† Ù…ÙˆØ¹Ø¯ Ø£Ø°Ø§Ù† $prayerName ($timeLabel)',
               body:
-                  'حَيَّ عَلَى الصَّلَاةِ • حَيَّ عَلَى الْفَلَاحِ\nاستعد للصلاة واغتنم أجر الوقت والذكر',
-              stopButton: 'إيقاف الأذان',
+                  'Ø­ÙŽÙŠÙŽÙ‘ Ø¹ÙŽÙ„ÙŽÙ‰ Ø§Ù„ØµÙŽÙ‘Ù„ÙŽØ§Ø©Ù â€¢ Ø­ÙŽÙŠÙŽÙ‘ Ø¹ÙŽÙ„ÙŽÙ‰ Ø§Ù„Ù’ÙÙŽÙ„ÙŽØ§Ø­Ù\nØ§Ø³ØªØ¹Ø¯ Ù„Ù„ØµÙ„Ø§Ø© ÙˆØ§ØºØªÙ†Ù… Ø£Ø¬Ø± Ø§Ù„ÙˆÙ‚Øª ÙˆØ§Ù„Ø°ÙƒØ±',
+              stopButton: 'Ø¥ÙŠÙ‚Ø§Ù Ø§Ù„Ø£Ø°Ø§Ù†',
             ),
           );
 
