@@ -1230,6 +1230,9 @@ class AzkariHubService {
   static Future<void> syncNativePendingStats() {
     return _runSerializedMutation<void>(() async {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
+      try {
+        await prefs.reload();
+      } catch (_) {}
       final dynamic rawPending = prefs.get(_nativeWirdPendingKey);
       int pending = 0;
       if (rawPending is int) {
