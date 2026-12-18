@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/azkari_hub_service.dart';
+import '../../theme/app_theme.dart';
 
 class TasbihTab extends StatefulWidget {
   final String fontFamily;
@@ -26,6 +27,7 @@ class TasbihTab extends StatefulWidget {
 class _TasbihTabState extends State<TasbihTab> {
   static const String _customPhrasesPrefsKey = 'azkari_custom_tasbih_phrases_v1';
   static const String _cycleBaseTotalKey = 'azkari_tasbih_cycle_base_v1';
+  static const String _customTargetPrefsKey = 'azkari_tasbih_target_v1';
 
   static const List<String> _defaultPhrases = <String>[
     'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
@@ -134,19 +136,33 @@ class _TasbihTabState extends State<TasbihTab> {
     final phrase = await AzkariHubService.getTasbihPhrase();
     if (!mounted) return;
 
+    final int savedTarget = (prefs.getInt(_customTargetPrefsKey) ?? 33).clamp(1, 1000000);
     final int safeTotal = total is int ? total : 0;
     final int savedBase =
         (prefs.getInt(_cycleBaseTotalKey) ?? 0).clamp(0, safeTotal);
     final int phraseIdx = phrase is String ? _phrases.indexOf(phrase) : -1;
     setState(() {
+      _targetCount = savedTarget;
       _totalCount = safeTotal;
       _cycleBaseTotal = savedBase;
-      _cycleCount = _computeCycleCount(safeTotal, _targetCount, savedBase);
+      _cycleCount = _computeCycleCount(safeTotal, savedTarget, savedBase);
       _lastMilestoneHit =
-          _targetCount > 0 ? (safeTotal ~/ _targetCount) * _targetCount : 0;
+          savedTarget > 0 ? (safeTotal ~/ savedTarget) * savedTarget : 0;
       if (phraseIdx >= 0) {
         _selectedPhraseIndex = phraseIdx;
       }
+    });
+  }
+
+  Future<void> _applyNewTarget(int nextTarget) async {
+    final safeTarget = nextTarget.clamp(1, 1000000);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_customTargetPrefsKey, safeTarget);
+    if (!mounted) return;
+    setState(() {
+      _targetCount = safeTarget;
+      _cycleCount = _computeCycleCount(_totalCount, safeTarget, _cycleBaseTotal);
+      _lastMilestoneHit = (_totalCount ~/ safeTarget) * safeTarget;
     });
   }
 
@@ -165,7 +181,7 @@ class _TasbihTabState extends State<TasbihTab> {
           duration: const Duration(milliseconds: 1200),
           content: Text(
             'أتممت نقطة الهدف ($reachedTotal)',
-            style: TextStyle(fontFamily: widget.fontFamily),
+            style: AppTheme.resolveFontStyle(widget.fontFamily),
           ),
         ),
       );
@@ -222,50 +238,122 @@ class _TasbihTabState extends State<TasbihTab> {
     widget.onTasbihUpdated?.call(_totalCount > safeTotal ? _totalCount : safeTotal);
   }
 
+  Future<void> _showCustomTargetDialog() async {
+    final controller = TextEditingController(text: '$_targetCount');
+    final int? customVal = await showDialog<int>(
+      context: context,
+      builder: (ctx) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: Text(
+              'كم تريد أن يكون وردك؟',
+              style: AppTheme.resolveFontStyle(
+                widget.fontFamily,
+                fontWeight: FontWeight.bold,
+                fontSize: 16 * widget.appFontScale,
+              ),
+            ),
+            content: TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: AppTheme.resolveFontStyle(
+                widget.fontFamily,
+                fontSize: 15 * widget.appFontScale,
+              ),
+              decoration: InputDecoration(
+                hintText: 'مثال: 70 أو 500 أو 1000',
+                hintStyle: AppTheme.resolveFontStyle(
+                  widget.fontFamily,
+                  fontSize: 13 * widget.appFontScale,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(
+                  'إلغاء',
+                  style: AppTheme.resolveFontStyle(widget.fontFamily),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  final parsed = int.tryParse(controller.text.trim()) ?? 0;
+                  Navigator.of(ctx).pop(parsed >= 1 ? parsed : null);
+                },
+                child: Text(
+                  'حفظ الهدف',
+                  style: AppTheme.resolveFontStyle(widget.fontFamily),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    controller.dispose();
+    if (customVal != null && customVal >= 1) {
+      await _applyNewTarget(customVal);
+    }
+  }
+
   Future<void> _showAddManualCountDialog() async {
     final controller = TextEditingController();
     final int? added = await showDialog<int>(
       context: context,
       builder: (ctx) {
-        return AlertDialog(
-          title: Text(
-            'إضافة يدوية لعدد الورد',
-            style: TextStyle(
-              fontFamily: widget.fontFamily,
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: Text(
+              'إضافة يدوية لعدد الورد',
+              style: AppTheme.resolveFontStyle(
+                widget.fontFamily,
+                fontWeight: FontWeight.bold,
+                fontSize: 16 * widget.appFontScale,
+              ),
             ),
+            content: TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: AppTheme.resolveFontStyle(widget.fontFamily),
+              decoration: InputDecoration(
+                hintText: 'أدخل العدد المطلوب إضافته (مثلاً 100)',
+                hintStyle: AppTheme.resolveFontStyle(
+                  widget.fontFamily,
+                  fontSize: 13 * widget.appFontScale,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(
+                  'إلغاء',
+                  style: AppTheme.resolveFontStyle(widget.fontFamily),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  final parsed = int.tryParse(controller.text.trim()) ?? 0;
+                  Navigator.of(ctx).pop(parsed > 0 ? parsed : null);
+                },
+                child: Text(
+                  'إضافة',
+                  style: AppTheme.resolveFontStyle(widget.fontFamily),
+                ),
+              ),
+            ],
           ),
-          content: TextField(
-            controller: controller,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: InputDecoration(
-              hintText: 'أدخل العدد المطلوب إضافته (مثلاً 100)',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(
-                'إلغاء',
-                style: TextStyle(fontFamily: widget.fontFamily),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final parsed = int.tryParse(controller.text.trim()) ?? 0;
-                Navigator.of(ctx).pop(parsed > 0 ? parsed : null);
-              },
-              child: Text(
-                'إضافة',
-                style: TextStyle(fontFamily: widget.fontFamily),
-              ),
-            ),
-          ],
         );
       },
     );
@@ -297,44 +385,52 @@ class _TasbihTabState extends State<TasbihTab> {
     final String? newPhrase = await showDialog<String>(
       context: context,
       builder: (ctx) {
-        return AlertDialog(
-          title: Text(
-            'إضافة ذكر خاص للمسبحة',
-            style: TextStyle(
-              fontFamily: widget.fontFamily,
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: Text(
+              'إضافة ذكر خاص للمسبحة',
+              style: AppTheme.resolveFontStyle(
+                widget.fontFamily,
+                fontWeight: FontWeight.bold,
+                fontSize: 16 * widget.appFontScale,
+              ),
             ),
+            content: TextField(
+              controller: controller,
+              maxLines: 2,
+              style: AppTheme.resolveFontStyle(widget.fontFamily),
+              decoration: InputDecoration(
+                hintText: 'اكتب الذكر أو التسبيحة هنا...',
+                hintStyle: AppTheme.resolveFontStyle(
+                  widget.fontFamily,
+                  fontSize: 13 * widget.appFontScale,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(
+                  'إلغاء',
+                  style: AppTheme.resolveFontStyle(widget.fontFamily),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  final text = controller.text.trim();
+                  Navigator.of(ctx).pop(text.isNotEmpty ? text : null);
+                },
+                child: Text(
+                  'حفظ',
+                  style: AppTheme.resolveFontStyle(widget.fontFamily),
+                ),
+              ),
+            ],
           ),
-          content: TextField(
-            controller: controller,
-            maxLines: 2,
-            decoration: InputDecoration(
-              hintText: 'اكتب الذكر أو التسبيحة هنا...',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(
-                'إلغاء',
-                style: TextStyle(fontFamily: widget.fontFamily),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final text = controller.text.trim();
-                Navigator.of(ctx).pop(text.isNotEmpty ? text : null);
-              },
-              child: Text(
-                'حفظ',
-                style: TextStyle(fontFamily: widget.fontFamily),
-              ),
-            ),
-          ],
         );
       },
     );
@@ -391,15 +487,17 @@ class _TasbihTabState extends State<TasbihTab> {
         ? (((_cycleCount / _targetCount) * 100).round()).clamp(0, 100)
         : 0;
 
+    final bool isCustomTarget = !_targets.contains(_targetCount);
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
         child: Column(
           children: [
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF141E30) : Colors.white,
                 borderRadius: BorderRadius.circular(14),
@@ -409,15 +507,18 @@ class _TasbihTabState extends State<TasbihTab> {
                 child: DropdownButton<int>(
                   value: safeIndex,
                   isExpanded: true,
+                  isDense: true,
                   icon: Icon(Icons.keyboard_arrow_down_rounded, color: primary),
                   items: List.generate(_phrases.length, (i) {
                     return DropdownMenuItem<int>(
                       value: i,
                       child: Text(
                         _phrases[i],
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
-                          fontSize: 14.5 * scale,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
+                          fontSize: 13.5 * scale,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -431,19 +532,24 @@ class _TasbihTabState extends State<TasbihTab> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _showAddCustomPhraseDialog,
-                    icon: const Icon(Icons.add_comment_rounded, size: 18),
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 6),
+                    ),
+                    icon: const Icon(Icons.add_comment_rounded, size: 16),
                     label: Text(
                       'إضافة ذكر خاص',
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
                         fontWeight: FontWeight.bold,
-                        fontSize: 12 * scale,
+                        fontSize: 11.5 * scale,
                       ),
                     ),
                   ),
@@ -452,20 +558,25 @@ class _TasbihTabState extends State<TasbihTab> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _showAddManualCountDialog,
-                    icon: const Icon(Icons.exposure_plus_1_rounded, size: 18),
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 6),
+                    ),
+                    icon: const Icon(Icons.exposure_plus_1_rounded, size: 16),
                     label: Text(
                       'إضافة يدوية',
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
                         fontWeight: FontWeight.bold,
-                        fontSize: 12 * scale,
+                        fontSize: 11.5 * scale,
                       ),
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Row(
               children: [
                 Expanded(
@@ -480,7 +591,7 @@ class _TasbihTabState extends State<TasbihTab> {
                     onTap: () => setState(() => _soundEnabled = !_soundEnabled),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: _SmallToggleChip(
                     label: 'اهتزاز خفيف',
@@ -496,47 +607,76 @@ class _TasbihTabState extends State<TasbihTab> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: 6,
+              runSpacing: 4,
               alignment: WrapAlignment.center,
-              children: _targets.map((t) {
-                final selected = _targetCount == t;
-                return ChoiceChip(
+              children: [
+                ..._targets.map((t) {
+                  final selected = _targetCount == t;
+                  return ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    label: Text(
+                      '$t',
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11.5 * scale,
+                        color: selected ? Colors.white : null,
+                      ),
+                    ),
+                    selected: selected,
+                    selectedColor: primary,
+                    onSelected: (_) => _applyNewTarget(t),
+                  );
+                }),
+                if (isCustomTarget)
+                  ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    label: Text(
+                      'وردك: $_targetCount',
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11.5 * scale,
+                        color: Colors.white,
+                      ),
+                    ),
+                    selected: true,
+                    selectedColor: primary,
+                    onSelected: (_) => _showCustomTargetDialog(),
+                  ),
+                ActionChip(
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  avatar: Icon(Icons.edit_rounded, size: 15, color: primary),
                   label: Text(
-                    'الهدف: $t',
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
+                    'كم تريد أن يكون وردك؟',
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 12.5 * scale,
-                      color: selected ? Colors.white : null,
+                      fontSize: 11.5 * scale,
+                      color: primary,
                     ),
                   ),
-                  selected: selected,
-                  selectedColor: primary,
-                  onSelected: (_) {
-                    setState(() {
-                      _targetCount = t;
-                      _cycleCount =
-                          _computeCycleCount(_totalCount, t, _cycleBaseTotal);
-                      _lastMilestoneHit = (_totalCount ~/ t) * t;
-                    });
-                  },
-                );
-              }).toList(),
+                  onPressed: _showCustomTargetDialog,
+                ),
+              ],
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 10),
             GestureDetector(
               onTap: _onTapTasbih,
               child: SizedBox(
-                width: 292,
-                height: 292,
+                width: 224,
+                height: 224,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
                     CustomPaint(
-                      size: const Size(292, 292),
+                      size: const Size(224, 224),
                       painter: _HeroRosaryPainter(
                         beadsCount: beadsCount,
                         activeBeads: activeBeads,
@@ -548,8 +688,8 @@ class _TasbihTabState extends State<TasbihTab> {
                       ),
                     ),
                     Container(
-                      width: 156,
-                      height: 156,
+                      width: 122,
+                      height: 122,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
@@ -563,8 +703,8 @@ class _TasbihTabState extends State<TasbihTab> {
                         boxShadow: [
                           BoxShadow(
                             color: primary.withOpacity(0.35),
-                            blurRadius: 24,
-                            spreadRadius: 4,
+                            blurRadius: 18,
+                            spreadRadius: 3,
                           ),
                         ],
                       ),
@@ -573,18 +713,18 @@ class _TasbihTabState extends State<TasbihTab> {
                         children: [
                           Text(
                             '$_cycleCount',
-                            style: TextStyle(
-                              fontFamily: widget.fontFamily,
-                              fontSize: 40 * scale,
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
+                              fontSize: 32 * scale,
                               fontWeight: FontWeight.bold,
                               color: Colors.white,
                               height: 1.05,
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
+                              horizontal: 10,
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
@@ -595,9 +735,9 @@ class _TasbihTabState extends State<TasbihTab> {
                               textDirection: TextDirection.ltr,
                               child: Text(
                                 '$_cycleCount / $_targetCount',
-                                style: TextStyle(
-                                  fontFamily: widget.fontFamily,
-                                  fontSize: 13 * scale,
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 11.5 * scale,
                                   fontWeight: FontWeight.w700,
                                   color: Colors.white,
                                 ),
@@ -611,12 +751,12 @@ class _TasbihTabState extends State<TasbihTab> {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 10),
             Container(
-              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF141E30) : Colors.white,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: primary.withOpacity(0.18),
                 ),
@@ -635,7 +775,7 @@ class _TasbihTabState extends State<TasbihTab> {
                   ),
                   Container(
                     width: 1,
-                    height: 44,
+                    height: 32,
                     color: Colors.grey.withOpacity(0.25),
                   ),
                   Expanded(
@@ -650,7 +790,7 @@ class _TasbihTabState extends State<TasbihTab> {
                   ),
                   Container(
                     width: 1,
-                    height: 44,
+                    height: 32,
                     color: Colors.grey.withOpacity(0.25),
                   ),
                   Expanded(
@@ -667,49 +807,55 @@ class _TasbihTabState extends State<TasbihTab> {
               ),
             ),
             if (_lastMilestoneHit > 0) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               Text(
                 'آخر نقطة مكتملة: $_lastMilestoneHit',
-                style: TextStyle(
-                  fontFamily: widget.fontFamily,
-                  fontSize: 12 * scale,
+                style: AppTheme.resolveFontStyle(
+                  widget.fontFamily,
+                  fontSize: 11.5 * scale,
                   color: primary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _onResetCycle,
-                    icon: const Icon(Icons.refresh_rounded),
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
                     label: Text(
                       'تصفير الدورة',
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
                         fontWeight: FontWeight.bold,
-                        fontSize: 12.5 * scale,
+                        fontSize: 12 * scale,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: _onResetAll,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: primary,
                       foregroundColor: Colors.white,
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
                     ),
-                    icon: const Icon(Icons.restart_alt_rounded),
+                    icon: const Icon(Icons.restart_alt_rounded, size: 18),
                     label: Text(
                       'إعادة ضبط الكل',
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
                         fontWeight: FontWeight.bold,
-                        fontSize: 12.5 * scale,
+                        fontSize: 12 * scale,
                       ),
                     ),
                   ),
@@ -740,8 +886,8 @@ class _HeroRosaryPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2 + 6);
-    final radius = math.min(size.width, size.height) / 2 - 22;
+    final center = Offset(size.width / 2, size.height / 2 + 4);
+    final radius = math.min(size.width, size.height) / 2 - 18;
 
     canvas.drawCircle(
       center,
@@ -749,23 +895,23 @@ class _HeroRosaryPainter extends CustomPainter {
       Paint()
         ..color = inactiveColor.withOpacity(0.75)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4,
+        ..strokeWidth = 2.0,
     );
 
     final topBead = Offset(center.dx, center.dy - radius - 2);
-    final imamHead = Offset(center.dx, center.dy - radius - 14);
+    final imamHead = Offset(center.dx, center.dy - radius - 11);
     canvas.drawLine(
       topBead,
       imamHead,
       Paint()
         ..color = activeColor
-        ..strokeWidth = 4
+        ..strokeWidth = 3.2
         ..strokeCap = StrokeCap.round,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromCenter(center: imamHead, width: 14, height: 18),
-        const Radius.circular(6),
+        Rect.fromCenter(center: imamHead, width: 12, height: 15),
+        const Radius.circular(5),
       ),
       Paint()..color = activeColor,
     );
@@ -787,11 +933,11 @@ class _HeroRosaryPainter extends CustomPainter {
       );
       canvas.drawCircle(
         linkCenter,
-        2.1,
+        1.8,
         Paint()..color = isDone ? activeColor.withOpacity(0.7) : inactiveColor,
       );
 
-      final beadRadius = isCurrent ? 8.8 : 7.6;
+      final beadRadius = isCurrent ? 7.2 : 6.2;
       final paint = Paint()
         ..color = isCurrent
             ? highlightColor
@@ -843,7 +989,7 @@ class _SmallToggleChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: active
               ? primary.withOpacity(0.14)
@@ -858,15 +1004,15 @@ class _SmallToggleChip extends StatelessWidget {
           children: [
             Icon(
               icon,
-              size: 17,
+              size: 16,
               color: active ? primary : Colors.grey,
             ),
             const SizedBox(width: 6),
             Text(
               label,
-              style: TextStyle(
-                fontFamily: fontFamily,
-                fontSize: 12 * scale,
+              style: AppTheme.resolveFontStyle(
+                fontFamily,
+                fontSize: 11.5 * scale,
                 fontWeight: FontWeight.w600,
                 color: active ? primary : null,
               ),
@@ -901,24 +1047,23 @@ class _BottomMetricItem extends StatelessWidget {
       children: [
         Icon(
           icon,
-          size: 18,
+          size: 16,
           color: accentColor,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: TextStyle(
-            fontFamily: fontFamily,
-            fontSize: 17 * scale,
-            fontWeight: FontWeight.bold,
-          ),
         ),
         const SizedBox(height: 2),
         Text(
+          value,
+          style: AppTheme.resolveFontStyle(
+            fontFamily,
+            fontSize: 15 * scale,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(
           label,
-          style: TextStyle(
-            fontFamily: fontFamily,
-            fontSize: 12 * scale,
+          style: AppTheme.resolveFontStyle(
+            fontFamily,
+            fontSize: 11 * scale,
             color: Colors.grey,
           ),
         ),
