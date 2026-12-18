@@ -27,7 +27,7 @@ class AppSettingsState {
 
   const AppSettingsState({
     this.themeMode = 'dark',
-    this.fontFamily = 'Amiri',
+    this.fontFamily = 'Cairo',
     this.appFontScale = 1.0,
     this.largeTextScale = 1.12,
     this.smallTextScale = 0.92,
@@ -99,12 +99,7 @@ class SettingsTab extends StatefulWidget {
 class _SettingsTabState extends State<SettingsTab> {
   static const String _prefsKey = 'azkari_settings_tab_state_v1';
 
-  static const List<String> _fonts = [
-    'Amiri',
-    'Cairo',
-    'Tajawal',
-    'Almarai',
-  ];
+  static const List<String> _fonts = AppTheme.supportedFonts;
 
   @override
   void initState() {
@@ -283,16 +278,30 @@ class _SettingsTabState extends State<SettingsTab> {
                     child: Text(
                       '❖ ✦ ❖',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: gold, fontSize: smallSize),
+                      style: AppTheme.resolveFontStyle(
+                        st.fontFamily,
+                        color: gold,
+                        fontSize: smallSize,
+                      ),
                     ),
                   ),
                 Text(
                   'أذكار الصباح والمساء ووقتهما',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    st.fontFamily,
                     fontWeight: FontWeight.bold,
                     fontSize: largeSize,
                     color: textColor,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'تستطيع تعديل وقت ظهور إشعار أذكار الصباح والمساء هنا بالضغط على البطاقة.',
+                  style: AppTheme.resolveFontStyle(
+                    st.fontFamily,
+                    fontSize: smallSize,
+                    color: subColor,
+                    height: 1.45,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -322,8 +331,8 @@ class _SettingsTabState extends State<SettingsTab> {
                               const SizedBox(height: 6),
                               Text(
                                 'أذكار الصباح',
-                                style: TextStyle(
-                                  fontFamily: st.fontFamily,
+                                style: AppTheme.resolveFontStyle(
+                                  st.fontFamily,
                                   fontWeight: FontWeight.bold,
                                   fontSize: bodySize,
                                   color: textColor,
@@ -332,8 +341,8 @@ class _SettingsTabState extends State<SettingsTab> {
                               const SizedBox(height: 4),
                               Text(
                                 _fmt12(st.morningAdhkarTime),
-                                style: TextStyle(
-                                  fontFamily: st.fontFamily,
+                                style: AppTheme.resolveFontStyle(
+                                  st.fontFamily,
                                   fontWeight: FontWeight.bold,
                                   fontSize: smallSize + 1,
                                   color: gold,
@@ -370,8 +379,8 @@ class _SettingsTabState extends State<SettingsTab> {
                               const SizedBox(height: 6),
                               Text(
                                 'أذكار المساء',
-                                style: TextStyle(
-                                  fontFamily: st.fontFamily,
+                                style: AppTheme.resolveFontStyle(
+                                  st.fontFamily,
                                   fontWeight: FontWeight.bold,
                                   fontSize: bodySize,
                                   color: textColor,
@@ -380,8 +389,8 @@ class _SettingsTabState extends State<SettingsTab> {
                               const SizedBox(height: 4),
                               Text(
                                 _fmt12(st.eveningAdhkarTime),
-                                style: TextStyle(
-                                  fontFamily: st.fontFamily,
+                                style: AppTheme.resolveFontStyle(
+                                  st.fontFamily,
                                   fontWeight: FontWeight.bold,
                                   fontSize: smallSize + 1,
                                   color: primary,
@@ -393,6 +402,33 @@ class _SettingsTabState extends State<SettingsTab> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: primary.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: primary.withOpacity(0.28)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.my_location_rounded, color: primary, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'لضبط مواقيت الصلاة والأذان بدقة حسب موقعك، يُرجى تفعيل خدمة الموقع (GPS) على الهاتف ثم تحديث المواقيت من تبويب اليوم.',
+                          style: AppTheme.resolveFontStyle(
+                            st.fontFamily,
+                            fontSize: smallSize,
+                            color: textColor,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -414,8 +450,8 @@ class _SettingsTabState extends State<SettingsTab> {
               children: [
                 Text(
                   'المظهر والخطوط والأحجام لكل التطبيق',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    st.fontFamily,
                     fontWeight: FontWeight.bold,
                     fontSize: largeSize,
                     color: textColor,
@@ -426,22 +462,37 @@ class _SettingsTabState extends State<SettingsTab> {
                   spacing: 8,
                   children: [
                     ChoiceChip(
-                      label: Text('أبيض',
-                          style: TextStyle(fontFamily: st.fontFamily)),
+                      label: Text(
+                        'أبيض',
+                        style: AppTheme.resolveFontStyle(
+                          st.fontFamily,
+                          fontSize: smallSize + 1,
+                        ),
+                      ),
                       selected: st.themeMode == 'light',
                       onSelected: (_) =>
                           _saveState(st.copyWith(themeMode: 'light')),
                     ),
                     ChoiceChip(
-                      label: Text('داكن',
-                          style: TextStyle(fontFamily: st.fontFamily)),
+                      label: Text(
+                        'داكن',
+                        style: AppTheme.resolveFontStyle(
+                          st.fontFamily,
+                          fontSize: smallSize + 1,
+                        ),
+                      ),
                       selected: st.themeMode == 'dark',
                       onSelected: (_) =>
                           _saveState(st.copyWith(themeMode: 'dark')),
                     ),
                     ChoiceChip(
-                      label: Text('تلقائي',
-                          style: TextStyle(fontFamily: st.fontFamily)),
+                      label: Text(
+                        'تلقائي',
+                        style: AppTheme.resolveFontStyle(
+                          st.fontFamily,
+                          fontSize: smallSize + 1,
+                        ),
+                      ),
                       selected: st.themeMode == 'system',
                       onSelected: (_) =>
                           _saveState(st.copyWith(themeMode: 'system')),
@@ -451,9 +502,13 @@ class _SettingsTabState extends State<SettingsTab> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   value:
-                      _fonts.contains(st.fontFamily) ? st.fontFamily : 'Amiri',
+                      _fonts.contains(st.fontFamily) ? st.fontFamily : 'Cairo',
                   decoration: InputDecoration(
                     labelText: 'خط التطبيق بالكامل',
+                    labelStyle: AppTheme.resolveFontStyle(
+                      st.fontFamily,
+                      fontSize: bodySize,
+                    ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -467,6 +522,7 @@ class _SettingsTabState extends State<SettingsTab> {
                             style: AppTheme.resolveFontStyle(
                               f,
                               fontSize: bodySize,
+                              color: textColor,
                             ),
                           ),
                         ),
@@ -479,8 +535,8 @@ class _SettingsTabState extends State<SettingsTab> {
                 const SizedBox(height: 12),
                 Text(
                   'حجم التطبيق العام: ${(st.appFontScale * 100).round()}%',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    st.fontFamily,
                     fontWeight: FontWeight.bold,
                     fontSize: bodySize,
                     color: textColor,
@@ -495,8 +551,8 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 Text(
                   'حجم الخط الكبير: ${(st.largeTextScale * 100).round()}%',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    st.fontFamily,
                     fontWeight: FontWeight.bold,
                     fontSize: largeSize,
                     color: gold,
@@ -511,8 +567,8 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 Text(
                   'حجم الخط الصغير: ${(st.smallTextScale * 100).round()}%',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    st.fontFamily,
                     fontSize: smallSize,
                     color: subColor,
                   ),
@@ -531,8 +587,8 @@ class _SettingsTabState extends State<SettingsTab> {
                     st.showOrnamentation
                         ? 'إظهار الزخارف (مفعّل)'
                         : 'بدون زخارف',
-                    style: TextStyle(
-                      fontFamily: st.fontFamily,
+                    style: AppTheme.resolveFontStyle(
+                      st.fontFamily,
                       fontWeight: FontWeight.bold,
                       fontSize: bodySize,
                       color: textColor,
@@ -556,8 +612,8 @@ class _SettingsTabState extends State<SettingsTab> {
                 leading: Icon(Icons.tune_rounded, color: gold),
                 title: Text(
                   'الإعدادات التفصيلية',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    st.fontFamily,
                     fontWeight: FontWeight.bold,
                     fontSize: bodySize,
                   ),
@@ -570,16 +626,16 @@ class _SettingsTabState extends State<SettingsTab> {
                 leading: Icon(Icons.cloud_sync_rounded, color: gold),
                 title: Text(
                   'إدارة المحتوى المفتوح (بدون إعادة بناء)',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    st.fontFamily,
                     fontWeight: FontWeight.bold,
                     fontSize: bodySize,
                   ),
                 ),
                 subtitle: Text(
                   'إضافة أقسام وقراء بالنت وتحديث عن بعد',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
+                  style: AppTheme.resolveFontStyle(
+                    st.fontFamily,
                     fontSize: smallSize,
                     color: subColor,
                   ),
@@ -598,16 +654,16 @@ class _SettingsTabState extends State<SettingsTab> {
                   secondary: Icon(Icons.nightlight_round, color: gold),
                   title: Text(
                     'إظهار قسم الصيام (رمضان)',
-                    style: TextStyle(
-                      fontFamily: st.fontFamily,
+                    style: AppTheme.resolveFontStyle(
+                      st.fontFamily,
                       fontWeight: FontWeight.bold,
                       fontSize: bodySize,
                     ),
                   ),
                   subtitle: Text(
                     'تفعيل أو أرشفة تبويب الصيام في الشريط السفلي',
-                    style: TextStyle(
-                      fontFamily: st.fontFamily,
+                    style: AppTheme.resolveFontStyle(
+                      st.fontFamily,
                       fontSize: smallSize,
                       color: subColor,
                     ),
@@ -658,12 +714,21 @@ class _DetailedSettingsPageState extends State<_DetailedSettingsPage> {
     final gold = isDark ? AppColors.darkGold : AppColors.warmGold;
     final cardColor = Theme.of(context).cardColor;
     final textColor = isDark ? AppColors.darkText : AppColors.lightText;
+    final bodySize = 14.0 * _st.appFontScale;
+    final smallSize = 12.0 * _st.appFontScale * _st.smallTextScale;
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('الإعدادات التفصيلية'),
+          title: Text(
+            'الإعدادات التفصيلية',
+            style: AppTheme.resolveFontStyle(
+              _st.fontFamily,
+              fontWeight: FontWeight.bold,
+              fontSize: 17 * _st.appFontScale,
+            ),
+          ),
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
@@ -677,8 +742,10 @@ class _DetailedSettingsPageState extends State<_DetailedSettingsPage> {
                   children: [
                     Text(
                       'وضع التطبيق',
-                      style: TextStyle(
+                      style: AppTheme.resolveFontStyle(
+                        _st.fontFamily,
                         fontWeight: FontWeight.bold,
+                        fontSize: bodySize,
                         color: textColor,
                       ),
                     ),
@@ -687,19 +754,37 @@ class _DetailedSettingsPageState extends State<_DetailedSettingsPage> {
                       spacing: 8,
                       children: [
                         ChoiceChip(
-                          label: const Text('داكن'),
+                          label: Text(
+                            'داكن',
+                            style: AppTheme.resolveFontStyle(
+                              _st.fontFamily,
+                              fontSize: smallSize,
+                            ),
+                          ),
                           selected: _st.themeMode == 'dark',
                           onSelected: (_) =>
                               _change(_st.copyWith(themeMode: 'dark')),
                         ),
                         ChoiceChip(
-                          label: const Text('أبيض'),
+                          label: Text(
+                            'أبيض',
+                            style: AppTheme.resolveFontStyle(
+                              _st.fontFamily,
+                              fontSize: smallSize,
+                            ),
+                          ),
                           selected: _st.themeMode == 'light',
                           onSelected: (_) =>
                               _change(_st.copyWith(themeMode: 'light')),
                         ),
                         ChoiceChip(
-                          label: const Text('تابع للنظام'),
+                          label: Text(
+                            'تابع للنظام',
+                            style: AppTheme.resolveFontStyle(
+                              _st.fontFamily,
+                              fontSize: smallSize,
+                            ),
+                          ),
                           selected: _st.themeMode == 'system',
                           onSelected: (_) =>
                               _change(_st.copyWith(themeMode: 'system')),
@@ -719,8 +804,10 @@ class _DetailedSettingsPageState extends State<_DetailedSettingsPage> {
                     activeColor: gold,
                     title: Text(
                       'تفعيل الصوت',
-                      style: TextStyle(
+                      style: AppTheme.resolveFontStyle(
+                        _st.fontFamily,
                         fontWeight: FontWeight.bold,
+                        fontSize: bodySize,
                         color: textColor,
                       ),
                     ),
@@ -733,8 +820,10 @@ class _DetailedSettingsPageState extends State<_DetailedSettingsPage> {
                     activeColor: primary,
                     title: Text(
                       'تفعيل الاهتزاز',
-                      style: TextStyle(
+                      style: AppTheme.resolveFontStyle(
+                        _st.fontFamily,
                         fontWeight: FontWeight.bold,
+                        fontSize: bodySize,
                         color: textColor,
                       ),
                     ),
