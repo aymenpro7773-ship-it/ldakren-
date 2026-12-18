@@ -21,6 +21,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.hardware.display.DisplayManager
+import android.media.AudioManager
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
@@ -35,6 +37,7 @@ import android.text.Spannable
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.util.Log
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -135,6 +138,22 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             } finally {
                 circleOverlayView = null
             }
+        }
+
+        fun isPhoneAwakeAndUnlocked(context: Context): Boolean {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (pm?.isInteractive == false) return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && pm?.isDeviceIdleMode == true) {
+                return false
+            }
+            val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            if (km?.isKeyguardLocked == true) return false
+            val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+            val defaultDisplay = dm?.getDisplay(Display.DEFAULT_DISPLAY)
+            if (defaultDisplay != null && defaultDisplay.state != Display.STATE_ON) {
+                return false
+            }
+            return true
         }
 
         // لا يغلق الدائرة عند دخول التطبيق، ولا يغلق الورد النشط أثناء نقر المستخدم عليه؛ يغلق الورد فقط بعد انتهاء المهلة من آخر نقرة أو بـ ✕ / لاحقاً / الأذان
@@ -252,9 +271,14 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             if (today != expectedDay) return
         }
 
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        if (pm?.isInteractive == false || km?.isKeyguardLocked == true) {
+        val isWird = intent.getBooleanExtra("isWird", false)
+        val rawTitle = (intent.getStringExtra("title") ?: "ذكر الله").trim()
+        val overlayType = intent.getStringExtra("overlayType") ?: "compact"
+        val isPersistentCircle = overlayType == "circle"
+
+        // فقط الإشعار الدوري يتوقف أثناء سكون أو قفل الشاشة حفاظاً على البطارية وهدوء النوم؛
+        // أما أذكار الصباح والمساء والجمعة (الدائرة الدائمة) والورد فتظهر وتبقى حتى يراها المستخدم أو يلغيها أو يدخل وقت المساء.
+        if (isPeriodic && !isPersistentCircle && !isWird && !isPhoneAwakeAndUnlocked(context)) {
             return
         }
 
@@ -267,10 +291,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
 
         DhikrOverlayService.hideActiveOverlay()
 
-        val isWird = intent.getBooleanExtra("isWird", false)
-        val rawTitle = (intent.getStringExtra("title") ?: "ذكر الله").trim()
-        val overlayTypeCheck = intent.getStringExtra("overlayType") ?: "compact"
-        if (isPeriodic && !isWird && overlayTypeCheck != "circle" && isWirdBeingActivelyUsed()) {
+        if (isPeriodic && !isWird && !isPersistentCircle && isWirdBeingActivelyUsed()) {
             return
         }
 
@@ -291,9 +312,6 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         }
 
         if (body.isEmpty()) return
-
-        val overlayType = intent.getStringExtra("overlayType") ?: "compact"
-        val isPersistentCircle = overlayType == "circle"
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             !Settings.canDrawOverlays(context)
@@ -1400,9 +1418,12 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
     }
 
     private fun playConfiguredFeedback(prefs: SharedPreferences, context: Context) {
+        if (!isPhoneAwakeAndUnlocked(context)) return
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
         val vibrationEnabled = prefs.getBoolean("flutter.notifVibrationEnabled", true)
         val soundEnabled = prefs.getBoolean("flutter.notifSoundEnabled", true)
-        if (vibrationEnabled) {
+        if (vibrationEnabled && ringerMode != AudioManager.RINGER_MODE_SILENT) {
             try {
                 val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
@@ -1418,7 +1439,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 }
             } catch (_: Exception) { }
         }
-        if (soundEnabled) {
+        if (soundEnabled && ringerMode == AudioManager.RINGER_MODE_NORMAL) {
             try {
                 RingtoneManager.getRingtone(
                     context,
