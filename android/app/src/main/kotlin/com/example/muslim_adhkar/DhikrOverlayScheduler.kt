@@ -13,6 +13,21 @@ object DhikrOverlayScheduler {
     private const val PREFS = "dhikr_overlay_schedule"
     const val PERIODIC_ID = 8155
     const val WIRD_ID = 8150
+    const val QURAN_WIRD_ID = 8154
+
+    private fun readFlutterInt(prefs: android.content.SharedPreferences, key: String, fallback: Int): Int {
+        return try {
+            val all = prefs.all
+            val raw = all[key] ?: return fallback
+            when (raw) {
+                is Number -> raw.toInt()
+                is String -> raw.toIntOrNull() ?: fallback
+                else -> fallback
+            }
+        } catch (_: Exception) {
+            fallback
+        }
+    }
 
     fun schedule(
         context: Context,
@@ -46,7 +61,8 @@ object DhikrOverlayScheduler {
         progressiveHighlight: Boolean = true,
         borderLineStyle: Int = 1,
         highlightColor: Int = 0,
-        highlightSpeedMs: Int = 220
+        highlightSpeedMs: Int = 220,
+        quranPage: Int = 1
     ) {
         val resolvedDayOfWeek = if (id == 8153 || sectionKey.equals("friday", ignoreCase = true)) {
             Calendar.FRIDAY
@@ -87,6 +103,7 @@ object DhikrOverlayScheduler {
             put("dayOfWeek", resolvedDayOfWeek)
             put("isWird", isWird)
             put("snoozeMinutes", snoozeMinutes.coerceIn(15, 240))
+            put("quranPage", quranPage.coerceIn(1, 604))
             put("isPeriodic", false)
             put("intervalMinutes", 0)
         }
@@ -173,39 +190,79 @@ object DhikrOverlayScheduler {
             val statePrefs = context.getSharedPreferences(
                 "FlutterSharedPreferences", Context.MODE_PRIVATE
             )
-            val state = JSONObject(
-                statePrefs.getString("flutter.wird_countdown_state_v2", "{}") ?: "{}"
-            )
-            val target = state.optInt("targetCount", 100).coerceAtLeast(1)
-            val remaining = state.optInt("remainingCount", target).coerceIn(0, target)
-            val body = state.optString("text", data.optString("body", "سبحان الله"))
+            val isQuranSnooze = id == QURAN_WIRD_ID ||
+                data.optString("sectionKey", "").equals("quran", ignoreCase = true)
 
-            val intent = Intent(context, DhikrOverlayReceiver::class.java).apply {
-                putExtra("id", id)
-                putExtra("title", data.optString("title", "ورد اليوم"))
-                putExtra("body", body)
-                putExtra("remainingCount", remaining)
-                putExtra("targetCount", target)
-                putExtra("primaryColor", data.optInt("primaryColor", 0xFFF59E0B.toInt()))
-                putExtra("surfaceColor", data.optInt("surfaceColor", 0xFFFFFFFF.toInt()))
-                putExtra("templateColor", data.optInt("templateColor", data.optInt("surfaceColor", 0xFFFFFFFF.toInt())))
-                putExtra("borderColor", data.optInt("borderColor", 0xFFF5B014.toInt()))
-                putExtra("textColor", data.optInt("textColor", 0xFF1E1B12.toInt()))
-                putExtra("iconColor", data.optInt("iconColor", data.optInt("primaryColor", 0xFFF59E0B.toInt())))
-                putExtra("fontFamily", data.optString("fontFamily", "Cairo"))
-                putExtra("placement", data.optString("placement", "أعلى الشاشة"))
-                putExtra("sideAlignment", data.optString("sideAlignment", "وسط"))
-                putExtra("shapeIndex", data.optInt("shapeIndex", 0))
-                putExtra("iconShapeName", data.optString("iconShapeName", "هلال"))
-                putExtra("scale", data.optDouble("scale", 0.72))
-                putExtra("decoration", data.optBoolean("showOrnaments", true))
-                putExtra("borderLineStyle", data.optInt("borderLineStyle", 1))
-                putExtra("progressiveHighlight", data.optBoolean("progressiveHighlight", true))
-                putExtra("highlightColor", data.optInt("highlightColor", 0))
-                putExtra("highlightSpeedMs", data.optInt("highlightSpeedMs", 220))
-                putExtra("overlayType", "compact")
-                putExtra("isWird", true)
-                putExtra("snoozeMinutes", data.optInt("snoozeMinutes", 30))
+            val intent = if (isQuranSnooze) {
+                val bmPage = readFlutterInt(statePrefs, "flutter.quran_bookmark_page_v1", -1)
+                val lastPage = readFlutterInt(statePrefs, "flutter.quran_last_page_v1", 1)
+                val targetPage = (if (bmPage in 1..604) bmPage else lastPage).coerceIn(1, 604)
+                val goal = statePrefs.getString("flutter.quran_wird_reminder_goal_v1", "صفحة يومياً")
+                    ?: "صفحة يومياً"
+                Intent(context, DhikrOverlayReceiver::class.java).apply {
+                    putExtra("id", QURAN_WIRD_ID)
+                    putExtra("title", data.optString("title", "ورد القرآن الكريم"))
+                    putExtra("body", "موعد ورد القرآن ($goal) — صفحة $targetPage")
+                    putExtra("primaryColor", data.optInt("primaryColor", 0xFF2B6E57.toInt()))
+                    putExtra("surfaceColor", data.optInt("surfaceColor", 0xFFFAF8F3.toInt()))
+                    putExtra("templateColor", data.optInt("templateColor", data.optInt("surfaceColor", 0xFFFAF8F3.toInt())))
+                    putExtra("borderColor", data.optInt("borderColor", 0xFF2B6E57.toInt()))
+                    putExtra("textColor", data.optInt("textColor", 0xFF1F2220.toInt()))
+                    putExtra("iconColor", data.optInt("iconColor", data.optInt("primaryColor", 0xFF2B6E57.toInt())))
+                    putExtra("fontFamily", data.optString("fontFamily", "Cairo"))
+                    putExtra("placement", data.optString("placement", "أعلى الشاشة"))
+                    putExtra("sideAlignment", data.optString("sideAlignment", "وسط"))
+                    putExtra("shapeIndex", data.optInt("shapeIndex", 0))
+                    putExtra("iconShapeName", data.optString("iconShapeName", "هلال"))
+                    putExtra("scale", data.optDouble("scale", 0.78))
+                    putExtra("decoration", data.optBoolean("showOrnaments", true))
+                    putExtra("borderLineStyle", data.optInt("borderLineStyle", 1))
+                    putExtra("progressiveHighlight", data.optBoolean("progressiveHighlight", true))
+                    putExtra("highlightColor", data.optInt("highlightColor", 0))
+                    putExtra("highlightSpeedMs", data.optInt("highlightSpeedMs", 220))
+                    putExtra("durationSeconds", data.optInt("durationSeconds", 35).coerceAtLeast(25))
+                    putExtra("overlayType", "compact")
+                    putExtra("sectionKey", "quran")
+                    putExtra("quranPage", targetPage)
+                    putExtra("isWird", false)
+                    putExtra("allowLater", true)
+                    putExtra("snoozeMinutes", 60)
+                }
+            } else {
+                val state = JSONObject(
+                    statePrefs.getString("flutter.wird_countdown_state_v2", "{}") ?: "{}"
+                )
+                val target = state.optInt("targetCount", 100).coerceAtLeast(1)
+                val remaining = state.optInt("remainingCount", target).coerceIn(0, target)
+                val body = state.optString("text", data.optString("body", "سبحان الله"))
+
+                Intent(context, DhikrOverlayReceiver::class.java).apply {
+                    putExtra("id", id)
+                    putExtra("title", data.optString("title", "ورد اليوم"))
+                    putExtra("body", body)
+                    putExtra("remainingCount", remaining)
+                    putExtra("targetCount", target)
+                    putExtra("primaryColor", data.optInt("primaryColor", 0xFFF59E0B.toInt()))
+                    putExtra("surfaceColor", data.optInt("surfaceColor", 0xFFFFFFFF.toInt()))
+                    putExtra("templateColor", data.optInt("templateColor", data.optInt("surfaceColor", 0xFFFFFFFF.toInt())))
+                    putExtra("borderColor", data.optInt("borderColor", 0xFFF5B014.toInt()))
+                    putExtra("textColor", data.optInt("textColor", 0xFF1E1B12.toInt()))
+                    putExtra("iconColor", data.optInt("iconColor", data.optInt("primaryColor", 0xFFF59E0B.toInt())))
+                    putExtra("fontFamily", data.optString("fontFamily", "Cairo"))
+                    putExtra("placement", data.optString("placement", "أعلى الشاشة"))
+                    putExtra("sideAlignment", data.optString("sideAlignment", "وسط"))
+                    putExtra("shapeIndex", data.optInt("shapeIndex", 0))
+                    putExtra("iconShapeName", data.optString("iconShapeName", "هلال"))
+                    putExtra("scale", data.optDouble("scale", 0.72))
+                    putExtra("decoration", data.optBoolean("showOrnaments", true))
+                    putExtra("borderLineStyle", data.optInt("borderLineStyle", 1))
+                    putExtra("progressiveHighlight", data.optBoolean("progressiveHighlight", true))
+                    putExtra("highlightColor", data.optInt("highlightColor", 0))
+                    putExtra("highlightSpeedMs", data.optInt("highlightSpeedMs", 220))
+                    putExtra("overlayType", "compact")
+                    putExtra("isWird", true)
+                    putExtra("snoozeMinutes", data.optInt("snoozeMinutes", 30))
+                }
             }
             val pendingIntent = PendingIntent.getBroadcast(
                 context, id + 50, intent,
@@ -300,6 +357,7 @@ object DhikrOverlayScheduler {
             putExtra("dayOfWeek", weeklyDay)
             putExtra("isWird", data.optBoolean("isWird", false))
             putExtra("snoozeMinutes", data.optInt("snoozeMinutes", 30))
+            putExtra("quranPage", data.optInt("quranPage", 1))
             putExtra("isPeriodic", isPeriodic)
         }
 
@@ -426,6 +484,15 @@ object DhikrOverlayScheduler {
         ) as AlarmManager
 
         alarmManager.cancel(pendingIntent)
+
+        val snoozePendingIntent = PendingIntent.getBroadcast(
+            context,
+            id + 50,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(snoozePendingIntent)
 
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
