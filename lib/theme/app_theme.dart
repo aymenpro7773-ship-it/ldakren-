@@ -2,22 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppColors {
-  // الوضع النهاري: ورق كريمي دافئ + أخضر زمردي + ذهبي هادئ
-  static const lightBg = Color(0xFFFBF9F5);
-  static const lightCard = Color(0xFFFFFFFF);
-  static const primaryEmerald = Color(0xFF146C43);
-  static const softEmerald = Color(0xFFE8F3ED);
-  static const warmGold = Color(0xFFC59B27);
-  static const lightText = Color(0xFF1B2420);
-  static const lightSubtext = Color(0xFF5C6B64);
+  // الوضع النهاري: ورق كريمي دافئ هادئ ومريح للعين
+  static const lightBg = Color(0xFFF3EFE6);
+  static const lightCard = Color(0xFFFAF8F3);
+  static const primaryEmerald = Color(0xFF2B6E57);
+  static const softEmerald = Color(0xFFE4EEE9);
+  static const warmGold = Color(0xFFB59449);
+  static const lightText = Color(0xFF222B27);
+  static const lightSubtext = Color(0xFF5F6E67);
 
-  // الوضع الليلي الأصلي: كحلي فحمي مريح للعين
-  static const darkBg = Color(0xFF0F172A);
-  static const darkCard = Color(0xFF1E293B);
-  static const darkPrimary = Color(0xFF2DD4BF);
-  static const darkGold = Color(0xFFEAB308);
-  static const darkText = Color(0xFFF1F5F9);
-  static const darkSubtext = Color(0xFF94A3B8);
+  // الوضع الليلي: كحلي فحمي هادئ مريح للعين
+  static const darkBg = Color(0xFF111822);
+  static const darkCard = Color(0xFF1A2432);
+  static const darkPrimary = Color(0xFF5FA89A);
+  static const darkGold = Color(0xFFD1B35C);
+  static const darkText = Color(0xFFE8EEF4);
+  static const darkSubtext = Color(0xFF91A0B2);
 }
 
 class AppTheme {
