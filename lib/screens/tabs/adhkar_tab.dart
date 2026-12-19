@@ -258,7 +258,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       audioOptions: [
         AudioReciterOption(
           id: 'my_notif_afasy_morning',
-          reciterName: 'مشاري العفاسي',
+          reciterName: 'علاء عقل',
           title: 'مختارات الأذكار (محلي)',
           source: 'audio/morning_adhkar.mp3',
         ),
@@ -316,7 +316,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       audioOptions: [
         AudioReciterOption(
           id: 'morning_afasy_offline',
-          reciterName: 'مشاري العفاسي',
+          reciterName: 'علاء عقل',
           title: 'أذكار الصباح (محلي)',
           source: 'audio/morning_adhkar.mp3',
         ),
@@ -374,7 +374,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       audioOptions: [
         AudioReciterOption(
           id: 'evening_afasy_offline',
-          reciterName: 'مشاري العفاسي',
+          reciterName: 'علاء عقل',
           title: 'أذكار المساء (محلي)',
           source: 'audio/evening_adhkar.mp3',
         ),
