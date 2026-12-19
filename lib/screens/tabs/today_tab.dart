@@ -105,6 +105,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
   int _statsFetchSeq = 0;
   int _quranAyahsRead = 0;
   int _quranPagesRead = 0;
+  int _quranKhatmahCount = 0;
+  int _quranLifetimePagesRead = 0;
   Map<String, int> _liveStats = <String, int>{};
   StreamSubscription<dynamic>? _historySub;
   Timer? _clockRefreshTimer;
@@ -254,6 +256,10 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
       final int quranAyahs = prefs.getInt('quran_total_ayahs_read_v1') ?? 0;
       final int quranPages =
           (prefs.getStringList('quran_pages_read_set_v1') ?? const []).length;
+      final int quranKhatmahs = prefs.getInt('quran_khatmah_count_v1') ?? 0;
+      final int quranLifetimePages =
+          prefs.getInt('quran_lifetime_pages_read_v1') ??
+              (quranKhatmahs * 604 + quranPages);
 
       final mergedIncoming = <String, int>{
         ...widget.stats,
@@ -262,12 +268,16 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
             historyTasbih > directTasbih ? historyTasbih : directTasbih,
         'quranAyahsRead': quranAyahs,
         'quranPagesRead': quranPages,
+        'quranKhatmahCount': quranKhatmahs,
+        'quranLifetimePagesRead': quranLifetimePages,
       };
 
       final nextStats = _mergeMonotonicStats(_liveStats, mergedIncoming);
       final changed = !mapEquals(_liveStats, nextStats) ||
           _quranAyahsRead != quranAyahs ||
-          _quranPagesRead != quranPages;
+          _quranPagesRead != quranPages ||
+          _quranKhatmahCount != quranKhatmahs ||
+          _quranLifetimePagesRead != quranLifetimePages;
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       final bool shouldBumpAnim =
           triggerAnim && (nowMs - _lastAnimTriggerMs) > 280;
@@ -276,6 +286,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
         _liveStats = nextStats;
         _quranAyahsRead = quranAyahs;
         _quranPagesRead = quranPages;
+        _quranKhatmahCount = quranKhatmahs;
+        _quranLifetimePagesRead = quranLifetimePages;
         if (shouldBumpAnim || (changed && _animSessionId == 0)) {
           _lastAnimTriggerMs = nowMs;
           _animSessionId++;
@@ -1005,15 +1017,33 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     return fallback;
   }
 
-  // يحسب هدفاً مرناً للدائرة بحيث لا تتوقف عند 100 فقط وتتدرج بوضوح للأرقام الكبيرة (مثل 10,000+)
+  // يحسب هدفاً مرناً للدائرة باستخدام double آمن حتى مع ملايين الأذكار والتسبيحات
   double _dynamicRingTargetProgress(int count, int baseGoal) {
     if (count <= 0) return 0.12;
-    int scaleGoal = baseGoal;
-    while (count > scaleGoal) {
-      scaleGoal *= 10;
+    double scaleGoal = baseGoal <= 0 ? 100.0 : baseGoal.toDouble();
+    final double val = count.toDouble();
+    while (val > scaleGoal && scaleGoal < 1e15) {
+      scaleGoal *= 10.0;
     }
-    final ratio = count / scaleGoal;
+    final ratio = (val / scaleGoal).clamp(0.0, 1.0);
     return (0.18 + (ratio * 0.80)).clamp(0.18, 0.98);
+  }
+
+  static String _formatCompactCount(int value) {
+    if (value < 0) return '0';
+    if (value >= 1000000000) {
+      return '${(value / 1000000000).toStringAsFixed(1)}B';
+    }
+    if (value >= 1000000) {
+      return '${(value / 1000000).toStringAsFixed(1)}M';
+    }
+    if (value >= 100000) {
+      return '${(value / 1000).round()}K';
+    }
+    if (value >= 10000) {
+      return '${(value / 1000).toStringAsFixed(1)}K';
+    }
+    return '$value';
   }
 
   int _readStatFromMap(
@@ -1091,6 +1121,16 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               sheetMap,
               const ['quranPagesRead'],
               fallback: _quranPagesRead,
+            );
+            final quranKhatmahs = _readStatFromMap(
+              sheetMap,
+              const ['quranKhatmahCount'],
+              fallback: _quranKhatmahCount,
+            );
+            final quranLifetimePages = _readStatFromMap(
+              sheetMap,
+              const ['quranLifetimePagesRead'],
+              fallback: _quranLifetimePagesRead,
             );
             final totalAll = dhikrCount + tasbihCount + storiesCount + wirdCount;
 
@@ -1186,7 +1226,9 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                   _buildStatRowTile(
                     icon: Icons.auto_stories_rounded,
                     color: const Color(0xFFB55D66),
-                    label: 'آيات القرآن المقروءة ($quranPages / 604 صفحة)',
+                    label: quranKhatmahs > 0
+                        ? 'آيات القرآن • $quranKhatmahs ختمة ($quranLifetimePages ص إجمالاً)'
+                        : 'آيات القرآن المقروءة ($quranPages / 604 صفحة)',
                     value: quranAyahs,
                     textColor: textColor,
                     sessionId: sheetSession,
@@ -1912,7 +1954,9 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                         const SizedBox(width: 10),
                         Expanded(
                           child: _buildGlowingStatRing(
-                            label: 'القرآن',
+                            label: _quranKhatmahCount > 0
+                                ? 'القرآن • خ$_quranKhatmahCount'
+                                : 'القرآن',
                             subLabel: '$_quranPagesRead / 604 ص',
                             count: _quranAyahsRead,
                             baseGoal: 6236,
@@ -2313,66 +2357,72 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     final int animDurationMs = safeCount == 0
         ? 450
         : (safeCount * 15).clamp(750, 1450);
-    return InkWell(
-      borderRadius: BorderRadius.circular(99),
-      onTap: onTap,
-      child: Center(
-        child: Container(
-          width: diameter,
-          height: diameter,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: color.withOpacity(isDark ? 0.28 : 0.18),
-                blurRadius: 18,
-                spreadRadius: 1,
-              ),
-            ],
-          ),
-          child: TweenAnimationBuilder<double>(
-            key: ValueKey<String>('ring_${_animSessionId}_${label}_$safeCount'),
-            tween: Tween<double>(begin: 0.0, end: 1.0),
-            duration: Duration(milliseconds: animDurationMs),
-            curve: Curves.easeOutCubic,
-            builder: (context, t, _) {
-              final animatedProgress = targetProgress * t;
-              final animatedCount = (safeCount * t).round();
-              return CustomPaint(
-                painter: _StatGlowRingPainter(
-                  progress: animatedProgress,
-                  color: color,
-                  isDark: isDark,
-                  withTicks: withTicks,
+    return RepaintBoundary(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(99),
+        onTap: onTap,
+        child: Center(
+          child: Container(
+            width: diameter,
+            height: diameter,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: color.withOpacity(isDark ? 0.24 : 0.14),
+                  blurRadius: 14,
+                  spreadRadius: 0.5,
                 ),
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: color.withOpacity(0.18),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(icon, size: 14, color: color),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$animatedCount',
-                        maxLines: 1,
-                        softWrap: false,
-                        style: AppTheme.resolveFontStyle(
-                          widget.fontFamily,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16.5 * widget.appFontScale,
-                          height: 1.08,
-                          color: isDark ? Colors.white : textColor,
-                        ).copyWith(
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
+              ],
+            ),
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey<String>('ring_${_animSessionId}_${label}_$safeCount'),
+              tween: Tween<double>(begin: 0.0, end: 1.0),
+              duration: Duration(milliseconds: animDurationMs),
+              curve: Curves.easeOutCubic,
+              builder: (context, t, _) {
+                final animatedProgress = targetProgress * t;
+                final animatedCount = (safeCount * t).round();
+                return CustomPaint(
+                  painter: _StatGlowRingPainter(
+                    progress: animatedProgress,
+                    color: color,
+                    isDark: isDark,
+                    withTicks: withTicks,
+                  ),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: color.withOpacity(0.18),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(icon, size: 14, color: color),
+                          ),
+                          const SizedBox(height: 2),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              _formatCompactCount(animatedCount),
+                              maxLines: 1,
+                              softWrap: false,
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16.5 * widget.appFontScale,
+                                height: 1.08,
+                                color: isDark ? Colors.white : textColor,
+                              ).copyWith(
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
                       Text(
                         label,
                         maxLines: 1,
@@ -2400,7 +2450,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                                 : textColor.withOpacity(0.68),
                           ),
                         ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -2408,6 +2459,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
           ),
         ),
       ),
+    ),
     );
   }
 }
