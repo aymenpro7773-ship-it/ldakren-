@@ -303,6 +303,7 @@ class _QuranScreenState extends State<QuranScreen> {
 
   int _currentPage = 1;
   int _totalAyahsRead = 0;
+  Timer? _readDwellTimer;
   int? _bookmarkPage;
   String? _bookmarkAyahKey;
   _QuranAyah? _selectedAyah;
@@ -504,29 +505,84 @@ class _QuranScreenState extends State<QuranScreen> {
     unawaited(_ensurePageLoaded(savedPage));
     if (savedPage + 1 <= _totalPages) unawaited(_ensurePageLoaded(savedPage + 1));
     if (savedPage - 1 >= 1) unawaited(_ensurePageLoaded(savedPage - 1));
-    _recordPageVisited(savedPage);
+    _schedulePageReadDwell(savedPage);
   }
 
-  void _recordPageVisited(int page) {
+  /// يبدأ مؤقت قراءة ذكي (8 ثوانٍ):
+  /// التقليب السريع للبحث أو المعاينة لا يُحتسب أبداً كقراءة،
+  /// بل تُحتسب الصفحة فقط عند المكوث عليها للقراءة أو وضع العلامة أو لمس رقم الصفحة.
+  void _schedulePageReadDwell(int page) {
+    _readDwellTimer?.cancel();
     if (_pagesReadSet.contains(page)) return;
+    _readDwellTimer = Timer(const Duration(seconds: 8), () {
+      if (!mounted || _currentPage != page) return;
+      unawaited(_markPageRead(page));
+    });
+  }
+
+  Future<void> _markPageRead(int page) async {
+    if (_pagesReadSet.contains(page)) return;
+    if (!_pageMemoryCache.containsKey(page)) {
+      await _ensurePageLoaded(page);
+    }
     final ayahs = _pageMemoryCache[page];
     if (ayahs == null || ayahs.isEmpty) return;
+    if (_pagesReadSet.contains(page)) return;
+
     _pagesReadSet.add(page);
     _totalAyahsRead += ayahs.length;
-    final prefs = _prefs;
-    if (prefs != null) {
-      unawaited(
-        prefs.setStringList(
-          _prefPagesReadSet,
-          _pagesReadSet.map((p) => p.toString()).toList(),
-        ),
-      );
-      unawaited(prefs.setInt(_prefTotalAyahsRead, _totalAyahsRead));
+    await _persistReadingProgress();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _togglePageRead(int page) async {
+    if (!_pageMemoryCache.containsKey(page)) {
+      await _ensurePageLoaded(page);
     }
+    final ayahs = _pageMemoryCache[page];
+    final countOnPage = ayahs?.length ?? 0;
+    final bool wasRead = _pagesReadSet.contains(page);
+
+    if (wasRead) {
+      _pagesReadSet.remove(page);
+      _totalAyahsRead = (_totalAyahsRead - countOnPage).clamp(0, 6236);
+    } else if (countOnPage > 0) {
+      _pagesReadSet.add(page);
+      _totalAyahsRead = (_totalAyahsRead + countOnPage).clamp(0, 6236);
+    } else {
+      return;
+    }
+
+    await _persistReadingProgress();
+    if (!mounted) return;
+    setState(() {});
+    HapticFeedback.selectionClick();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(milliseconds: 1600),
+        content: Text(
+          wasRead
+              ? 'تم إلغاء تسجيل صفحة ${_toArabicDigits(page)} كمقروءة'
+              : 'تم تسجيل صفحة ${_toArabicDigits(page)} مقروءة ✓ (${_pagesReadSet.length} / 604)',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _persistReadingProgress() async {
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    _prefs = prefs;
+    await prefs.setStringList(
+      _prefPagesReadSet,
+      _pagesReadSet.map((p) => p.toString()).toList(),
+    );
+    await prefs.setInt(_prefTotalAyahsRead, _totalAyahsRead);
   }
 
   @override
   void dispose() {
+    _readDwellTimer?.cancel();
     for (final rec in _ayahRecognizers.values) {
       rec.dispose();
     }
@@ -578,11 +634,9 @@ class _QuranScreenState extends State<QuranScreen> {
     if (page < 1 || page > _totalPages) return;
     if (_offlinePages != null && _offlinePages!.containsKey(page)) {
       _pageMemoryCache[page] = _offlinePages![page]!;
-      _recordPageVisited(page);
       return;
     }
     if (!forceRetry && _pageMemoryCache.containsKey(page)) {
-      _recordPageVisited(page);
       return;
     }
     if (_loadingPages.contains(page)) return;
@@ -608,7 +662,6 @@ class _QuranScreenState extends State<QuranScreen> {
             if (parsed.isNotEmpty) {
               _pageMemoryCache[page] = parsed;
               _pageErrors.remove(page);
-              if (page == _currentPage) _recordPageVisited(page);
               if (mounted) setState(() {});
               return;
             }
@@ -649,7 +702,6 @@ class _QuranScreenState extends State<QuranScreen> {
 
       _pageMemoryCache[page] = ayahs;
       _pageErrors.remove(page);
-      if (page == _currentPage) _recordPageVisited(page);
       unawaited(_persistPageCache(prefs, page, ayahs));
       if (mounted) setState(() {});
     } catch (_) {
@@ -721,6 +773,7 @@ class _QuranScreenState extends State<QuranScreen> {
       _bookmarkPage = page;
       _bookmarkAyahKey = ayahKey;
     });
+    unawaited(_markPageRead(page));
     HapticFeedback.selectionClick();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -745,7 +798,7 @@ class _QuranScreenState extends State<QuranScreen> {
     unawaited(_ensurePageLoaded(target));
     if (target + 1 <= _totalPages) unawaited(_ensurePageLoaded(target + 1));
     if (target - 1 >= 1) unawaited(_ensurePageLoaded(target - 1));
-    _recordPageVisited(target);
+    _schedulePageReadDwell(target);
   }
 
   Future<void> _saveAndScheduleQuranWird(Color calmPrimary) async {
@@ -2073,22 +2126,44 @@ class _QuranScreenState extends State<QuranScreen> {
                                 ),
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: primary.withOpacity(0.08),
-                                borderRadius: BorderRadius.circular(99),
-                                border: Border.all(color: primary.withOpacity(0.28)),
-                              ),
-                              child: Text(
-                                _toArabicDigits(page),
-                                style: GoogleFonts.amiri(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: _mushafInk,
+                            GestureDetector(
+                              onTap: () => unawaited(_togglePageRead(page)),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _pagesReadSet.contains(page)
+                                      ? const Color(0xFFB55D66).withOpacity(0.14)
+                                      : primary.withOpacity(0.08),
+                                  borderRadius: BorderRadius.circular(99),
+                                  border: Border.all(
+                                    color: _pagesReadSet.contains(page)
+                                        ? const Color(0xFFB55D66).withOpacity(0.55)
+                                        : primary.withOpacity(0.28),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_pagesReadSet.contains(page)) ...[
+                                      const Icon(
+                                        Icons.check_rounded,
+                                        size: 13,
+                                        color: Color(0xFFB55D66),
+                                      ),
+                                      const SizedBox(width: 3),
+                                    ],
+                                    Text(
+                                      _toArabicDigits(page),
+                                      style: GoogleFonts.amiri(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: _mushafInk,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -2526,7 +2601,7 @@ class _QuranScreenState extends State<QuranScreen> {
                       unawaited(_ensurePageLoaded(p));
                       if (p + 1 <= _totalPages) unawaited(_ensurePageLoaded(p + 1));
                       if (p - 1 >= 1) unawaited(_ensurePageLoaded(p - 1));
-                      _recordPageVisited(p);
+                      _schedulePageReadDwell(p);
                     },
                     itemBuilder: (_, index) => _buildMushafPage(index + 1, primary),
                   ),
