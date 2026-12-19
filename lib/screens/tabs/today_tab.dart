@@ -1851,58 +1851,95 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                   ],
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                Column(
                   children: [
-                    Expanded(
-                      child: _buildGlowingStatRing(
-                        label: 'الأذكار',
-                        count: dhikrCount,
-                        baseGoal: 100,
-                        diameter: 96,
-                        withTicks: false,
-                        icon: Icons.auto_awesome_rounded,
-                        color: const Color(0xFF9333EA),
-                        textColor: textColor,
-                        isDark: isDark,
-                        onTap: () => widget.onOpenAdhkarSection(0),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: _buildGlowingStatRing(
-                        label: 'تسبيح',
-                        count: tasbihCount,
-                        baseGoal: 100,
-                        diameter: 104,
-                        withTicks: true,
-                        icon: Icons.fingerprint_rounded,
-                        color: secondaryAccent,
-                        textColor: textColor,
-                        isDark: isDark,
-                        onTap: widget.onOpenTasbih,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: _buildGlowingStatRing(
-                        label: 'الورد والقصص',
-                        count: wirdAndStoriesCount,
-                        baseGoal: 100,
-                        diameter: 96,
-                        withTicks: false,
-                        icon: Icons.auto_stories_rounded,
-                        color: const Color(0xFF10B981),
-                        textColor: textColor,
-                        isDark: isDark,
-                        onTap: () => _openStatsSheet(
-                          accent,
-                          secondaryAccent,
-                          cardBg,
-                          textColor,
-                          subColor,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: _buildGlowingStatRing(
+                            label: 'الأذكار',
+                            count: dhikrCount,
+                            baseGoal: 100,
+                            diameter: 102,
+                            withTicks: false,
+                            icon: Icons.auto_awesome_rounded,
+                            color: const Color(0xFF7E5BA6),
+                            textColor: textColor,
+                            isDark: isDark,
+                            onTap: () => widget.onOpenAdhkarSection(0),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _buildGlowingStatRing(
+                            label: 'تسبيح',
+                            count: tasbihCount,
+                            baseGoal: 100,
+                            diameter: 102,
+                            withTicks: true,
+                            icon: Icons.fingerprint_rounded,
+                            color: secondaryAccent,
+                            textColor: textColor,
+                            isDark: isDark,
+                            onTap: widget.onOpenTasbih,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: _buildGlowingStatRing(
+                            label: 'الورد والقصص',
+                            count: wirdAndStoriesCount,
+                            baseGoal: 100,
+                            diameter: 102,
+                            withTicks: false,
+                            icon: Icons.menu_book_rounded,
+                            color: const Color(0xFF4F8E72),
+                            textColor: textColor,
+                            isDark: isDark,
+                            onTap: () => _openStatsSheet(
+                              accent,
+                              secondaryAccent,
+                              cardBg,
+                              textColor,
+                              subColor,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _buildGlowingStatRing(
+                            label: 'القرآن',
+                            subLabel: '$_quranPagesRead صفحة',
+                            count: _quranAyahsRead,
+                            baseGoal: 100,
+                            diameter: 102,
+                            withTicks: true,
+                            icon: Icons.auto_stories_rounded,
+                            color: const Color(0xFF2B6E57),
+                            textColor: textColor,
+                            isDark: isDark,
+                            onTap: () {
+                              if (widget.onOpenQuran != null) {
+                                widget.onOpenQuran!();
+                              } else {
+                                _openStatsSheet(
+                                  accent,
+                                  secondaryAccent,
+                                  cardBg,
+                                  textColor,
+                                  subColor,
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -2257,6 +2294,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
 
   Widget _buildGlowingStatRing({
     required String label,
+    String? subLabel,
     required int count,
     required int baseGoal,
     required double diameter,
@@ -2272,7 +2310,6 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     final int animDurationMs = safeCount == 0
         ? 450
         : (safeCount * 15).clamp(750, 1450);
-
     return InkWell(
       borderRadius: BorderRadius.circular(99),
       onTap: onTap,
@@ -2310,15 +2347,15 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        width: 26,
-                        height: 26,
+                        width: 24,
+                        height: 24,
                         decoration: BoxDecoration(
                           color: color.withOpacity(0.18),
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(icon, size: 15, color: color),
+                        child: Icon(icon, size: 14, color: color),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         '$animatedCount',
                         maxLines: 1,
@@ -2326,8 +2363,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                         style: AppTheme.resolveFontStyle(
                           widget.fontFamily,
                           fontWeight: FontWeight.w800,
-                          fontSize: 17.5 * widget.appFontScale,
-                          height: 1.1,
+                          fontSize: 16.5 * widget.appFontScale,
+                          height: 1.08,
                           color: isDark ? Colors.white : textColor,
                         ).copyWith(
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -2341,9 +2378,25 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                           widget.fontFamily,
                           fontWeight: FontWeight.w700,
                           fontSize: 9.8 * widget.appFontScale,
+                          height: 1.1,
                           color: color,
                         ),
                       ),
+                      if (subLabel != null && subLabel.isNotEmpty)
+                        Text(
+                          subLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.resolveFontStyle(
+                            widget.fontFamily,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 8.6 * widget.appFontScale,
+                            height: 1.08,
+                            color: isDark
+                                ? Colors.white70
+                                : textColor.withOpacity(0.68),
+                          ),
+                        ),
                     ],
                   ),
                 ),
