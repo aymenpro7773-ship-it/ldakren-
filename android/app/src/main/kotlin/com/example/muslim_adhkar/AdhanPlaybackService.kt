@@ -15,7 +15,6 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.AssetFileDescriptor
-import android.database.ContentObserver
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -28,7 +27,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.provider.Settings
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -327,13 +325,17 @@ class AdhanPlaybackService : Service() {
     private var lastStartedPrayer: String = ""
     private var playbackStartedElapsedMs: Long = 0L
 
-    private var volumeObserver: ContentObserver? = null
     private var volumeBroadcastReceiver: BroadcastReceiver? = null
     private var mediaSession: MediaSession? = null
     private var audioFocusRequestObj: AudioFocusRequest? = null
     private val legacyAudioFocusListener = AudioManager.OnAudioFocusChangeListener { }
 
     private var initialAlarmVol = -1
+    private val safetyAutoStopRunnable = Runnable {
+        if (isPlayingNow || mediaPlayer != null) {
+            stopAdhan(showPostDua = true)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -514,7 +516,7 @@ class AdhanPlaybackService : Service() {
     }
 
     private fun isPastVolumeGracePeriod(): Boolean {
-        return (SystemClock.elapsedRealtime() - playbackStartedElapsedMs) >= 2500L
+        return (SystemClock.elapsedRealtime() - playbackStartedElapsedMs) >= 3500L
     }
 
     private fun acquireAdhanAudioFocus() {
@@ -587,45 +589,27 @@ class AdhanPlaybackService : Service() {
     private fun registerVolumeButtonObserver() {
         unregisterVolumeButtonObserver()
 
-        try {
-            val audioManager =
-                getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val audioManager = try {
+            getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        } catch (_: Exception) {
+            null
+        }
 
-            initialAlarmVol = -1
-            mainHandler.postDelayed({
-                if (isPlayingNow) {
-                    try {
-                        initialAlarmVol =
-                            audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-                    } catch (_: Exception) {
-                    }
-                }
-            }, 1500L)
+        initialAlarmVol = try {
+            audioManager?.getStreamVolume(AudioManager.STREAM_ALARM) ?: -1
+        } catch (_: Exception) {
+            -1
+        }
 
-            val observer = object : ContentObserver(mainHandler) {
-                override fun onChange(selfChange: Boolean) {
-                    super.onChange(selfChange)
-                    if (!isPlayingNow || !isPastVolumeGracePeriod()) return
-                    if (initialAlarmVol < 0) return
-
-                    try {
-                        val curAlarm = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-                        if (curAlarm != initialAlarmVol) {
-                            stopAllAndNotify(applicationContext, notifyFlutter = true)
-                        }
-                    } catch (_: Exception) {
-                    }
+        // تحديث خط الأساس بعد استقرار خرج الصوت (سماعات بلوتوث / تعديل تلقائي) حتى لا يتوقف الأذان من نفسه
+        mainHandler.postDelayed({
+            if (isPlayingNow && audioManager != null) {
+                try {
+                    initialAlarmVol = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+                } catch (_: Exception) {
                 }
             }
-
-            contentResolver.registerContentObserver(
-                Settings.System.CONTENT_URI,
-                true,
-                observer
-            )
-            volumeObserver = observer
-        } catch (_: Exception) {
-        }
+        }, 3000L)
 
         try {
             val receiver = object : BroadcastReceiver() {
@@ -634,7 +618,11 @@ class AdhanPlaybackService : Service() {
                     val act = intent?.action ?: return
                     if (act == "android.media.VOLUME_CHANGED_ACTION") {
                         val streamType = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
-                        if (streamType == AudioManager.STREAM_ALARM) {
+                        if (streamType != AudioManager.STREAM_ALARM) return
+                        val newVol = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
+                        val prevVol = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
+                        // لا نوقف الأذان إلا عند تغيّر حقيقي بمقدار درجة فأكثر مقارنة بخط الأساس (تجاهل الإشعارات الوهمية للنظام)
+                        if (newVol >= 0 && prevVol >= 0 && newVol != prevVol && (initialAlarmVol < 0 || newVol != initialAlarmVol)) {
                             stopAllAndNotify(applicationContext, notifyFlutter = true)
                         }
                     }
@@ -716,14 +704,6 @@ class AdhanPlaybackService : Service() {
     }
 
     private fun unregisterVolumeButtonObserver() {
-        volumeObserver?.let { obs ->
-            try {
-                contentResolver.unregisterContentObserver(obs)
-            } catch (_: Exception) {
-            }
-            volumeObserver = null
-        }
-
         volumeBroadcastReceiver?.let { rec ->
             try {
                 unregisterReceiver(rec)
@@ -782,8 +762,8 @@ class AdhanPlaybackService : Service() {
         val notification =
             createNotification(prayerName, prayerTime)
 
-        // تشغيل الخدمة الأمامية قبل تشغيل الصوت.
-        try {
+        // تشغيل الخدمة الأمامية قبل تشغيل الصوت، مع إشعار احتياطي بارز إن منع أندرويد 14/15 الخدمة من الخلفية
+        val fgStarted = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
                     NOTIFICATION_ID,
@@ -796,9 +776,17 @@ class AdhanPlaybackService : Service() {
                     notification
                 )
             }
+            true
         } catch (_: Exception) {
-
-            // لا نواصل تشغيل الصوت إذا فشل تشغيل الخدمة الأمامية.
+            try {
+                startForeground(NOTIFICATION_ID, notification)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+        if (!fgStarted) {
+            showFallbackPlayNotification(prayerName, prayerTime)
             stopAdhan(showPostDua = false)
             return
         }
@@ -871,6 +859,8 @@ class AdhanPlaybackService : Service() {
                     acquireAdhanAudioFocus()
                     registerVolumeButtonObserver()
                     start()
+                    mainHandler.removeCallbacks(safetyAutoStopRunnable)
+                    mainHandler.postDelayed(safetyAutoStopRunnable, 5 * 60 * 1000L)
                     notifyFlutterStart(prayerName, prayerTime, true)
                 } else {
                     stopAdhan(showPostDua = false)
@@ -957,10 +947,94 @@ class AdhanPlaybackService : Service() {
             .apply {
                 if (openPendingIntent != null) {
                     setContentIntent(openPendingIntent)
+                    setFullScreenIntent(openPendingIntent, true)
                 }
             }
 
             .build()
+    }
+
+    private fun showFallbackPlayNotification(
+        prayerName: String,
+        prayerTime: String
+    ) {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        try {
+            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            val fallbackChannelId = "adhan_alert_actions_v2"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        fallbackChannelId,
+                        "تنبيه وقت الصلاة",
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        enableVibration(true)
+                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    }
+                )
+            }
+            val openPending = packageManager.getLaunchIntentForPackage(packageName)?.let {
+                it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                PendingIntent.getActivity(
+                    this,
+                    7324,
+                    it,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            }
+            val playIntent = Intent(this, AdhanAlarmReceiver::class.java).apply {
+                action = AdhanAlarmReceiver.ACTION_TRIGGER_PLAY_ADHAN
+                putExtra("prayer_name", prayerName)
+                putExtra("prayer_time", prayerTime)
+            }
+            val playPending = PendingIntent.getBroadcast(
+                this,
+                7325,
+                playIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val stopIntent = Intent(this, DhikrMediaActionReceiver::class.java).apply {
+                action = DhikrMediaActionReceiver.ACTION_STOP_ADHAN
+            }
+            val stopPending = PendingIntent.getBroadcast(
+                this,
+                7326,
+                stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notif = NotificationCompat.Builder(this, fallbackChannelId)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("حان الآن موعد أذان $prayerName")
+                .setContentText(
+                    if (prayerTime.isNotEmpty()) "وقت الصلاة: $prayerTime — اضغط للتشغيل"
+                    else "حان وقت الصلاة — اضغط للتشغيل"
+                )
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .addAction(android.R.drawable.ic_media_play, "تشغيل الأذان", playPending)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إيقاف", stopPending)
+                .apply {
+                    if (openPending != null) {
+                        setContentIntent(openPending)
+                        setFullScreenIntent(openPending, true)
+                    }
+                }
+                .build()
+            manager.notify(7302, notif)
+        } catch (_: Exception) {
+        }
     }
 
     private fun showPostAdhanDuaNotification() {
@@ -1073,6 +1147,7 @@ class AdhanPlaybackService : Service() {
     private fun stopPlayer() {
 
         isPlayingNow = false
+        mainHandler.removeCallbacks(safetyAutoStopRunnable)
 
         unregisterVolumeButtonObserver()
         abandonAdhanAudioFocus()
