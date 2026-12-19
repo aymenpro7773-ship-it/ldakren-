@@ -47,3 +47,4 @@ flutter:
     - assets/audio/ruqyah.mp3
     - assets/audio/kahf_dibrov.mp3
     - assets/audio/adhan_call.mp3
+    - assets/quran/quran_uthmani.json.gz
