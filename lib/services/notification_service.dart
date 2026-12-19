@@ -958,6 +958,11 @@ class NotificationService {
   static const String _actionToggleAudio = 'audio_toggle_pause_resume';
   static const String _actionStopAudio = 'audio_stop_dismiss';
   static const String _actionDismissCircle = 'dismiss_circle_notif';
+  static const String _quranWirdChannelId = 'azkari_quran_wird_v2';
+  static const int _quranWirdNotifId = 9201;
+  static const int _quranWirdSnoozeNotifId = 9202;
+  static const String _actionQuranWirdOpen = 'action_open_quran_wird';
+  static const String _actionQuranWirdSnooze1h = 'action_snooze_quran_wird_1h';
 
   static const String _adhkarDataAssetPath = 'assets/data/adhkar.json';
   static const String _myNotificationsCursorKey =
@@ -1738,8 +1743,22 @@ class NotificationService {
       _settingsStreamController.stream;
 
   static void Function(String routeName)? onNavigateToRoute;
+  static String? _pendingLaunchRoute;
+  static int? _pendingQuranPage;
   static ActiveDhikrAlert? _currentAlert;
   static ActiveDhikrAlert? get currentAlert => _currentAlert;
+
+  static String? consumePendingLaunchRoute() {
+    final route = _pendingLaunchRoute;
+    _pendingLaunchRoute = null;
+    return route;
+  }
+
+  static int? consumePendingQuranPage() {
+    final page = _pendingQuranPage;
+    _pendingQuranPage = null;
+    return page;
+  }
 
   static final List<void Function(String routeName)> _routeListeners = [];
   static final List<void Function(WirdCountdownState state)> _wirdListeners =
@@ -1980,6 +1999,17 @@ class NotificationService {
         );
         await androidPlugin.createNotificationChannel(
           const AndroidNotificationChannel(
+            _quranWirdChannelId,
+            'ورد القرآن اليومي',
+            description: 'تذكير بارز لمتابعة ورد القرآن الكريم مع زر تأجيل ساعة',
+            importance: Importance.max,
+            playSound: true,
+            enableVibration: true,
+            enableLights: true,
+          ),
+        );
+        await androidPlugin.createNotificationChannel(
+          const AndroidNotificationChannel(
             _launcherChannelId,
             'تشغيل اذكارى',
             description: 'اشعار سريع لفتح التطبيق',
@@ -1988,6 +2018,36 @@ class NotificationService {
           ),
         );
       }
+
+      // معالجة النقر على إشعار (مثل ورد القرآن) عند تشغيل التطبيق من حالة الإغلاق التام
+      try {
+        final launchDetails = await _plugin.getNotificationAppLaunchDetails();
+        if (launchDetails?.didNotificationLaunchApp == true &&
+            launchDetails?.notificationResponse != null) {
+          final resp = launchDetails!.notificationResponse!;
+          if (resp.actionId == _actionQuranWirdSnooze1h) {
+            unawaited(snoozeQuranWirdOneHour());
+          } else {
+            final launchPayload = resp.payload ?? '';
+            if (launchPayload.startsWith('route:') ||
+                launchPayload.startsWith('dismiss_route:') ||
+                resp.actionId == _actionQuranWirdOpen) {
+              String route = launchPayload
+                  .replaceFirst('dismiss_route:', '')
+                  .replaceFirst('route:', '');
+              if (resp.actionId == _actionQuranWirdOpen &&
+                  !route.startsWith('/quran')) {
+                route = '/quran';
+              }
+              final parsed = _parseQuranRoute(route);
+              _pendingLaunchRoute = parsed.route;
+              if (parsed.page != null) {
+                _pendingQuranPage = parsed.page;
+              }
+            }
+          }
+        }
+      } catch (_) {}
 
       _initialized = true;
     }
@@ -2006,9 +2066,22 @@ class NotificationService {
     await rescheduleAll();
   }
 
+  static ({String route, int? page}) _parseQuranRoute(String raw) {
+    if (raw.startsWith('/quran:')) {
+      final pageStr = raw.replaceFirst('/quran:', '');
+      final page = int.tryParse(pageStr);
+      return (route: '/quran', page: page);
+    }
+    return (route: raw, page: null);
+  }
+
   @pragma('vm:entry-point')
   static void _handleBackgroundNotificationResponse(
       NotificationResponse response) {
+    if (response.actionId == _actionQuranWirdSnooze1h) {
+      unawaited(snoozeQuranWirdOneHour());
+      return;
+    }
     if (response.actionId == _actionToggleAudio) {
       unawaited(pauseOrResumeAudioTrack());
     } else if (response.actionId == _actionStopAudio) {
@@ -2021,6 +2094,28 @@ class NotificationService {
   }
 
   static void _handleNotificationResponse(NotificationResponse response) {
+    if (response.actionId == _actionQuranWirdSnooze1h) {
+      if (response.id != null) {
+        unawaited(_plugin.cancel(response.id!));
+      }
+      unawaited(snoozeQuranWirdOneHour());
+      return;
+    }
+    if (response.actionId == _actionQuranWirdOpen) {
+      if (response.id != null) {
+        unawaited(_plugin.cancel(response.id!));
+      }
+      final String rawPayload = response.payload ?? 'route:/quran';
+      final String clean = rawPayload
+          .replaceFirst('dismiss_route:', '')
+          .replaceFirst('route:', '');
+      final parsed = _parseQuranRoute(clean.startsWith('/quran') ? clean : '/quran');
+      if (parsed.page != null) {
+        _pendingQuranPage = parsed.page;
+      }
+      navigateTo(parsed.route);
+      return;
+    }
     if (response.actionId == _actionToggleAudio) {
       unawaited(pauseOrResumeAudioTrack());
       return;
@@ -2044,7 +2139,9 @@ class NotificationService {
       if (response.id != null) {
         unawaited(_plugin.cancel(response.id!));
       }
-      navigateTo(targetRoute);
+      final parsed = _parseQuranRoute(targetRoute);
+      if (parsed.page != null) _pendingQuranPage = parsed.page;
+      navigateTo(parsed.route);
       return;
     }
 
@@ -2053,18 +2150,27 @@ class NotificationService {
       if (response.id != null) {
         unawaited(_plugin.cancel(response.id!));
       }
-      navigateTo(targetRoute);
+      final parsed = _parseQuranRoute(targetRoute);
+      if (parsed.page != null) _pendingQuranPage = parsed.page;
+      navigateTo(parsed.route);
     }
   }
 
   static void navigateTo(String routeName) {
     dismissCurrentAlert();
-    _navigationStreamController.add(routeName);
+    final parsed = _parseQuranRoute(routeName);
+    if (parsed.page != null) {
+      _pendingQuranPage = parsed.page;
+    }
+    if (_routeListeners.isEmpty) {
+      _pendingLaunchRoute = parsed.route;
+    }
+    _navigationStreamController.add(parsed.route);
     if (onNavigateToRoute != null) {
-      onNavigateToRoute!(routeName);
+      onNavigateToRoute!(parsed.route);
     }
     for (final listener in List.of(_routeListeners)) {
-      listener(routeName);
+      listener(parsed.route);
     }
   }
 
@@ -3580,6 +3686,99 @@ class NotificationService {
     } catch (_) {}
   }
 
+  static AndroidNotificationDetails _buildQuranWirdAndroidDetails({
+    required String goal,
+    required int page,
+    int colorValue = 0xFF2B6E57,
+    bool isSnoozed = false,
+  }) {
+    final String summaryLine = isSnoozed
+        ? 'تذكير مؤجّل — توقفت عند صفحة $page'
+        : 'هدفك اليومي: $goal — صفحة $page';
+    final String bigBody =
+        'قال الله تعالى: ﴿إِنَّ هَٰذَا الْقُرْآنَ يَهْدِي لِلَّتِي هِيَ أَقْوَمُ﴾\n'
+        '$summaryLine\n'
+        'اضغط «قراءة الورد الآن» للفتح مباشرة على مكان توقفك، أو «لاحقاً (ساعة)» للتأجيل.';
+    return AndroidNotificationDetails(
+      _quranWirdChannelId,
+      'ورد القرآن اليومي',
+      channelDescription: 'تذكير بارز لمتابعة ورد القرآن الكريم مع زر تأجيل ساعة',
+      importance: Importance.max,
+      priority: Priority.max,
+      category: AndroidNotificationCategory.reminder,
+      visibility: NotificationVisibility.public,
+      color: Color(colorValue),
+      playSound: true,
+      enableVibration: true,
+      enableLights: true,
+      autoCancel: true,
+      styleInformation: BigTextStyleInformation(
+        bigBody,
+        contentTitle: isSnoozed
+            ? '📖 تذكير مؤجّل بورد القرآن الكريم'
+            : '📖 موعد ورد القرآن الكريم',
+        summaryText: 'صفحة $page • $goal',
+      ),
+      actions: const <AndroidNotificationAction>[
+        AndroidNotificationAction(
+          _actionQuranWirdOpen,
+          'قراءة الورد الآن',
+          showsUserInterface: true,
+          cancelNotification: true,
+        ),
+        AndroidNotificationAction(
+          _actionQuranWirdSnooze1h,
+          'لاحقاً (ساعة)',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+      ],
+    );
+  }
+
+  static Future<void> snoozeQuranWirdOneHour() async {
+    try {
+      tz.initializeTimeZones();
+      final prefs = await SharedPreferences.getInstance();
+      final goal =
+          prefs.getString('quran_wird_reminder_goal_v1') ?? 'صفحة يومياً';
+      final page = prefs.getInt('quran_bookmark_page_v1') ??
+          prefs.getInt('quran_last_page_v1') ??
+          1;
+      try {
+        await _plugin.cancel(_quranWirdNotifId);
+        await _plugin.cancel(_quranWirdSnoozeNotifId);
+      } catch (_) {}
+
+      if (!_initialized) {
+        try {
+          const AndroidInitializationSettings androidSettings =
+              AndroidInitializationSettings('@mipmap/ic_launcher');
+          await _plugin.initialize(
+            const InitializationSettings(android: androidSettings),
+          );
+        } catch (_) {}
+      }
+
+      final tz.TZDateTime triggerTime =
+          tz.TZDateTime.now(tz.local).add(const Duration(hours: 1));
+      final details = _buildQuranWirdAndroidDetails(
+        goal: goal,
+        page: page,
+        isSnoozed: true,
+      );
+      await _zonedScheduleSafe(
+        id: _quranWirdSnoozeNotifId,
+        title: '📖 تذكير مؤجّل بورد القرآن الكريم',
+        body: 'حان وقت وردك اليومي ($goal) — توقفت عند صفحة $page',
+        scheduledDate: triggerTime,
+        androidDetails: details,
+        payload: 'route:/quran:$page',
+        allowWhileIdle: true,
+      );
+    } catch (_) {}
+  }
+
   static Future<void> scheduleQuranWirdReminder({
     required bool enabled,
     required int hour,
@@ -3588,44 +3787,50 @@ class NotificationService {
     required int page,
     int colorValue = 0xFF2B6E57,
   }) async {
-    const int quranWirdNotifId = 9201;
     if (!_initialized) {
       try {
         await init();
       } catch (_) {}
     }
     try {
-      await _plugin.cancel(quranWirdNotifId);
+      await _plugin.cancel(_quranWirdNotifId);
+      await _plugin.cancel(_quranWirdSnoozeNotifId);
     } catch (_) {}
     if (!enabled) return;
 
     try {
       if (_isAndroid) {
-        await _plugin
-            .resolvePlatformSpecificImplementation<
-                AndroidFlutterLocalNotificationsPlugin>()
-            ?.requestNotificationsPermission();
+        final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        await androidPlugin?.requestNotificationsPermission();
+        await androidPlugin?.createNotificationChannel(
+          const AndroidNotificationChannel(
+            _quranWirdChannelId,
+            'ورد القرآن اليومي',
+            description: 'تذكير بارز لمتابعة ورد القرآن الكريم مع زر تأجيل ساعة',
+            importance: Importance.max,
+            playSound: true,
+            enableVibration: true,
+            enableLights: true,
+          ),
+        );
       }
     } catch (_) {}
 
     final tz.TZDateTime triggerTime = _nextInstanceOfTime(hour, minute);
-    final AndroidNotificationDetails details = AndroidNotificationDetails(
-      'azkari_quran_wird_v1',
-      'تذكير ورد القرآن اليومي',
-      channelDescription: 'تنبيه يومي لمتابعة قراءة ورد القرآن الكريم',
-      importance: Importance.high,
-      priority: Priority.high,
-      color: Color(colorValue),
-      autoCancel: true,
+    final AndroidNotificationDetails details = _buildQuranWirdAndroidDetails(
+      goal: goal,
+      page: page,
+      colorValue: colorValue,
     );
     await _zonedScheduleSafe(
-      id: quranWirdNotifId,
-      title: 'موعد ورد القرآن الكريم',
+      id: _quranWirdNotifId,
+      title: '📖 موعد ورد القرآن الكريم',
       body: 'حان وقت وردك اليومي ($goal) — توقفت عند صفحة $page',
       scheduledDate: triggerTime,
       androidDetails: details,
       matchDateTimeComponents: DateTimeComponents.time,
-      payload: 'route:/quran',
+      payload: 'route:/quran:$page',
       allowWhileIdle: true,
     );
   }
