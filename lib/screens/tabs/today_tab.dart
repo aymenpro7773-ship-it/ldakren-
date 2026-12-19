@@ -274,8 +274,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
 
       setState(() {
         _liveStats = nextStats;
-        _quranAyahsRead = quranAyahs > _quranAyahsRead ? quranAyahs : _quranAyahsRead;
-        _quranPagesRead = quranPages > _quranPagesRead ? quranPages : _quranPagesRead;
+        _quranAyahsRead = quranAyahs;
+        _quranPagesRead = quranPages;
         if (shouldBumpAnim || (changed && _animSessionId == 0)) {
           _lastAnimTriggerMs = nowMs;
           _animSessionId++;
@@ -1185,10 +1185,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                   ),
                   _buildStatRowTile(
                     icon: Icons.auto_stories_rounded,
-                    color: const Color(0xFF2B6E57),
-                    label: quranPages > 0
-                        ? 'آيات القرآن المقروءة ($quranPages صفحة)'
-                        : 'آيات القرآن المقروءة',
+                    color: const Color(0xFFB55D66),
+                    label: 'آيات القرآن المقروءة ($quranPages / 604 صفحة)',
                     value: quranAyahs,
                     textColor: textColor,
                     sessionId: sheetSession,
@@ -1500,7 +1498,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
           title: 'المصحف الشريف',
           sub: 'قراءة بلا نت',
           icon: Icons.auto_stories_rounded,
-          color: const Color(0xFF2B6E57),
+          color: const Color(0xFFB55D66),
           onTap: widget.onOpenQuran!,
         ),
       (
@@ -1915,13 +1913,16 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                         Expanded(
                           child: _buildGlowingStatRing(
                             label: 'القرآن',
-                            subLabel: '$_quranPagesRead صفحة',
+                            subLabel: '$_quranPagesRead / 604 ص',
                             count: _quranAyahsRead,
-                            baseGoal: 100,
+                            baseGoal: 6236,
+                            customProgress: _quranPagesRead <= 0
+                                ? 0.0
+                                : (_quranPagesRead / 604.0).clamp(0.03, 1.0),
                             diameter: 102,
                             withTicks: true,
                             icon: Icons.auto_stories_rounded,
-                            color: const Color(0xFF2B6E57),
+                            color: const Color(0xFFB55D66),
                             textColor: textColor,
                             isDark: isDark,
                             onTap: () {
@@ -2297,6 +2298,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     String? subLabel,
     required int count,
     required int baseGoal,
+    double? customProgress,
     required double diameter,
     required bool withTicks,
     required IconData icon,
@@ -2306,7 +2308,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     required VoidCallback onTap,
   }) {
     final safeCount = count < 0 ? 0 : count;
-    final double targetProgress = _dynamicRingTargetProgress(safeCount, baseGoal);
+    final double targetProgress = customProgress ??
+        _dynamicRingTargetProgress(safeCount, baseGoal);
     final int animDurationMs = safeCount == 0
         ? 450
         : (safeCount * 15).clamp(750, 1450);
