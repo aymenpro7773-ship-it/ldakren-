@@ -1,28 +1,29 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest_all.dart' as tz_data;
-import 'package:timezone/timezone.dart' as tz;
 
+import '../../services/notification_service.dart';
 import '../../theme/app_theme.dart';
 
 class QuranScreen extends StatefulWidget {
   final String fontFamily;
   final double appFontScale;
+  final bool isEmbeddedTab;
 
   const QuranScreen({
     super.key,
     required this.fontFamily,
     this.appFontScale = 1.0,
+    this.isEmbeddedTab = false,
   });
 
   @override
@@ -104,37 +105,56 @@ class _QuranSearchResult {
 }
 
 enum _BookmarkShape {
-  ribbon('شريط كلاسيكي'),
-  crescent('هلال'),
+  ribbon('شريط حريري'),
+  tassel('شرابة'),
+  crescent('هلال مجسّم'),
   star('نجمة إسلامية'),
-  flower('وردة'),
-  diamond('معيّن');
+  lantern('معيّن مزخرف');
 
   final String label;
   const _BookmarkShape(this.label);
 }
 
+enum _TafsirSource {
+  waseet('ar.waseet', 'التفسير الوسيط (مفصّل)'),
+  baghawi('ar.baghawi', 'تفسير البغوي (معاني وأثر)'),
+  qurtubi('ar.qurtubi', 'تفسير القرطبي (شامل)'),
+  muyassar('ar.muyassar', 'التفسير الميسر (مختصر)');
+
+  final String id;
+  final String label;
+  const _TafsirSource(this.id, this.label);
+}
+
 class _QuranScreenState extends State<QuranScreen> {
   static const int _totalPages = 604;
   static const int _maxCachedPages = 120;
-  static const int _wirdNotifId = 9201;
+  static const String _offlineAssetPath = 'assets/quran/quran_uthmani.json.gz';
 
   static const String _prefLastPage = 'quran_last_page_v1';
   static const String _prefBookmarkPage = 'quran_bookmark_page_v1';
   static const String _prefBookmarkAyah = 'quran_bookmark_ayah_v1';
   static const String _prefBookmarkShape = 'quran_bookmark_shape_v1';
   static const String _prefFontSize = 'quran_font_size_v1';
+  static const String _prefEyeDim = 'quran_eye_comfort_dim_v1';
+  static const String _prefTafsirSource = 'quran_tafsir_source_v1';
   static const String _prefHighlights = 'quran_ayah_highlights_v1';
   static const String _prefCachePrefix = 'quran_page_cache_v1_';
   static const String _prefCacheOrder = 'quran_page_cache_order_v1';
-  static const String _prefTafsirPrefix = 'quran_tafsir_cache_v1_';
+  static const String _prefTafsirPrefix = 'quran_tafsir_cache_v2_';
   static const String _prefWirdEnabled = 'quran_wird_reminder_enabled_v1';
   static const String _prefWirdHour = 'quran_wird_reminder_hour_v1';
   static const String _prefWirdMinute = 'quran_wird_reminder_minute_v1';
   static const String _prefWirdGoal = 'quran_wird_reminder_goal_v1';
+  static const String _prefPagesReadSet = 'quran_pages_read_set_v1';
+  static const String _prefTotalAyahsRead = 'quran_total_ayahs_read_v1';
 
   static const String _bismillahDisplay =
       'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
+
+  // لون صفحة المصحف أبيض عاجي هادئ مريح للعين بدل الأبيض الصارخ
+  static const Color _mushafPaper = Color(0xFFFAF6EE);
+  static const Color _mushafInk = Color(0xFF1F2220);
 
   static const List<int> _juzStartPages = <int>[
     1, 22, 42, 62, 82, 102, 121, 142, 162, 182,
@@ -259,6 +279,11 @@ class _QuranScreenState extends State<QuranScreen> {
     _SurahInfo(114, 'الناس', 6, 604, 'M'),
   ];
 
+  // فهرس المصحف الكامل دون إنترنت (يُفك ضغطه مرة واحدة من ملف 310KB فقط!)
+  static Map<int, List<_QuranAyah>>? _offlinePages;
+  static List<_QuranAyah>? _offlineAllAyahs;
+  static bool _offlineLoadAttempted = false;
+
   PageController? _pageController;
   SharedPreferences? _prefs;
   final Map<int, List<_QuranAyah>> _pageMemoryCache = <int, List<_QuranAyah>>{};
@@ -266,16 +291,28 @@ class _QuranScreenState extends State<QuranScreen> {
   final Set<int> _loadingPages = <int>{};
   final Map<String, TapGestureRecognizer> _ayahRecognizers =
       <String, TapGestureRecognizer>{};
+  final Map<String, LongPressGestureRecognizer> _ayahLongRecognizers =
+      <String, LongPressGestureRecognizer>{};
   final Map<String, int> _ayahHighlights = <String, int>{};
+  final Set<int> _pagesReadSet = <int>{};
+  final Map<int, Offset> _activePointers = <int, Offset>{};
+
+  double? _pinchBaseDist;
+  double? _pinchBaseFont;
+  bool _isPinching = false;
 
   int _currentPage = 1;
+  int _totalAyahsRead = 0;
   int? _bookmarkPage;
   String? _bookmarkAyahKey;
-  String? _selectedAyahKey;
-  _BookmarkShape _bookmarkShape = _BookmarkShape.ribbon;
+  _QuranAyah? _selectedAyah;
+  _BookmarkShape _bookmarkShape = _BookmarkShape.tassel;
+  _TafsirSource _tafsirSource = _TafsirSource.waseet;
   double _fontSize = 23.0;
+  double _eyeDimLevel = 0.08; // خفض سطوع دافئ لطيف افتراضياً لحماية العين
   bool _showChrome = true;
   bool _prefsLoaded = false;
+  bool _offlineReady = false;
 
   bool _wirdEnabled = false;
   TimeOfDay _wirdTime = const TimeOfDay(hour: 7, minute: 30);
@@ -350,20 +387,75 @@ class _QuranScreenState extends State<QuranScreen> {
     return match;
   }
 
+  Color _calmThemeAccent(Color raw) {
+    // تهدئة تشبع اللون المختار قليلاً ليكون مريحاً للعين في القراءة الطويلة
+    final hsl = HSLColor.fromColor(raw);
+    final calmerSat = hsl.saturation.clamp(0.0, 0.56);
+    final calmerLight = hsl.lightness.clamp(0.28, 0.46);
+    return hsl.withSaturation(calmerSat).withLightness(calmerLight).toColor();
+  }
+
   @override
   void initState() {
     super.initState();
     _initStateAsync();
   }
 
+  Future<void> _tryLoadOfflineBundle() async {
+    if (_offlinePages != null) {
+      _offlineReady = true;
+      return;
+    }
+    if (_offlineLoadAttempted) return;
+    _offlineLoadAttempted = true;
+    try {
+      final bd = await rootBundle.load(_offlineAssetPath);
+      final compressed = bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
+      final rawBytes = gzip.decode(compressed);
+      final decoded = jsonDecode(utf8.decode(rawBytes));
+      if (decoded is List && decoded.isNotEmpty) {
+        final byPage = <int, List<_QuranAyah>>{};
+        final all = <_QuranAyah>[];
+        for (final row in decoded) {
+          if (row is List && row.length >= 6) {
+            final sNum = (row[1] as num).toInt();
+            final pNum = (row[4] as num).toInt();
+            final ayah = _QuranAyah(
+              globalNumber: (row[0] as num).toInt(),
+              surahNumber: sNum,
+              surahName: _surahByNumber(sNum).name,
+              numberInSurah: (row[2] as num).toInt(),
+              juz: (row[3] as num).toInt(),
+              page: pNum,
+              text: (row[5] as String?) ?? '',
+            );
+            byPage.putIfAbsent(pNum, () => <_QuranAyah>[]).add(ayah);
+            all.add(ayah);
+          }
+        }
+        _offlinePages = byPage;
+        _offlineAllAyahs = all;
+        _offlineReady = true;
+        _pageMemoryCache.addAll(byPage);
+      }
+    } catch (_) {
+      // إذا لم يُضف ملف assets/quran/quran_uthmani.json.gz بعد، يعمل التطبيق تلقائياً عبر الإنترنت والتخزين المؤقت
+    }
+  }
+
   Future<void> _initStateAsync() async {
     final prefs = await SharedPreferences.getInstance();
+    await _tryLoadOfflineBundle();
+
     final savedPage = (prefs.getInt(_prefLastPage) ?? 1).clamp(1, _totalPages);
     final bmPage = prefs.getInt(_prefBookmarkPage);
     final bmAyah = prefs.getString(_prefBookmarkAyah);
-    final shapeIdx =
-        (prefs.getInt(_prefBookmarkShape) ?? 0).clamp(0, _BookmarkShape.values.length - 1);
-    final savedFontSize = (prefs.getDouble(_prefFontSize) ?? 23.0).clamp(17.0, 38.0);
+    final shapeIdx = (prefs.getInt(_prefBookmarkShape) ?? 1)
+        .clamp(0, _BookmarkShape.values.length - 1);
+    final tafsirIdx = (prefs.getInt(_prefTafsirSource) ?? 0)
+        .clamp(0, _TafsirSource.values.length - 1);
+    final savedFontSize = (prefs.getDouble(_prefFontSize) ?? 23.0).clamp(17.0, 40.0);
+    final savedEyeDim = (prefs.getDouble(_prefEyeDim) ?? 0.08).clamp(0.0, 0.52);
 
     final rawHighlights = prefs.getString(_prefHighlights);
     if (rawHighlights != null && rawHighlights.isNotEmpty) {
@@ -376,6 +468,15 @@ class _QuranScreenState extends State<QuranScreen> {
         }
       } catch (_) {}
     }
+
+    final savedPagesList = prefs.getStringList(_prefPagesReadSet) ?? const <String>[];
+    for (final p in savedPagesList) {
+      final parsed = int.tryParse(p);
+      if (parsed != null && parsed >= 1 && parsed <= _totalPages) {
+        _pagesReadSet.add(parsed);
+      }
+    }
+    _totalAyahsRead = prefs.getInt(_prefTotalAyahsRead) ?? 0;
 
     final wirdEnabled = prefs.getBool(_prefWirdEnabled) ?? false;
     final wirdHour = (prefs.getInt(_prefWirdHour) ?? 7).clamp(0, 23);
@@ -391,7 +492,9 @@ class _QuranScreenState extends State<QuranScreen> {
       _bookmarkPage = bmPage;
       _bookmarkAyahKey = bmAyah;
       _bookmarkShape = _BookmarkShape.values[shapeIdx];
+      _tafsirSource = _TafsirSource.values[tafsirIdx];
       _fontSize = savedFontSize;
+      _eyeDimLevel = savedEyeDim;
       _wirdEnabled = wirdEnabled;
       _wirdTime = TimeOfDay(hour: wirdHour, minute: wirdMinute);
       _wirdGoal = wirdGoal;
@@ -401,6 +504,25 @@ class _QuranScreenState extends State<QuranScreen> {
     unawaited(_ensurePageLoaded(savedPage));
     if (savedPage + 1 <= _totalPages) unawaited(_ensurePageLoaded(savedPage + 1));
     if (savedPage - 1 >= 1) unawaited(_ensurePageLoaded(savedPage - 1));
+    _recordPageVisited(savedPage);
+  }
+
+  void _recordPageVisited(int page) {
+    if (_pagesReadSet.contains(page)) return;
+    final ayahs = _pageMemoryCache[page];
+    if (ayahs == null || ayahs.isEmpty) return;
+    _pagesReadSet.add(page);
+    _totalAyahsRead += ayahs.length;
+    final prefs = _prefs;
+    if (prefs != null) {
+      unawaited(
+        prefs.setStringList(
+          _prefPagesReadSet,
+          _pagesReadSet.map((p) => p.toString()).toList(),
+        ),
+      );
+      unawaited(prefs.setInt(_prefTotalAyahsRead, _totalAyahsRead));
+    }
   }
 
   @override
@@ -409,25 +531,60 @@ class _QuranScreenState extends State<QuranScreen> {
       rec.dispose();
     }
     _ayahRecognizers.clear();
+    for (final rec in _ayahLongRecognizers.values) {
+      rec.dispose();
+    }
+    _ayahLongRecognizers.clear();
     _pageController?.dispose();
     super.dispose();
   }
 
-  TapGestureRecognizer _recognizerFor(_QuranAyah ayah, Color primary) {
+  TapGestureRecognizer _tapRecognizerFor(_QuranAyah ayah) {
     final existing = _ayahRecognizers[ayah.key];
     if (existing != null) {
-      existing.onTap = () => _onAyahTapped(ayah, primary);
+      existing.onTap = () => _onAyahSingleTap(ayah);
       return existing;
     }
-    final rec = TapGestureRecognizer()
-      ..onTap = () => _onAyahTapped(ayah, primary);
+    final rec = TapGestureRecognizer()..onTap = () => _onAyahSingleTap(ayah);
     _ayahRecognizers[ayah.key] = rec;
     return rec;
   }
 
+  LongPressGestureRecognizer _longRecognizerFor(_QuranAyah ayah, Color primary) {
+    final existing = _ayahLongRecognizers[ayah.key];
+    if (existing != null) {
+      existing.onLongPress = () => _openAyahDetailsSheet(ayah, primary);
+      return existing;
+    }
+    final rec = LongPressGestureRecognizer()
+      ..onLongPress = () => _openAyahDetailsSheet(ayah, primary);
+    _ayahLongRecognizers[ayah.key] = rec;
+    return rec;
+  }
+
+  // اللمسة الواحدة تلوّن الآية فقط موضع يدك وتُظهر شريطاً بسيطاً بالأسفل دون مقاطعة القراءة!
+  void _onAyahSingleTap(_QuranAyah ayah) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (_selectedAyah?.key == ayah.key) {
+        _selectedAyah = null;
+      } else {
+        _selectedAyah = ayah;
+      }
+    });
+  }
+
   Future<void> _ensurePageLoaded(int page, {bool forceRetry = false}) async {
     if (page < 1 || page > _totalPages) return;
-    if (!forceRetry && _pageMemoryCache.containsKey(page)) return;
+    if (_offlinePages != null && _offlinePages!.containsKey(page)) {
+      _pageMemoryCache[page] = _offlinePages![page]!;
+      _recordPageVisited(page);
+      return;
+    }
+    if (!forceRetry && _pageMemoryCache.containsKey(page)) {
+      _recordPageVisited(page);
+      return;
+    }
     if (_loadingPages.contains(page)) return;
 
     _loadingPages.add(page);
@@ -451,6 +608,7 @@ class _QuranScreenState extends State<QuranScreen> {
             if (parsed.isNotEmpty) {
               _pageMemoryCache[page] = parsed;
               _pageErrors.remove(page);
+              if (page == _currentPage) _recordPageVisited(page);
               if (mounted) setState(() {});
               return;
             }
@@ -491,10 +649,12 @@ class _QuranScreenState extends State<QuranScreen> {
 
       _pageMemoryCache[page] = ayahs;
       _pageErrors.remove(page);
+      if (page == _currentPage) _recordPageVisited(page);
       unawaited(_persistPageCache(prefs, page, ayahs));
       if (mounted) setState(() {});
     } catch (_) {
-      _pageErrors[page] = 'تعذر تحميل الصفحة الآن.\nتحقق من الاتصال بالإنترنت ثم أعد المحاولة.';
+      _pageErrors[page] =
+          'تعذر تحميل الصفحة الآن.\nتحقق من الاتصال بالإنترنت أو تأكد من إضافة ملف المصحف المحلي.';
       if (mounted) setState(() {});
     } finally {
       _loadingPages.remove(page);
@@ -523,16 +683,16 @@ class _QuranScreenState extends State<QuranScreen> {
     } catch (_) {}
   }
 
-  Future<String> _fetchTafsir(_QuranAyah ayah) async {
+  Future<String> _fetchTafsir(_QuranAyah ayah, _TafsirSource source) async {
     final prefs = _prefs ?? await SharedPreferences.getInstance();
-    final cacheKey = '$_prefTafsirPrefix${ayah.key}';
+    final cacheKey = '$_prefTafsirPrefix${source.id}_${ayah.key}';
     final cached = prefs.getString(cacheKey);
     if (cached != null && cached.isNotEmpty) return cached;
 
     final uri = Uri.parse(
-      'https://api.alquran.cloud/v1/ayah/${ayah.surahNumber}:${ayah.numberInSurah}/ar.muyassar',
+      'https://api.alquran.cloud/v1/ayah/${ayah.surahNumber}:${ayah.numberInSurah}/${source.id}',
     );
-    final res = await http.get(uri).timeout(const Duration(seconds: 10));
+    final res = await http.get(uri).timeout(const Duration(seconds: 12));
     if (res.statusCode != 200) {
       throw Exception('تعذر جلب التفسير');
     }
@@ -574,93 +734,139 @@ class _QuranScreenState extends State<QuranScreen> {
     );
   }
 
-  void _jumpToPage(int page, {String? highlightAyahKey}) {
+  void _jumpToPage(int page, {_QuranAyah? selectAyah}) {
     final target = page.clamp(1, _totalPages);
     setState(() {
       _currentPage = target;
-      if (highlightAyahKey != null) {
-        _selectedAyahKey = highlightAyahKey;
-      }
+      _selectedAyah = selectAyah;
     });
     _pageController?.jumpToPage(target - 1);
     _prefs?.setInt(_prefLastPage, target);
     unawaited(_ensurePageLoaded(target));
     if (target + 1 <= _totalPages) unawaited(_ensurePageLoaded(target + 1));
     if (target - 1 >= 1) unawaited(_ensurePageLoaded(target - 1));
+    _recordPageVisited(target);
   }
 
-  Future<void> _scheduleQuranWirdReminder() async {
+  Future<void> _saveAndScheduleQuranWird(Color calmPrimary) async {
     final prefs = _prefs ?? await SharedPreferences.getInstance();
     await prefs.setBool(_prefWirdEnabled, _wirdEnabled);
     await prefs.setInt(_prefWirdHour, _wirdTime.hour);
     await prefs.setInt(_prefWirdMinute, _wirdTime.minute);
     await prefs.setString(_prefWirdGoal, _wirdGoal);
 
-    try {
-      final plugin = FlutterLocalNotificationsPlugin();
-      await plugin.cancel(_wirdNotifId);
-      if (!_wirdEnabled) return;
-
-      try {
-        tz_data.initializeTimeZones();
-      } catch (_) {}
-
-      final now = tz.TZDateTime.now(tz.local);
-      var scheduled = tz.TZDateTime(
-        tz.local,
-        now.year,
-        now.month,
-        now.day,
-        _wirdTime.hour,
-        _wirdTime.minute,
-      );
-      if (!scheduled.isAfter(now)) {
-        scheduled = scheduled.add(const Duration(days: 1));
-      }
-
-      final details = NotificationDetails(
-        android: AndroidNotificationDetails(
-          'azkari_quran_wird_v1',
-          'تذكير ورد القرآن',
-          channelDescription: 'تنبيه يومي لطيف لمتابعة ورد القرآن الكريم',
-          importance: Importance.high,
-          priority: Priority.high,
-          color: Theme.of(context).colorScheme.primary,
-          autoCancel: true,
-        ),
-        iOS: const DarwinNotificationDetails(),
-      );
-
-      await plugin.zonedSchedule(
-        _wirdNotifId,
-        'موعد ورد القرآن الكريم',
-        'حان وقت وردك اليومي ($_wirdGoal) — الصفحة ${_toArabicDigits(_bookmarkPage ?? _currentPage)}',
-        scheduled,
-        details,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-        matchDateTimeComponents: DateTimeComponents.time,
-        payload: 'dismiss_route:/quran',
-      );
-    } catch (_) {
-      // يظل الإعداد محفوظاً حتى لو تعذر الإشعار في المتصفح
-    }
+    await NotificationService.scheduleQuranWirdReminder(
+      enabled: _wirdEnabled,
+      hour: _wirdTime.hour,
+      minute: _wirdTime.minute,
+      goal: _wirdGoal,
+      page: _bookmarkPage ?? _currentPage,
+      colorValue: calmPrimary.value,
+    );
   }
 
-  void _onAyahTapped(_QuranAyah ayah, Color primary) {
-    HapticFeedback.selectionClick();
-    setState(() => _selectedAyahKey = ayah.key);
+  void _openColorPickerForAyah(_QuranAyah ayah, Color primary) {
+    final swatches = <({Color color, String label})>[
+      (color: const Color(0xFFD9B24C), label: 'ذهبي هادئ'),
+      (color: primary, label: 'لون السمة'),
+      (color: const Color(0xFF4F8E72), label: 'أخضر مريح'),
+      (color: const Color(0xFF5A86AD), label: 'أزرق سماوي'),
+      (color: const Color(0xFFAD6D83), label: 'وردي هادئ'),
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final bg = isDark ? const Color(0xFF141D2B) : const Color(0xFFFAF7F1);
+        final ink = isDark ? const Color(0xFFE8EEF4) : const Color(0xFF222B27);
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: Container(
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+              border: Border(top: BorderSide(color: primary.withOpacity(0.5), width: 2)),
+            ),
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 26),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'تلوين الآية ${_toArabicDigits(ayah.numberInSurah)} من سورة ${_surahByNumber(ayah.surahNumber).name}',
+                  style: AppTheme.resolveFontStyle(
+                    widget.fontFamily,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: ink,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    ...swatches.map((sw) {
+                      final int val = sw.color.withOpacity(0.28).value;
+                      final active = _ayahHighlights[ayah.key] == val;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () async {
+                          setState(() {
+                            _ayahHighlights[ayah.key] = val;
+                          });
+                          await _saveHighlights();
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: sw.color.withOpacity(0.26),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: active ? sw.color : primary.withOpacity(0.22),
+                              width: active ? 2.4 : 1.1,
+                            ),
+                          ),
+                          child: Text(
+                            sw.label,
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: ink,
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        setState(() {
+                          _ayahHighlights.remove(ayah.key);
+                        });
+                        await _saveHighlights();
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
+                      icon: const Icon(Icons.format_color_reset_rounded, size: 18),
+                      label: const Text('إزالة التلوين'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 
+  void _openAyahDetailsSheet(_QuranAyah ayah, Color primary) {
     final surahInfo = _surahByNumber(ayah.surahNumber);
     final cleanText = _cleanAyahText(ayah);
-    final swatches = <({Color color, String label})>[
-      (color: const Color(0xFFF5C542), label: 'ذهبي'),
-      (color: primary, label: 'السمة'),
-      (color: const Color(0xFF10B981), label: 'أخضر'),
-      (color: const Color(0xFF3B82F6), label: 'أزرق'),
-      (color: const Color(0xFFEC4899), label: 'وردي'),
-    ];
+    _TafsirSource activeSource = _tafsirSource;
+    Future<String> tafsirFuture = _fetchTafsir(ayah, activeSource);
 
     showModalBottomSheet<void>(
       context: context,
@@ -668,19 +874,16 @@ class _QuranScreenState extends State<QuranScreen> {
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
-        final sheetBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-        final textColor = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1B2420);
-        final subColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF5C6B64);
+        final sheetBg = isDark ? const Color(0xFF141D2B) : const Color(0xFFFAF7F1);
+        final textColor = isDark ? const Color(0xFFE8EEF4) : const Color(0xFF222B27);
+        final subColor = isDark ? const Color(0xFF91A0B2) : const Color(0xFF5F6E67);
 
         return Directionality(
           textDirection: TextDirection.rtl,
           child: StatefulBuilder(
             builder: (ctx, setSheetState) {
-              final currentHighlight = _ayahHighlights[ayah.key];
               return Container(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(ctx).size.height * 0.78,
-                ),
+                height: MediaQuery.of(ctx).size.height * 0.80,
                 decoration: BoxDecoration(
                   color: sheetBg,
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
@@ -688,9 +891,8 @@ class _QuranScreenState extends State<QuranScreen> {
                     top: BorderSide(color: primary.withOpacity(0.55), width: 2.2),
                   ),
                 ),
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Center(
@@ -707,14 +909,10 @@ class _QuranScreenState extends State<QuranScreen> {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
                             color: primary.withOpacity(0.12),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: primary.withOpacity(0.35)),
                           ),
                           child: Text(
                             'سورة ${surahInfo.name} • آية ${_toArabicDigits(ayah.numberInSurah)}',
@@ -737,7 +935,6 @@ class _QuranScreenState extends State<QuranScreen> {
                                     '﴿$cleanText﴾ [سورة ${surahInfo.name}: ${ayah.numberInSurah}]',
                               ),
                             );
-                            Navigator.pop(sheetCtx);
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
                                 behavior: SnackBarBehavior.floating,
@@ -757,14 +954,11 @@ class _QuranScreenState extends State<QuranScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: _mushafPaper,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: primary.withOpacity(0.28)),
                       ),
@@ -772,163 +966,91 @@ class _QuranScreenState extends State<QuranScreen> {
                         '$cleanText ﴿${_toArabicDigits(ayah.numberInSurah)}﴾',
                         textAlign: TextAlign.center,
                         style: GoogleFonts.amiri(
-                          fontSize: 21,
-                          height: 1.9,
-                          color: const Color(0xFF1A1A1A),
+                          fontSize: 20.5,
+                          height: 1.85,
+                          color: _mushafInk,
                         ),
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Text(
-                      'تلوين الآية',
-                      style: AppTheme.resolveFontStyle(
-                        widget.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13 * widget.appFontScale,
-                        color: textColor,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        ...swatches.map((sw) {
-                          final int val = sw.color.withOpacity(0.32).value;
-                          final isActive = currentHighlight == val;
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(99),
-                            onTap: () async {
-                              setState(() {
-                                _ayahHighlights[ayah.key] = val;
-                              });
-                              setSheetState(() {});
-                              await _saveHighlights();
-                            },
-                            child: Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: sw.color.withOpacity(0.35),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: isActive ? sw.color : primary.withOpacity(0.25),
-                                  width: isActive ? 2.8 : 1.2,
-                                ),
-                              ),
-                              child: isActive
-                                  ? Icon(Icons.check_rounded, size: 18, color: textColor)
-                                  : null,
-                            ),
-                          );
-                        }),
-                        TextButton.icon(
-                          onPressed: currentHighlight == null
-                              ? null
-                              : () async {
-                                  setState(() {
-                                    _ayahHighlights.remove(ayah.key);
-                                  });
-                                  setSheetState(() {});
-                                  await _saveHighlights();
-                                },
-                          icon: const Icon(Icons.format_color_reset_rounded, size: 18),
-                          label: Text(
-                            'إزالة',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primary,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 11),
-                      ),
-                      onPressed: () async {
-                        await _saveBookmark(ayah.page, ayah.key);
-                        if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                      },
-                      icon: CustomPaint(
-                        size: const Size(18, 18),
-                        painter: _BookmarkIconPainter(
-                          shape: _bookmarkShape,
-                          color: Colors.white,
-                          filled: true,
-                        ),
-                      ),
-                      label: Text(
-                        'وضع علامة المصحف عند هذه الآية',
-                        style: AppTheme.resolveFontStyle(
-                          widget.fontFamily,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13.5,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Icon(Icons.menu_book_rounded, size: 18, color: primary),
-                        const SizedBox(width: 6),
-                        Text(
-                          'التفسير الميسر والمعاني',
-                          style: AppTheme.resolveFontStyle(
-                            widget.fontFamily,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14 * widget.appFontScale,
-                            color: textColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: FutureBuilder<String>(
-                          future: _fetchTafsir(ayah),
-                          builder: (ctx, snap) {
-                            if (snap.connectionState == ConnectionState.waiting) {
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 18),
-                                child: Center(
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.2,
-                                    color: primary,
-                                  ),
-                                ),
-                              );
-                            }
-                            if (snap.hasError) {
-                              return Text(
-                                'تعذر تحميل التفسير حالياً. تأكد من الاتصال بالإنترنت.',
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: _TafsirSource.values.map((src) {
+                          final active = activeSource == src;
+                          return Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: ChoiceChip(
+                              label: Text(
+                                src.label,
                                 style: AppTheme.resolveFontStyle(
                                   widget.fontFamily,
-                                  fontSize: 13,
-                                  color: subColor,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: active ? Colors.white : textColor,
+                                ),
+                              ),
+                              selected: active,
+                              selectedColor: primary,
+                              onSelected: (_) {
+                                setSheetState(() {
+                                  activeSource = src;
+                                  tafsirFuture = _fetchTafsir(ayah, src);
+                                });
+                                setState(() => _tafsirSource = src);
+                                _prefs?.setInt(_prefTafsirSource, src.index);
+                              },
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1A2432) : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: primary.withOpacity(0.16)),
+                        ),
+                        child: SingleChildScrollView(
+                          child: FutureBuilder<String>(
+                            future: tafsirFuture,
+                            builder: (ctx, snap) {
+                              if (snap.connectionState == ConnectionState.waiting) {
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 28),
+                                  child: Center(
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.3,
+                                      color: primary,
+                                    ),
+                                  ),
+                                );
+                              }
+                              if (snap.hasError) {
+                                return Text(
+                                  'تعذر تحميل ${activeSource.label} حالياً. تأكد من الاتصال بالإنترنت ثم جرّب التبديل أو إعادة الفتح.',
+                                  style: AppTheme.resolveFontStyle(
+                                    widget.fontFamily,
+                                    fontSize: 13.5,
+                                    color: subColor,
+                                  ),
+                                );
+                              }
+                              return SelectableText(
+                                snap.data ?? '',
+                                textAlign: TextAlign.justify,
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 15 * widget.appFontScale,
+                                  height: 1.95,
+                                  color: textColor,
                                 ),
                               );
-                            }
-                            return Text(
-                              snap.data ?? '',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 14.5 * widget.appFontScale,
-                                height: 1.85,
-                                color: textColor,
-                              ),
-                            );
-                          },
+                            },
+                          ),
                         ),
                       ),
                     ),
@@ -939,20 +1061,39 @@ class _QuranScreenState extends State<QuranScreen> {
           ),
         );
       },
-    ).whenComplete(() {
-      if (mounted && _selectedAyahKey == ayah.key) {
-        setState(() => _selectedAyahKey = null);
+    );
+  }
+
+  List<_QuranSearchResult> _searchOffline(String query) {
+    final all = _offlineAllAyahs;
+    if (all == null || all.isEmpty) return const [];
+    final q = _stripTashkeel(query);
+    if (q.length < 2) return const [];
+    final results = <_QuranSearchResult>[];
+    for (final a in all) {
+      if (_stripTashkeel(a.text).contains(q)) {
+        results.add(
+          _QuranSearchResult(
+            surahNumber: a.surahNumber,
+            surahName: a.surahName,
+            numberInSurah: a.numberInSurah,
+            page: a.page,
+            text: _cleanAyahText(a),
+          ),
+        );
+        if (results.length >= 60) break;
       }
-    });
+    }
+    return results;
   }
 
   void _openMenuSheet({int initialTab = 0}) {
-    final primary = Theme.of(context).colorScheme.primary;
+    final primary = _calmThemeAccent(Theme.of(context).colorScheme.primary);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final sheetBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFFBF9F5);
-    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final textColor = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1B2420);
-    final subColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF5C6B64);
+    final sheetBg = isDark ? const Color(0xFF141D2B) : const Color(0xFFF3EFE6);
+    final cardBg = isDark ? const Color(0xFF1C2738) : const Color(0xFFFAF8F3);
+    final textColor = isDark ? const Color(0xFFE8EEF4) : const Color(0xFF222B27);
+    final subColor = isDark ? const Color(0xFF91A0B2) : const Color(0xFF5F6E67);
 
     final searchCtrl = TextEditingController();
     final pageJumpCtrl = TextEditingController(text: _currentPage.toString());
@@ -960,7 +1101,7 @@ class _QuranScreenState extends State<QuranScreen> {
     String surahFilter = '';
     bool isSearchingApi = false;
     String? searchError;
-    List<_QuranSearchResult> apiResults = const [];
+    List<_QuranSearchResult> searchResults = const [];
 
     showModalBottomSheet<void>(
       context: context,
@@ -975,11 +1116,24 @@ class _QuranScreenState extends State<QuranScreen> {
                 final q = raw.trim();
                 if (q.isEmpty) {
                   setSheetState(() {
-                    apiResults = const [];
+                    searchResults = const [];
                     searchError = null;
                   });
                   return;
                 }
+                // بحث فوري بدون إنترنت إذا كان المصحف المضمّن متاحاً
+                if (_offlineAllAyahs != null && _offlineAllAyahs!.isNotEmpty) {
+                  final local = _searchOffline(q);
+                  setSheetState(() {
+                    searchResults = local;
+                    searchError = local.isEmpty
+                        ? 'لم يتم العثور على آيات مطابقة لـ "$q".'
+                        : null;
+                    isSearchingApi = false;
+                  });
+                  return;
+                }
+
                 setSheetState(() {
                   isSearchingApi = true;
                   searchError = null;
@@ -1000,27 +1154,26 @@ class _QuranScreenState extends State<QuranScreen> {
                           final surahMap = m['surah'] is Map ? m['surah'] as Map : const {};
                           final sNum = (surahMap['number'] as num?)?.toInt() ?? 1;
                           final aNum = (m['numberInSurah'] as num?)?.toInt() ?? 1;
-                          final pageNum = _estimatePageForAyah(sNum, aNum);
                           results.add(
                             _QuranSearchResult(
                               surahNumber: sNum,
                               surahName: _surahByNumber(sNum).name,
                               numberInSurah: aNum,
-                              page: pageNum,
+                              page: _estimatePageForAyah(sNum, aNum),
                               text: (m['text'] as String?) ?? '',
                             ),
                           );
                         }
                       }
                       setSheetState(() {
-                        apiResults = results;
+                        searchResults = results;
                         isSearchingApi = false;
                       });
                       return;
                     }
                   }
                   setSheetState(() {
-                    apiResults = const [];
+                    searchResults = const [];
                     searchError = 'لم يتم العثور على آيات مطابقة لـ "$q".';
                     isSearchingApi = false;
                   });
@@ -1041,12 +1194,12 @@ class _QuranScreenState extends State<QuranScreen> {
                     }).toList();
 
               return Container(
-                height: MediaQuery.of(ctx).size.height * 0.84,
+                height: MediaQuery.of(ctx).size.height * 0.85,
                 decoration: BoxDecoration(
                   color: sheetBg,
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
                   border: Border(
-                    top: BorderSide(color: primary.withOpacity(0.6), width: 2.2),
+                    top: BorderSide(color: primary.withOpacity(0.55), width: 2.2),
                   ),
                 ),
                 child: Column(
@@ -1060,7 +1213,45 @@ class _QuranScreenState extends State<QuranScreen> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Row(
+                        children: [
+                          Icon(Icons.auto_stories_rounded, size: 16, color: primary),
+                          const SizedBox(width: 6),
+                          Text(
+                            'إحصائياتك: ${_toArabicDigits(_totalAyahsRead)} آية • ${_toArabicDigits(_pagesReadSet.length)} صفحة',
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: primary,
+                            ),
+                          ),
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: _offlineReady
+                                  ? const Color(0xFF2B6E57).withOpacity(0.14)
+                                  : primary.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              _offlineReady ? 'بدون إنترنت' : 'تخزين مؤقت',
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       child: Row(
@@ -1114,10 +1305,7 @@ class _QuranScreenState extends State<QuranScreen> {
                                       borderRadius: BorderRadius.circular(14),
                                       onTap: () {
                                         Navigator.pop(sheetCtx);
-                                        _jumpToPage(
-                                          _bookmarkPage!,
-                                          highlightAyahKey: _bookmarkAyahKey,
-                                        );
+                                        _jumpToPage(_bookmarkPage!);
                                       },
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(
@@ -1128,17 +1316,19 @@ class _QuranScreenState extends State<QuranScreen> {
                                           color: primary.withOpacity(0.11),
                                           borderRadius: BorderRadius.circular(14),
                                           border: Border.all(
-                                            color: primary.withOpacity(0.4),
+                                            color: primary.withOpacity(0.38),
                                           ),
                                         ),
                                         child: Row(
                                           children: [
-                                            CustomPaint(
-                                              size: const Size(22, 22),
-                                              painter: _BookmarkIconPainter(
-                                                shape: _bookmarkShape,
-                                                color: primary,
-                                                filled: true,
+                                            SizedBox(
+                                              width: 24,
+                                              height: 36,
+                                              child: CustomPaint(
+                                                painter: _HangingBookmark3DPainter(
+                                                  shape: _bookmarkShape,
+                                                  primary: primary,
+                                                ),
                                               ),
                                             ),
                                             const SizedBox(width: 10),
@@ -1179,9 +1369,6 @@ class _QuranScreenState extends State<QuranScreen> {
                                             isDense: true,
                                             border: OutlineInputBorder(
                                               borderRadius: BorderRadius.circular(12),
-                                              borderSide: BorderSide(
-                                                color: primary.withOpacity(0.25),
-                                              ),
                                             ),
                                           ),
                                         ),
@@ -1226,10 +1413,6 @@ class _QuranScreenState extends State<QuranScreen> {
                                       final s = filteredSurahs[idx];
                                       return ListTile(
                                         dense: true,
-                                        contentPadding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 2,
-                                        ),
                                         leading: SizedBox(
                                           width: 36,
                                           height: 36,
@@ -1362,7 +1545,9 @@ class _QuranScreenState extends State<QuranScreen> {
                                           textInputAction: TextInputAction.search,
                                           onSubmitted: runSearch,
                                           decoration: InputDecoration(
-                                            hintText: 'اكتب كلمة أو جزءاً من آية...',
+                                            hintText: _offlineReady
+                                                ? 'بحث فوري في كامل القرآن (بدون نت)...'
+                                                : 'اكتب كلمة أو جزءاً من آية...',
                                             prefixIcon: Icon(Icons.search_rounded, color: primary),
                                             filled: true,
                                             fillColor: cardBg,
@@ -1419,13 +1604,13 @@ class _QuranScreenState extends State<QuranScreen> {
                                   else
                                     Expanded(
                                       child: ListView.separated(
-                                        itemCount: apiResults.length,
+                                        itemCount: searchResults.length,
                                         separatorBuilder: (_, __) => Divider(
                                           height: 1,
                                           color: primary.withOpacity(0.12),
                                         ),
                                         itemBuilder: (_, idx) {
-                                          final r = apiResults[idx];
+                                          final r = searchResults[idx];
                                           return ListTile(
                                             contentPadding: const EdgeInsets.symmetric(
                                               horizontal: 6,
@@ -1452,28 +1637,26 @@ class _QuranScreenState extends State<QuranScreen> {
                                             ),
                                             onTap: () async {
                                               int exactPage = r.page;
-                                              try {
-                                                final uri = Uri.parse(
-                                                  'https://api.alquran.cloud/v1/ayah/${r.surahNumber}:${r.numberInSurah}/quran-uthmani',
-                                                );
-                                                final resp = await http
-                                                    .get(uri)
-                                                    .timeout(const Duration(seconds: 5));
-                                                if (resp.statusCode == 200) {
-                                                  final decoded = jsonDecode(resp.body);
-                                                  final p = (decoded['data']?['page'] as num?)?.toInt();
-                                                  if (p != null && p >= 1 && p <= _totalPages) {
-                                                    exactPage = p;
+                                              if (_offlinePages == null) {
+                                                try {
+                                                  final uri = Uri.parse(
+                                                    'https://api.alquran.cloud/v1/ayah/${r.surahNumber}:${r.numberInSurah}/quran-uthmani',
+                                                  );
+                                                  final resp = await http
+                                                      .get(uri)
+                                                      .timeout(const Duration(seconds: 5));
+                                                  if (resp.statusCode == 200) {
+                                                    final decoded = jsonDecode(resp.body);
+                                                    final p = (decoded['data']?['page'] as num?)?.toInt();
+                                                    if (p != null && p >= 1 && p <= _totalPages) {
+                                                      exactPage = p;
+                                                    }
                                                   }
-                                                }
-                                              } catch (_) {}
+                                                } catch (_) {}
+                                              }
                                               if (!sheetCtx.mounted) return;
                                               Navigator.pop(sheetCtx);
-                                              _jumpToPage(
-                                                exactPage,
-                                                highlightAyahKey:
-                                                    '${r.surahNumber}:${r.numberInSurah}',
-                                              );
+                                              _jumpToPage(exactPage);
                                             },
                                           );
                                         },
@@ -1484,7 +1667,7 @@ class _QuranScreenState extends State<QuranScreen> {
                             );
                           }
 
-                          // تبويب الضبط: حجم الخط + شكل العلامة + تذكير ورد القرآن
+                          // تبويب الضبط: حجم الخط + خفض السطوع لراحة العين + شكل الخيط 3D + التذكير
                           const goals = <String>[
                             'صفحة يومياً',
                             'صفحتان يومياً',
@@ -1510,11 +1693,11 @@ class _QuranScreenState extends State<QuranScreen> {
                                         Icon(Icons.format_size_rounded, color: primary),
                                         const SizedBox(width: 8),
                                         Text(
-                                          'حجم خط المصحف',
+                                          'حجم الخط (يمكنك أيضاً التكبير بالإصبعين)',
                                           style: AppTheme.resolveFontStyle(
                                             widget.fontFamily,
                                             fontWeight: FontWeight.bold,
-                                            fontSize: 14.5,
+                                            fontSize: 13.5,
                                             color: textColor,
                                           ),
                                         ),
@@ -1532,8 +1715,8 @@ class _QuranScreenState extends State<QuranScreen> {
                                     Slider(
                                       value: _fontSize,
                                       min: 17.0,
-                                      max: 38.0,
-                                      divisions: 21,
+                                      max: 40.0,
+                                      divisions: 23,
                                       activeColor: primary,
                                       onChanged: (v) {
                                         setState(() => _fontSize = v);
@@ -1541,22 +1724,41 @@ class _QuranScreenState extends State<QuranScreen> {
                                         _prefs?.setDouble(_prefFontSize, v);
                                       },
                                     ),
-                                    Container(
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: primary.withOpacity(0.25)),
-                                      ),
-                                      child: Text(
-                                        '$_bismillahDisplay ﴿١﴾',
-                                        textAlign: TextAlign.center,
-                                        style: GoogleFonts.amiri(
-                                          fontSize: _fontSize,
-                                          height: 1.7,
-                                          color: const Color(0xFF1A1A1A),
+                                    const Divider(height: 16),
+                                    Row(
+                                      children: [
+                                        Icon(Icons.brightness_6_outlined, color: primary),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'راحة العين (تهدئة السطوع)',
+                                          style: AppTheme.resolveFontStyle(
+                                            widget.fontFamily,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13.5,
+                                            color: textColor,
+                                          ),
                                         ),
-                                      ),
+                                        const Spacer(),
+                                        Text(
+                                          '${_toArabicDigits((_eyeDimLevel * 100).round())}%',
+                                          style: AppTheme.resolveFontStyle(
+                                            widget.fontFamily,
+                                            fontWeight: FontWeight.bold,
+                                            color: primary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Slider(
+                                      value: _eyeDimLevel,
+                                      min: 0.0,
+                                      max: 0.52,
+                                      activeColor: primary,
+                                      onChanged: (v) {
+                                        setState(() => _eyeDimLevel = v);
+                                        setSheetState(() {});
+                                        _prefs?.setDouble(_prefEyeDim, v);
+                                      },
                                     ),
                                   ],
                                 ),
@@ -1572,32 +1774,20 @@ class _QuranScreenState extends State<QuranScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
-                                    Row(
-                                      children: [
-                                        CustomPaint(
-                                          size: const Size(20, 20),
-                                          painter: _BookmarkIconPainter(
-                                            shape: _bookmarkShape,
-                                            color: primary,
-                                            filled: true,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          'شكل علامة المصحف (تتلوّن مع السمة)',
-                                          style: AppTheme.resolveFontStyle(
-                                            widget.fontFamily,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14,
-                                            color: textColor,
-                                          ),
-                                        ),
-                                      ],
+                                    Text(
+                                      'شكل خيط وعلامة المصحف ثلاثية الأبعاد (تتلوّن مع السمة)',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13.5,
+                                        color: textColor,
+                                      ),
                                     ),
                                     const SizedBox(height: 12),
                                     Wrap(
-                                      spacing: 8,
-                                      runSpacing: 8,
+                                      spacing: 10,
+                                      runSpacing: 10,
+                                      alignment: WrapAlignment.center,
                                       children: _BookmarkShape.values.map((shape) {
                                         final selected = _bookmarkShape == shape;
                                         return InkWell(
@@ -1608,8 +1798,9 @@ class _QuranScreenState extends State<QuranScreen> {
                                             _prefs?.setInt(_prefBookmarkShape, shape.index);
                                           },
                                           child: Container(
+                                            width: 92,
                                             padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
+                                              horizontal: 8,
                                               vertical: 8,
                                             ),
                                             decoration: BoxDecoration(
@@ -1621,26 +1812,31 @@ class _QuranScreenState extends State<QuranScreen> {
                                                 color: selected
                                                     ? primary
                                                     : primary.withOpacity(0.22),
-                                                width: selected ? 1.8 : 1.0,
+                                                width: selected ? 2.0 : 1.0,
                                               ),
                                             ),
-                                            child: Row(
+                                            child: Column(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                CustomPaint(
-                                                  size: const Size(20, 20),
-                                                  painter: _BookmarkIconPainter(
-                                                    shape: shape,
-                                                    color: primary,
-                                                    filled: selected,
+                                                SizedBox(
+                                                  width: 34,
+                                                  height: 54,
+                                                  child: CustomPaint(
+                                                    painter: _HangingBookmark3DPainter(
+                                                      shape: shape,
+                                                      primary: primary,
+                                                    ),
                                                   ),
                                                 ),
-                                                const SizedBox(width: 6),
+                                                const SizedBox(height: 4),
                                                 Text(
                                                   shape.label,
+                                                  textAlign: TextAlign.center,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
                                                   style: AppTheme.resolveFontStyle(
                                                     widget.fontFamily,
-                                                    fontSize: 12.5,
+                                                    fontSize: 11,
                                                     fontWeight: selected
                                                         ? FontWeight.bold
                                                         : FontWeight.normal,
@@ -1693,7 +1889,7 @@ class _QuranScreenState extends State<QuranScreen> {
                                       onChanged: (v) async {
                                         setState(() => _wirdEnabled = v);
                                         setSheetState(() {});
-                                        await _scheduleQuranWirdReminder();
+                                        await _saveAndScheduleQuranWird(primary);
                                       },
                                     ),
                                     if (_wirdEnabled) ...[
@@ -1714,7 +1910,7 @@ class _QuranScreenState extends State<QuranScreen> {
                                           if (picked != null) {
                                             setState(() => _wirdTime = picked);
                                             setSheetState(() {});
-                                            await _scheduleQuranWirdReminder();
+                                            await _saveAndScheduleQuranWird(primary);
                                           }
                                         },
                                         icon: const Icon(Icons.access_time_rounded),
@@ -1748,45 +1944,13 @@ class _QuranScreenState extends State<QuranScreen> {
                                             onSelected: (_) async {
                                               setState(() => _wirdGoal = g);
                                               setSheetState(() {});
-                                              await _scheduleQuranWirdReminder();
+                                              await _saveAndScheduleQuranWird(primary);
                                             },
                                           );
                                         }).toList(),
                                       ),
                                     ],
                                   ],
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              TextButton.icon(
-                                onPressed: () async {
-                                  final prefs = _prefs ?? await SharedPreferences.getInstance();
-                                  final order = List<String>.from(
-                                    prefs.getStringList(_prefCacheOrder) ?? const [],
-                                  );
-                                  for (final p in order) {
-                                    await prefs.remove('$_prefCachePrefix$p');
-                                  }
-                                  await prefs.remove(_prefCacheOrder);
-                                  _pageMemoryCache.clear();
-                                  if (mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        behavior: SnackBarBehavior.floating,
-                                        content: Text('تم مسح الصفحات المحفوظة مؤقتاً'),
-                                      ),
-                                    );
-                                    unawaited(_ensurePageLoaded(_currentPage, forceRetry: true));
-                                  }
-                                },
-                                icon: Icon(Icons.cleaning_services_outlined, color: subColor),
-                                label: Text(
-                                  'مسح الذاكرة المؤقتة للصفحات',
-                                  style: AppTheme.resolveFontStyle(
-                                    widget.fontFamily,
-                                    fontSize: 12.5,
-                                    color: subColor,
-                                  ),
                                 ),
                               ),
                             ],
@@ -1830,7 +1994,7 @@ class _QuranScreenState extends State<QuranScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: active ? primary : primary.withOpacity(0.08),
+            color: active ? primary : primary.withOpacity(0.09),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
@@ -1860,32 +2024,31 @@ class _QuranScreenState extends State<QuranScreen> {
     final surahInfo = _surahForPage(page, ayahs);
     final juz = _juzForPage(page);
     final isBookmarkedHere = _bookmarkPage == page;
-    final goldAccent = Color.lerp(primary, const Color(0xFFC59B27), 0.55) ?? const Color(0xFFC59B27);
+    final goldAccent =
+        Color.lerp(primary, const Color(0xFFB59449), 0.52) ?? const Color(0xFFB59449);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: () => setState(() => _showChrome = !_showChrome),
       child: Container(
-        // صفحة المصحف تظل بيضاء نقية مهما اختلف الثيم، بينما الحواف والفواصل بلون السمة
-        color: Colors.white,
+        color: _mushafPaper,
         child: Stack(
           children: [
-            // إطار مصحف مزدوج أنيق يتبع لون السمة
             Positioned.fill(
               child: Container(
                 margin: const EdgeInsets.fromLTRB(6, 4, 6, 6),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: _mushafPaper,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: primary.withOpacity(0.45),
+                    color: primary.withOpacity(0.42),
                     width: 1.5,
                   ),
                 ),
                 child: Container(
                   margin: const EdgeInsets.all(2.5),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: _mushafPaper,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
                       color: goldAccent.withOpacity(0.42),
@@ -1894,7 +2057,6 @@ class _QuranScreenState extends State<QuranScreen> {
                   ),
                   child: Column(
                     children: [
-                      // الشريط العلوي الدقيق داخل الصفحة: السورة | رقم الصفحة | الجزء
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 7, 12, 4),
                         child: Row(
@@ -1919,16 +2081,14 @@ class _QuranScreenState extends State<QuranScreen> {
                               decoration: BoxDecoration(
                                 color: primary.withOpacity(0.08),
                                 borderRadius: BorderRadius.circular(99),
-                                border: Border.all(
-                                  color: primary.withOpacity(0.28),
-                                ),
+                                border: Border.all(color: primary.withOpacity(0.28)),
                               ),
                               child: Text(
                                 _toArabicDigits(page),
                                 style: GoogleFonts.amiri(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.bold,
-                                  color: const Color(0xFF1F2937),
+                                  color: _mushafInk,
                                 ),
                               ),
                             ),
@@ -1951,7 +2111,7 @@ class _QuranScreenState extends State<QuranScreen> {
                         thickness: 0.9,
                         indent: 10,
                         endIndent: 10,
-                        color: primary.withOpacity(0.32),
+                        color: primary.withOpacity(0.28),
                       ),
                       Expanded(
                         child: Builder(
@@ -2004,7 +2164,6 @@ class _QuranScreenState extends State<QuranScreen> {
                               );
                             }
 
-                            // تقسيم الآيات حسب السورة لعرض شريط رأس السورة والبسملة عند كل بداية سورة
                             final groups = <List<_QuranAyah>>[];
                             for (final a in ayahs) {
                               if (groups.isEmpty ||
@@ -2017,7 +2176,10 @@ class _QuranScreenState extends State<QuranScreen> {
 
                             final isShortCenterPage = page == 1 || page == 2;
                             return SingleChildScrollView(
-                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
+                              physics: _isPinching
+                                  ? const NeverScrollableScrollPhysics()
+                                  : null,
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 84),
                               child: Column(
                                 mainAxisAlignment: isShortCenterPage
                                     ? MainAxisAlignment.center
@@ -2039,9 +2201,9 @@ class _QuranScreenState extends State<QuranScreen> {
                                             _bismillahDisplay,
                                             textAlign: TextAlign.center,
                                             style: GoogleFonts.amiri(
-                                              fontSize: (_fontSize * 0.96).clamp(18.0, 32.0),
+                                              fontSize: (_fontSize * 0.96).clamp(18.0, 34.0),
                                               fontWeight: FontWeight.w600,
-                                              color: const Color(0xFF1A1A1A),
+                                              color: _mushafInk,
                                               height: 1.5,
                                             ),
                                           ),
@@ -2058,7 +2220,7 @@ class _QuranScreenState extends State<QuranScreen> {
                                           style: GoogleFonts.amiri(
                                             fontSize: _fontSize,
                                             height: 1.98,
-                                            color: const Color(0xFF1A1A1A),
+                                            color: _mushafInk,
                                           ),
                                           children: _buildAyahSpans(group, primary),
                                         ),
@@ -2077,21 +2239,20 @@ class _QuranScreenState extends State<QuranScreen> {
                 ),
               ),
             ),
-            // علامة المصحف القابلة لتغيير الشكل والمتلونة بلون السمة
+            // خيط وعلامة مصحف ثلاثية الأبعاد تتدلى من أعلى الصفحة بلون السمة
             if (isBookmarkedHere)
               Positioned(
-                top: 2,
-                left: 18,
+                top: 0,
+                left: 20,
                 child: GestureDetector(
                   onTap: () => _openMenuSheet(initialTab: 3),
                   child: SizedBox(
-                    width: 28,
-                    height: 36,
+                    width: 38,
+                    height: 76,
                     child: CustomPaint(
-                      painter: _BookmarkIconPainter(
+                      painter: _HangingBookmark3DPainter(
                         shape: _bookmarkShape,
-                        color: primary,
-                        filled: true,
+                        primary: primary,
                       ),
                     ),
                   ),
@@ -2108,32 +2269,32 @@ class _QuranScreenState extends State<QuranScreen> {
     for (final ayah in group) {
       final cleanText = _cleanAyahText(ayah);
       final savedColorVal = _ayahHighlights[ayah.key];
-      final isSelected = _selectedAyahKey == ayah.key;
+      final isSelected = _selectedAyah?.key == ayah.key;
       final isBookmarkedAyah = _bookmarkAyahKey == ayah.key;
 
       Color? bg;
       if (isSelected) {
-        bg = const Color(0x66F5C542);
+        bg = Color.lerp(primary, const Color(0xFFD9B24C), 0.55)!.withOpacity(0.32);
       } else if (savedColorVal != null) {
         bg = Color(savedColorVal);
       } else if (isBookmarkedAyah) {
         bg = primary.withOpacity(0.14);
       }
 
-      final rec = _recognizerFor(ayah, primary);
       spans.add(
         TextSpan(
           text: '$cleanText ',
           style: bg != null ? TextStyle(backgroundColor: bg) : null,
-          recognizer: rec,
+          recognizer: _tapRecognizerFor(ayah),
         ),
       );
-      final markerSize = (_fontSize * 1.18).clamp(24.0, 42.0);
+      final markerSize = (_fontSize * 1.18).clamp(24.0, 44.0);
       spans.add(
         WidgetSpan(
           alignment: PlaceholderAlignment.middle,
           child: GestureDetector(
-            onTap: () => _onAyahTapped(ayah, primary),
+            onTap: () => _onAyahSingleTap(ayah),
+            onLongPress: () => _openAyahDetailsSheet(ayah, primary),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: SizedBox(
@@ -2184,10 +2345,109 @@ class _QuranScreenState extends State<QuranScreen> {
     );
   }
 
+  Widget _buildSelectedAyahActionBar(_QuranAyah ayah, Color primary) {
+    final surahInfo = _surahByNumber(ayah.surahNumber);
+    final cleanText = _cleanAyahText(ayah);
+    return Material(
+      color: Color.lerp(primary, const Color(0xFF1F2A26), 0.25)!,
+      borderRadius: BorderRadius.circular(22),
+      elevation: 8,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _barAction(
+                icon: Icons.menu_book_rounded,
+                label: 'التفسير',
+                onTap: () => _openAyahDetailsSheet(ayah, primary),
+              ),
+              _barAction(
+                icon: Icons.palette_outlined,
+                label: 'تلوين',
+                onTap: () => _openColorPickerForAyah(ayah, primary),
+              ),
+              _barAction(
+                icon: Icons.bookmark_add_outlined,
+                label: 'علامة',
+                onTap: () => _saveBookmark(ayah.page, ayah.key),
+              ),
+              _barAction(
+                icon: Icons.copy_rounded,
+                label: 'نسخ',
+                onTap: () {
+                  Clipboard.setData(
+                    ClipboardData(
+                      text:
+                          '﴿$cleanText﴾ [سورة ${surahInfo.name}: ${ayah.numberInSurah}]',
+                    ),
+                  );
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      behavior: SnackBarBehavior.floating,
+                      duration: Duration(seconds: 2),
+                      content: Text('تم نسخ الآية'),
+                    ),
+                  );
+                },
+              ),
+              _barAction(
+                icon: Icons.share_rounded,
+                label: 'مشاركة',
+                onTap: () {
+                  Share.share(
+                    '﴿$cleanText﴾\nسورة ${surahInfo.name} - الآية ${ayah.numberInSurah}',
+                  );
+                },
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 19),
+                onPressed: () => setState(() => _selectedAyah = null),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _barAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white, size: 18),
+            const SizedBox(height: 1),
+            Text(
+              label,
+              style: AppTheme.resolveFontStyle(
+                widget.fontFamily,
+                fontSize: 10.5,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final primary = theme.colorScheme.primary;
+    final primary = _calmThemeAccent(theme.colorScheme.primary);
     final currentAyahs = _pageMemoryCache[_currentPage];
     final currentSurah = _surahForPage(_currentPage, currentAyahs);
     final isBookmarkedHere = _bookmarkPage == _currentPage;
@@ -2195,104 +2455,174 @@ class _QuranScreenState extends State<QuranScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: _mushafPaper,
         body: SafeArea(
-          child: Stack(
-            children: [
-              if (!_prefsLoaded || _pageController == null)
-                Center(child: CircularProgressIndicator(color: primary))
-              else
-                PageView.builder(
-                  controller: _pageController,
-                  itemCount: _totalPages,
-                  onPageChanged: (index) {
-                    final p = index + 1;
-                    setState(() => _currentPage = p);
-                    _prefs?.setInt(_prefLastPage, p);
-                    unawaited(_ensurePageLoaded(p));
-                    if (p + 1 <= _totalPages) unawaited(_ensurePageLoaded(p + 1));
-                    if (p - 1 >= 1) unawaited(_ensurePageLoaded(p - 1));
-                  },
-                  itemBuilder: (_, index) => _buildMushafPage(index + 1, primary),
-                ),
+          child: Listener(
+            onPointerDown: (e) {
+              _activePointers[e.pointer] = e.position;
+              if (_activePointers.length == 2) {
+                final pts = _activePointers.values.toList();
+                _pinchBaseDist = (pts[0] - pts[1]).distance;
+                _pinchBaseFont = _fontSize;
+                setState(() => _isPinching = true);
+              }
+            },
+            onPointerMove: (e) {
+              if (!_activePointers.containsKey(e.pointer)) return;
+              _activePointers[e.pointer] = e.position;
+              if (_activePointers.length == 2 &&
+                  _pinchBaseDist != null &&
+                  _pinchBaseFont != null &&
+                  _pinchBaseDist! > 12) {
+                final pts = _activePointers.values.toList();
+                final dist = (pts[0] - pts[1]).distance;
+                final nextSize = (_pinchBaseFont! * (dist / _pinchBaseDist!))
+                    .clamp(17.0, 40.0);
+                if ((nextSize - _fontSize).abs() > 0.25) {
+                  setState(() => _fontSize = nextSize);
+                }
+              }
+            },
+            onPointerUp: (e) {
+              _activePointers.remove(e.pointer);
+              if (_activePointers.length < 2 && _isPinching) {
+                _pinchBaseDist = null;
+                _pinchBaseFont = null;
+                setState(() => _isPinching = false);
+                _prefs?.setDouble(_prefFontSize, _fontSize);
+              }
+            },
+            onPointerCancel: (e) {
+              _activePointers.remove(e.pointer);
+              if (_activePointers.length < 2 && _isPinching) {
+                _pinchBaseDist = null;
+                _pinchBaseFont = null;
+                setState(() => _isPinching = false);
+              }
+            },
+            child: Stack(
+              children: [
+                if (!_prefsLoaded || _pageController == null)
+                  Center(child: CircularProgressIndicator(color: primary))
+                else
+                  PageView.builder(
+                    controller: _pageController,
+                    physics: _isPinching
+                        ? const NeverScrollableScrollPhysics()
+                        : null,
+                    itemCount: _totalPages,
+                    onPageChanged: (index) {
+                      final p = index + 1;
+                      setState(() {
+                        _currentPage = p;
+                        _selectedAyah = null;
+                      });
+                      _prefs?.setInt(_prefLastPage, p);
+                      unawaited(_ensurePageLoaded(p));
+                      if (p + 1 <= _totalPages) unawaited(_ensurePageLoaded(p + 1));
+                      if (p - 1 >= 1) unawaited(_ensurePageLoaded(p - 1));
+                      _recordPageVisited(p);
+                    },
+                    itemBuilder: (_, index) => _buildMushafPage(index + 1, primary),
+                  ),
 
-              // شريط علوي عائم أنيق يظهر/يختفي عند لمس الصفحة
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOut,
-                top: _showChrome ? 0 : -72,
-                left: 0,
-                right: 0,
-                child: Material(
-                  color: primary.withOpacity(0.96),
-                  elevation: 4,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          tooltip: 'رجوع',
-                          icon: const Icon(Icons.arrow_forward_rounded, color: Colors.white),
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'سورة ${currentSurah.name}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.amiri(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                  height: 1.1,
+                // طبقة راحة العين الدافئة لتقليل السطوع دون التأثير على وضوح الحروف
+                if (_eyeDimLevel > 0.001)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Container(
+                        color: const Color(0xFF4A3820).withOpacity(_eyeDimLevel),
+                      ),
+                    ),
+                  ),
+
+                // شريط علوي عائم هادئ يظهر/يختفي باللمس على المساحة الفارغة
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOut,
+                  top: _showChrome ? 0 : -72,
+                  left: 0,
+                  right: 0,
+                  child: Material(
+                    color: primary.withOpacity(0.96),
+                    elevation: 3,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      child: Row(
+                        children: [
+                          if (!widget.isEmbeddedTab)
+                            IconButton(
+                              tooltip: 'رجوع',
+                              icon: const Icon(Icons.arrow_forward_rounded, color: Colors.white),
+                              onPressed: () => Navigator.of(context).pop(),
+                            )
+                          else
+                            const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'سورة ${currentSurah.name}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.amiri(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                    height: 1.1,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                'صفحة ${_toArabicDigits(_currentPage)} • الجزء ${_toArabicDigits(_juzForPage(_currentPage))}',
-                                style: AppTheme.resolveFontStyle(
-                                  widget.fontFamily,
-                                  fontSize: 11,
-                                  color: Colors.white.withOpacity(0.9),
+                                Text(
+                                  'ص ${_toArabicDigits(_currentPage)} • جزء ${_toArabicDigits(_juzForPage(_currentPage))}',
+                                  style: AppTheme.resolveFontStyle(
+                                    widget.fontFamily,
+                                    fontSize: 11,
+                                    color: Colors.white.withOpacity(0.9),
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'بحث في القرآن',
-                          icon: const Icon(Icons.search_rounded, color: Colors.white),
-                          onPressed: () => _openMenuSheet(initialTab: 2),
-                        ),
-                        IconButton(
-                          tooltip: 'علامة المصحف',
-                          icon: SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CustomPaint(
-                              painter: _BookmarkIconPainter(
-                                shape: _bookmarkShape,
-                                color: Colors.white,
-                                filled: isBookmarkedHere,
-                              ),
+                              ],
                             ),
                           ),
-                          onPressed: () => _saveBookmark(_currentPage, null),
-                        ),
-                        IconButton(
-                          tooltip: 'الفهرس والضبط',
-                          icon: const Icon(Icons.menu_book_rounded, color: Colors.white),
-                          onPressed: () => _openMenuSheet(initialTab: 0),
-                        ),
-                      ],
+                          IconButton(
+                            tooltip: 'بحث في القرآن',
+                            icon: const Icon(Icons.search_rounded, color: Colors.white),
+                            onPressed: () => _openMenuSheet(initialTab: 2),
+                          ),
+                          IconButton(
+                            tooltip: 'وضع علامة المصحف',
+                            icon: Icon(
+                              isBookmarkedHere
+                                  ? Icons.bookmark_rounded
+                                  : Icons.bookmark_border_rounded,
+                              color: Colors.white,
+                            ),
+                            onPressed: () => _saveBookmark(_currentPage, null),
+                          ),
+                          IconButton(
+                            tooltip: 'الفهرس والضبط',
+                            icon: const Icon(Icons.tune_rounded, color: Colors.white),
+                            onPressed: () => _openMenuSheet(initialTab: 0),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+
+                // شريط إجراءات الآية المحددة (يظهر فقط بعد لمس الآية لتلوينها)
+                if (_selectedAyah != null)
+                  Positioned(
+                    bottom: 12,
+                    left: 12,
+                    right: 12,
+                    child: Center(
+                      child: _buildSelectedAyahActionBar(_selectedAyah!, primary),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -2318,11 +2648,11 @@ class _AyahMarkerPainter extends CustomPainter {
       ..color = color.withOpacity(0.10)
       ..style = PaintingStyle.fill;
     final outerPaint = Paint()
-      ..color = color.withOpacity(0.85)
+      ..color = color.withOpacity(0.84)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.25;
+      ..strokeWidth = 1.2;
     final innerPaint = Paint()
-      ..color = const Color(0xFFC59B27).withOpacity(0.7)
+      ..color = const Color(0xFFB59449).withOpacity(0.72)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.7;
 
@@ -2330,13 +2660,12 @@ class _AyahMarkerPainter extends CustomPainter {
     canvas.drawCircle(center, r, outerPaint);
     canvas.drawCircle(center, r * 0.78, innerPaint);
 
-    // زخارف دقيقة على الجهات الأربع مثل مصحف المدينة
     final dotPaint = Paint()..color = color;
     for (int i = 0; i < 4; i++) {
       final angle = i * math.pi / 2;
       final dx = center.dx + (r + 0.6) * math.cos(angle);
       final dy = center.dy + (r + 0.6) * math.sin(angle);
-      canvas.drawCircle(Offset(dx, dy), 1.1, dotPaint);
+      canvas.drawCircle(Offset(dx, dy), 1.05, dotPaint);
     }
 
     final tp = TextPainter(
@@ -2345,7 +2674,7 @@ class _AyahMarkerPainter extends CustomPainter {
         style: TextStyle(
           fontSize: (size.height * 0.36).clamp(8.5, 14.0),
           fontWeight: FontWeight.bold,
-          color: const Color(0xFF1F2937),
+          color: const Color(0xFF1F2220),
           height: 1.0,
         ),
       ),
@@ -2382,16 +2711,13 @@ class _SurahHeaderBannerPainter extends CustomPainter {
       Rect.fromLTWH(2, 3, w - 4, h - 6),
       const Radius.circular(8),
     );
-    canvas.drawRRect(
-      bgRect,
-      Paint()..color = primary.withOpacity(0.11),
-    );
+    canvas.drawRRect(bgRect, Paint()..color = primary.withOpacity(0.10));
     canvas.drawRRect(
       bgRect,
       Paint()
-        ..color = primary.withOpacity(0.72)
+        ..color = primary.withOpacity(0.68)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4,
+        ..strokeWidth = 1.35,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -2399,12 +2725,11 @@ class _SurahHeaderBannerPainter extends CustomPainter {
         const Radius.circular(6),
       ),
       Paint()
-        ..color = accent.withOpacity(0.55)
+        ..color = accent.withOpacity(0.5)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.85,
     );
 
-    // زهرة/معيّن زخرفي على الجانبين مستوحى من مصحف المدينة
     for (final cx in <double>[28, w - 28]) {
       final path = Path()
         ..moveTo(cx, midY - 12)
@@ -2412,28 +2737,27 @@ class _SurahHeaderBannerPainter extends CustomPainter {
         ..lineTo(cx, midY + 12)
         ..lineTo(cx - 12, midY)
         ..close();
-      canvas.drawPath(path, Paint()..color = accent.withOpacity(0.85));
+      canvas.drawPath(path, Paint()..color = accent.withOpacity(0.8));
       canvas.drawPath(
         path,
         Paint()
           ..color = primary
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.1,
+          ..strokeWidth = 1.05,
       );
-      canvas.drawCircle(Offset(cx, midY), 4.0, Paint()..color = Colors.white);
+      canvas.drawCircle(Offset(cx, midY), 4.0, Paint()..color = const Color(0xFFFAF6EE));
       canvas.drawCircle(Offset(cx, midY), 2.1, Paint()..color = primary);
     }
 
-    // المستطيل الأبيض الأوسط لاسم السورة
     final centerRect = RRect.fromRectAndRadius(
       Rect.fromLTWH(50, 5, w - 100, h - 10),
       const Radius.circular(6),
     );
-    canvas.drawRRect(centerRect, Paint()..color = Colors.white);
+    canvas.drawRRect(centerRect, Paint()..color = const Color(0xFFFAF6EE));
     canvas.drawRRect(
       centerRect,
       Paint()
-        ..color = primary.withOpacity(0.45)
+        ..color = primary.withOpacity(0.42)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.9,
     );
@@ -2444,57 +2768,168 @@ class _SurahHeaderBannerPainter extends CustomPainter {
       old.primary != primary || old.accent != accent;
 }
 
-class _BookmarkIconPainter extends CustomPainter {
+// رسام خيط وعلامة المصحف المتدلية ثلاثية الأبعاد (5 أشكال تتلوّن مع السمة!)
+class _HangingBookmark3DPainter extends CustomPainter {
   final _BookmarkShape shape;
-  final Color color;
-  final bool filled;
+  final Color primary;
 
-  const _BookmarkIconPainter({
+  const _HangingBookmark3DPainter({
     required this.shape,
-    required this.color,
-    required this.filled,
+    required this.primary,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final paint = Paint()
-      ..color = color
-      ..style = filled ? PaintingStyle.fill : PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..strokeJoin = StrokeJoin.round;
+    final cx = w / 2;
+    final darkShade = Color.lerp(primary, Colors.black, 0.34)!;
+    final lightShade = Color.lerp(primary, Colors.white, 0.38)!;
+    final gold = const Color(0xFFC5A254);
+
+    // 1. حلقة التثبيت العلوية المعدنية + الخيط المجدول النازل مع ظل 3D
+    final cordBottom = h * 0.40;
+    canvas.drawLine(
+      Offset(cx + 1.5, 4),
+      Offset(cx + 1.5, cordBottom),
+      Paint()
+        ..color = Colors.black.withOpacity(0.22)
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      Offset(cx, 2),
+      Offset(cx, cordBottom),
+      Paint()
+        ..shader = LinearGradient(
+          colors: <Color>[lightShade, primary, darkShade],
+        ).createShader(Rect.fromLTWH(cx - 2, 0, 4, cordBottom))
+        ..strokeWidth = 2.3
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // حلقة ذهبية صغيرة عند التقاء الخيط بالعلامة
+    canvas.drawCircle(
+      Offset(cx, cordBottom),
+      3.5,
+      Paint()
+        ..shader = RadialGradient(
+          colors: <Color>[const Color(0xFFFFF3C4), gold, const Color(0xFF7D6224)],
+        ).createShader(Rect.fromCircle(center: Offset(cx, cordBottom), radius: 3.5)),
+    );
+
+    final topY = cordBottom + 2;
+    final charmH = h - topY - 4;
+    final charmCenter = Offset(cx, topY + charmH * 0.48);
+    final charmR = math.min(w * 0.42, charmH * 0.48);
+
+    final bodyShader = LinearGradient(
+      begin: Alignment.topRight,
+      end: Alignment.bottomLeft,
+      colors: <Color>[lightShade, primary, darkShade],
+      stops: const <double>[0.0, 0.5, 1.0],
+    );
+
+    void drawWithShadow(Path path) {
+      canvas.drawShadow(path, Colors.black.withOpacity(0.55), 4.0, true);
+      canvas.drawPath(
+        path,
+        Paint()..shader = bodyShader.createShader(path.getBounds()),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = gold.withOpacity(0.75)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.9,
+      );
+    }
 
     switch (shape) {
       case _BookmarkShape.ribbon:
+        final rw = w * 0.62;
         final path = Path()
-          ..moveTo(w * 0.2, h * 0.08)
-          ..lineTo(w * 0.8, h * 0.08)
-          ..lineTo(w * 0.8, h * 0.92)
-          ..lineTo(w * 0.5, h * 0.72)
-          ..lineTo(w * 0.2, h * 0.92)
+          ..moveTo(cx - rw / 2, topY)
+          ..lineTo(cx + rw / 2, topY)
+          ..lineTo(cx + rw / 2, h - 4)
+          ..lineTo(cx, h - 13)
+          ..lineTo(cx - rw / 2, h - 4)
           ..close();
-        canvas.drawPath(path, paint);
+        drawWithShadow(path);
+        // لمعة طية الحرير الوسطى
+        canvas.drawLine(
+          Offset(cx - rw * 0.12, topY + 2),
+          Offset(cx - rw * 0.12, h - 15),
+          Paint()
+            ..color = Colors.white.withOpacity(0.28)
+            ..strokeWidth = 2.0,
+        );
+        break;
+      case _BookmarkShape.tassel:
+        // رأس الشرابة الكروي المجدول
+        final headRect = Rect.fromCenter(
+          center: Offset(cx, topY + 6),
+          width: charmR * 0.95,
+          height: charmR * 0.72,
+        );
+        final headPath = Path()..addOval(headRect);
+        drawWithShadow(headPath);
+        // خيوط الشرابة المنسدلة بتدرج 3D
+        final tasselTop = topY + 11;
+        final tasselBottom = h - 3;
+        final tasselPath = Path()
+          ..moveTo(cx - 5, tasselTop)
+          ..lineTo(cx + 5, tasselTop)
+          ..lineTo(cx + charmR * 0.92, tasselBottom)
+          ..quadraticBezierTo(cx, tasselBottom + 3, cx - charmR * 0.92, tasselBottom)
+          ..close();
+        drawWithShadow(tasselPath);
+        for (int i = -2; i <= 2; i++) {
+          final bx = cx + i * (charmR * 0.30);
+          canvas.drawLine(
+            Offset(cx + i * 1.4, tasselTop + 1),
+            Offset(bx, tasselBottom - 1),
+            Paint()
+              ..color = i.isEven
+                  ? Colors.white.withOpacity(0.28)
+                  : Colors.black.withOpacity(0.18)
+              ..strokeWidth = 0.9,
+          );
+        }
+        // حزام ذهبي
+        canvas.drawRect(
+          Rect.fromCenter(center: Offset(cx, tasselTop + 1), width: 11, height: 2.8),
+          Paint()..color = gold,
+        );
         break;
       case _BookmarkShape.crescent:
         final outer = Path()
-          ..addOval(Rect.fromCircle(center: Offset(w * 0.52, h * 0.5), radius: w * 0.38));
+          ..addOval(Rect.fromCircle(center: charmCenter, radius: charmR));
         final inner = Path()
-          ..addOval(Rect.fromCircle(center: Offset(w * 0.36, h * 0.44), radius: w * 0.31));
+          ..addOval(
+            Rect.fromCircle(
+              center: Offset(charmCenter.dx - charmR * 0.34, charmCenter.dy - charmR * 0.14),
+              radius: charmR * 0.80,
+            ),
+          );
         final crescent = Path.combine(PathOperation.difference, outer, inner);
-        canvas.drawPath(crescent, paint);
+        drawWithShadow(crescent);
+        // نجمة ذهبية صغيرة داخل الهلال
+        canvas.drawCircle(
+          Offset(charmCenter.dx + charmR * 0.12, charmCenter.dy - charmR * 0.1),
+          2.1,
+          Paint()..color = const Color(0xFFFFEBA8),
+        );
         break;
       case _BookmarkShape.star:
         final path = Path();
-        final cx = w / 2;
-        final cy = h / 2;
-        final outerR = math.min(w, h) * 0.44;
-        final innerR = outerR * 0.55;
+        final outerR = charmR * 1.05;
+        final innerR = charmR * 0.56;
         for (int i = 0; i < 16; i++) {
           final r = i.isEven ? outerR : innerR;
           final a = -math.pi / 2 + i * math.pi / 8;
-          final x = cx + r * math.cos(a);
-          final y = cy + r * math.sin(a);
+          final x = charmCenter.dx + r * math.cos(a);
+          final y = charmCenter.dy + r * math.sin(a);
           if (i == 0) {
             path.moveTo(x, y);
           } else {
@@ -2502,38 +2937,42 @@ class _BookmarkIconPainter extends CustomPainter {
           }
         }
         path.close();
-        canvas.drawPath(path, paint);
+        drawWithShadow(path);
+        canvas.drawCircle(
+          charmCenter,
+          charmR * 0.28,
+          Paint()
+            ..shader = RadialGradient(
+              colors: <Color>[Colors.white.withOpacity(0.9), gold],
+            ).createShader(Rect.fromCircle(center: charmCenter, radius: charmR * 0.28)),
+        );
         break;
-      case _BookmarkShape.flower:
-        final cx = w / 2;
-        final cy = h / 2;
-        final pr = math.min(w, h) * 0.2;
-        for (int i = 0; i < 6; i++) {
-          final a = i * math.pi / 3;
-          canvas.drawCircle(
-            Offset(cx + pr * 1.15 * math.cos(a), cy + pr * 1.15 * math.sin(a)),
-            pr,
-            paint,
-          );
-        }
-        if (filled) {
-          canvas.drawCircle(Offset(cx, cy), pr * 0.65, Paint()..color = Colors.white);
-        }
-        break;
-      case _BookmarkShape.diamond:
+      case _BookmarkShape.lantern:
         final path = Path()
-          ..moveTo(w * 0.5, h * 0.08)
-          ..lineTo(w * 0.9, h * 0.5)
-          ..lineTo(w * 0.5, h * 0.92)
-          ..lineTo(w * 0.1, h * 0.5)
+          ..moveTo(cx, topY)
+          ..lineTo(cx + charmR * 0.92, charmCenter.dy)
+          ..lineTo(cx, h - 4)
+          ..lineTo(cx - charmR * 0.92, charmCenter.dy)
           ..close();
-        canvas.drawPath(path, paint);
+        drawWithShadow(path);
+        // واجهة معيّن مضيئة لإحساس الـ 3D
+        final facet = Path()
+          ..moveTo(cx, topY + 2)
+          ..lineTo(cx + charmR * 0.5, charmCenter.dy)
+          ..lineTo(cx, h - 6)
+          ..lineTo(cx - charmR * 0.25, charmCenter.dy)
+          ..close();
+        canvas.drawPath(facet, Paint()..color = Colors.white.withOpacity(0.22));
+        canvas.drawCircle(
+          charmCenter,
+          3.2,
+          Paint()..color = const Color(0xFFFFF3C4),
+        );
         break;
     }
   }
 
   @override
-  bool shouldRepaint(covariant _BookmarkIconPainter old) =>
-      old.shape != shape || old.color != color || old.filled != filled;
+  bool shouldRepaint(covariant _HangingBookmark3DPainter old) =>
+      old.shape != shape || old.primary != primary;
 }
-
