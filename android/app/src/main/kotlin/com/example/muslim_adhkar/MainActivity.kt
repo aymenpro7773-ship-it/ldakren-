@@ -31,6 +31,7 @@ class MainActivity : FlutterActivity() {
 
     private var pendingOverlay: Map<*, *>? = null
     private var pendingCategoryIndex: Int = -1
+    private var pendingQuranPage: Int = -1
     private var overlayPermissionOnPreviousResume: Boolean? = null
     private var exactAlarmOnPreviousResume: Boolean? = null
 
@@ -108,6 +109,12 @@ class MainActivity : FlutterActivity() {
                     val idx = pendingCategoryIndex
                     pendingCategoryIndex = -1
                     result.success(idx)
+                }
+
+                "consumePendingQuranPage" -> {
+                    val p = pendingQuranPage
+                    pendingQuranPage = -1
+                    result.success(p)
                 }
 
                 "requestExactAlarmPermission" -> {
@@ -324,6 +331,64 @@ class MainActivity : FlutterActivity() {
 
                 "cancelDailyWirdOverlay" -> {
                     DhikrOverlayScheduler.cancel(this, DhikrOverlayScheduler.WIRD_ID)
+                    result.success(true)
+                }
+
+                "scheduleQuranWirdOverlay" -> {
+                    val args = call.arguments as? Map<*, *>
+                    if (args == null) {
+                        result.success(false)
+                    } else {
+                        val colorName = args["colorName"]?.toString() ?: "زمردي"
+                        val palette = resolveColorsFromName(colorName)
+                        val primaryCol = parseColorArg(args["primaryColor"]) ?: palette[0]
+                        val templateCol = parseColorArg(args["templateColor"])
+                            ?: parseColorArg(args["surfaceColor"])
+                            ?: palette[1]
+                        val borderCol = parseColorArg(args["borderColor"]) ?: palette[2]
+                        val textCol = parseColorArg(args["textColor"]) ?: palette[3]
+                        val iconCol = parseColorArg(args["iconColor"]) ?: primaryCol
+                        val page = ((args["quranPage"] as? Number)?.toInt() ?: 1).coerceIn(1, 604)
+                        val goal = args["goal"]?.toString() ?: "صفحة يومياً"
+                        DhikrOverlayScheduler.schedule(
+                            context = this,
+                            id = DhikrOverlayScheduler.QURAN_WIRD_ID,
+                            hour = (args["hour"] as? Number)?.toInt() ?: 21,
+                            minute = (args["minute"] as? Number)?.toInt() ?: 0,
+                            title = "ورد القرآن الكريم",
+                            body = "موعد ورد القرآن ($goal) — صفحة $page",
+                            primaryColor = primaryCol,
+                            surfaceColor = templateCol,
+                            borderColor = borderCol,
+                            textColor = textCol,
+                            iconColor = iconCol,
+                            fontFamily = args["fontFamily"]?.toString() ?: "Cairo",
+                            isCompact = true,
+                            style = "compact",
+                            placement = args["placement"]?.toString() ?: "أعلى الشاشة",
+                            sideAlignment = args["sideAlignment"]?.toString() ?: "وسط",
+                            shapeIndex = (args["shapeIndex"] as? Number)?.toInt() ?: 0,
+                            iconShapeName = args["iconShapeName"]?.toString() ?: "هلال",
+                            showOrnaments = args["decoration"] as? Boolean ?: true,
+                            allowLater = true,
+                            scale = (args["scale"] as? Number)?.toDouble() ?: 0.78,
+                            durationSeconds = ((args["durationSeconds"] as? Number)?.toInt() ?: 35).coerceAtLeast(25),
+                            overlayType = "compact",
+                            sectionKey = "quran",
+                            isWird = false,
+                            snoozeMinutes = 60,
+                            progressiveHighlight = args["progressiveHighlight"] as? Boolean ?: true,
+                            borderLineStyle = (args["borderLineStyle"] as? Number)?.toInt() ?: 1,
+                            highlightColor = parseColorArg(args["highlightColor"]) ?: 0,
+                            highlightSpeedMs = (args["highlightSpeedMs"] as? Number)?.toInt() ?: 220,
+                            quranPage = page
+                        )
+                        result.success(true)
+                    }
+                }
+
+                "cancelQuranWirdOverlay" -> {
+                    DhikrOverlayScheduler.cancel(this, DhikrOverlayScheduler.QURAN_WIRD_ID)
                     result.success(true)
                 }
 
@@ -969,12 +1034,24 @@ class MainActivity : FlutterActivity() {
     private fun dispatchOpenSection(source: Intent?) {
         val categoryIndex = source?.getIntExtra("categoryIndex", -1) ?: -1
         if (categoryIndex < 0) return
+        val quranPage = source?.getIntExtra("quranPage", -1) ?: -1
+        overridePendingTransition(0, 0)
         pendingCategoryIndex = categoryIndex
+        if (categoryIndex == 999) {
+            pendingQuranPage = quranPage
+            Handler(mainLooper).postDelayed({
+                overlayMethodChannel?.invokeMethod(
+                    "openQuranPage",
+                    mapOf("page" to quranPage)
+                )
+            }, 90L)
+            return
+        }
         Handler(mainLooper).postDelayed({
             overlayMethodChannel?.invokeMethod(
                 "openAdhkarSection",
                 mapOf("categoryIndex" to categoryIndex)
             )
-        }, 700L)
+        }, 120L)
     }
 }
