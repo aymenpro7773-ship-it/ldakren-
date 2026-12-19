@@ -194,13 +194,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
 
     _overlayChannel.setMethodCallHandler((call) async {
-      if (call.method == 'openAdhkarSection' && mounted) {
+      if (call.method == 'openQuranPage' && mounted) {
+        final args = call.arguments as Map<dynamic, dynamic>?;
+        final page = (args?['page'] as num?)?.toInt();
+        setState(() {
+          _quranJumpPage = (page != null && page >= 1 && page <= 604) ? page : null;
+          _quranJumpSeq++;
+          _tabIndex = 4;
+        });
+      } else if (call.method == 'openAdhkarSection' && mounted) {
         final args = call.arguments as Map<dynamic, dynamic>?;
         final category = (args?['categoryIndex'] as num?)?.toInt() ?? 0;
-        setState(() {
-          _adhkarSectionIndex = category.clamp(0, 20);
-          _tabIndex = 1;
-        });
+        if (category == 999) {
+          final page = (args?['page'] as num?)?.toInt();
+          setState(() {
+            _quranJumpPage = (page != null && page >= 1 && page <= 604) ? page : null;
+            _quranJumpSeq++;
+            _tabIndex = 4;
+          });
+        } else {
+          setState(() {
+            _adhkarSectionIndex = category.clamp(0, 20);
+            _tabIndex = 1;
+          });
+        }
       } else if (call.method == 'overlayPermissionGranted') {
         await NotificationService.rescheduleAll();
         if (mounted) {
@@ -255,6 +272,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final idx =
           await _overlayChannel.invokeMethod<int>('consumePendingSection') ??
               -1;
+      if (idx == 999 && mounted) {
+        final qPage =
+            await _overlayChannel.invokeMethod<int>('consumePendingQuranPage') ??
+                -1;
+        setState(() {
+          _quranJumpPage = (qPage >= 1 && qPage <= 604) ? qPage : null;
+          _quranJumpSeq++;
+          _tabIndex = 4;
+        });
+        return;
+      }
       if (idx >= 0 && mounted) {
         setState(() {
           _adhkarSectionIndex = idx.clamp(0, 20);
