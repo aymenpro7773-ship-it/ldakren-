@@ -2402,6 +2402,11 @@ class _QuranScreenState extends State<QuranScreen> {
                   );
                 },
               ),
+              _barAction(
+                icon: Icons.tune_rounded,
+                label: 'الإعدادات',
+                onTap: () => _openMenuSheet(initialTab: 3),
+              ),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 19),
