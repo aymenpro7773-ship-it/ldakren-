@@ -25,9 +25,7 @@ void main() {
     return true;
   };
   runApp(const MuslimAdhkarApp());
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(_initializeNotificationsSafely());
-  });
+  unawaited(_initializeNotificationsSafely());
 }
 
 Future<void> _initializeNotificationsSafely() async {
@@ -40,7 +38,7 @@ Future<void> _initializeNotificationsSafely() async {
         if (routeName == '/settings') {
           nav.pushNamed('/settings');
         } else {
-          nav.pushNamedAndRemoveUntil('/', (route) => false);
+          nav.popUntil((route) => route.isFirst);
         }
       },
     );
@@ -70,9 +68,7 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_loadInitialConfig());
-    });
+    _loadInitialConfig();
     _settingsSub = NotificationService.settingsStream.listen((cfg) {
       unawaited(_refreshExtraDisplayPrefs(cfg));
     });
@@ -108,10 +104,8 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
   }
 
   Future<void> _loadInitialConfig() async {
-    try {
-      final cfg = await NotificationService.getSettingsConfig();
-      await _refreshExtraDisplayPrefs(cfg);
-    } catch (_) {}
+    final cfg = await NotificationService.getSettingsConfig();
+    await _refreshExtraDisplayPrefs(cfg);
   }
 
   ThemeMode _resolveThemeMode(AzkariSettingsConfig cfg) {
@@ -146,19 +140,53 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
     super.dispose();
   }
 
+  Color _resolveCalmAppAccent(String name, bool isDark) {
+    switch (name) {
+      case 'برتقالي عصري':
+        return isDark ? const Color(0xFFD99460) : const Color(0xFFB56235);
+      case 'بنفسجي سوسني':
+        return isDark ? const Color(0xFFA991CE) : const Color(0xFF6B4E93);
+      case 'رمادي ثلجي نيوني':
+        return isDark ? const Color(0xFFB9C4D0) : const Color(0xFF4B5B6B);
+      case 'بني متوهج':
+        return isDark ? const Color(0xFFCFA168) : const Color(0xFF93622F);
+      case 'نيون مبيض':
+        return isDark ? const Color(0xFFD6DDE4) : const Color(0xFF334150);
+      case 'دم الغزال':
+        return isDark ? const Color(0xFFD08592) : const Color(0xFF964252);
+      case 'زمردي':
+        return isDark ? const Color(0xFF62A890) : const Color(0xFF2B6E57);
+      case 'فيروزي':
+        return isDark ? const Color(0xFF5FA8A6) : const Color(0xFF2E7370);
+      case 'كحلي':
+        return isDark ? const Color(0xFF7B9FC4) : const Color(0xFF3A5F85);
+      case 'ذهبي':
+      default:
+        return isDark ? AppColors.darkGold : AppColors.warmGold;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final lightAccent = _resolveCalmAppAccent(_config.colorName, false);
+    final darkAccent = _resolveCalmAppAccent(_config.colorName, true);
+    final baseLight = AppTheme.lightTheme(
+      _config.appFontScale,
+      fontFamily: _config.fontFamily,
+    );
+    final baseDark = AppTheme.darkTheme(
+      _config.appFontScale,
+      fontFamily: _config.fontFamily,
+    );
     return MaterialApp(
       navigatorKey: appNavigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'أذكاري',
-      theme: AppTheme.lightTheme(
-        _config.appFontScale,
-        fontFamily: _config.fontFamily,
+      theme: baseLight.copyWith(
+        colorScheme: baseLight.colorScheme.copyWith(primary: lightAccent),
       ),
-      darkTheme: AppTheme.darkTheme(
-        _config.appFontScale,
-        fontFamily: _config.fontFamily,
+      darkTheme: baseDark.copyWith(
+        colorScheme: baseDark.colorScheme.copyWith(primary: darkAccent),
       ),
       themeMode: _resolveThemeMode(_config),
       routes: {
@@ -175,49 +203,47 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
         );
         return MediaQuery(
           data: scaledMedia,
-          child: ColoredBox(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            child: Stack(
-              children: [
-                if (child != null) child,
-                if (alert != null)
-                  StyledDhikrOverlayBanner(
-                    key: ValueKey(alert.id),
-                    alert: alert,
-                    config: _config,
-                    highlightColorValue: _highlightColorValue,
-                    highlightSpeedMs: _highlightSpeedMs,
-                    durationSeconds: _wirdDisplaySeconds,
-                    borderLineStyle: _borderLineStyle,
-                    onDismiss: NotificationService.dismissCurrentAlert,
-                    onLater: alert.allowLater
-                        ? () async {
-                            await NotificationService.snoozeWirdReminder(
-                              minutes: _config.wirdSnoozeMinutes,
-                            );
-                          }
-                        : null,
-                    onTapDecrementWird: alert.remainingWird != null
-                        ? () async {
-                            await NotificationService.decrementWirdOnTap(
-                              openAlertCard: false,
-                              updateActiveAlert: true,
-                            );
-                          }
-                        : null,
-                    onOpenTarget: () {
-                      final target = alert.routeTarget;
-                      NotificationService.dismissCurrentAlert();
-                      if (target == '/settings') {
-                        appNavigatorKey.currentState?.pushNamed('/settings');
-                      } else {
-                        appNavigatorKey.currentState
-                            ?.pushNamedAndRemoveUntil('/', (route) => false);
-                      }
-                    },
-                  ),
-              ],
-            ),
+          child: Stack(
+            children: [
+              if (child != null) child,
+              if (alert != null)
+                StyledDhikrOverlayBanner(
+                  key: ValueKey(alert.id),
+                  alert: alert,
+                  config: _config,
+                  highlightColorValue: _highlightColorValue,
+                  highlightSpeedMs: _highlightSpeedMs,
+                  durationSeconds: _wirdDisplaySeconds,
+                  borderLineStyle: _borderLineStyle,
+                  onDismiss: NotificationService.dismissCurrentAlert,
+                  onLater: alert.allowLater
+                      ? () async {
+                          await NotificationService.snoozeWirdReminder(
+                            minutes: _config.wirdSnoozeMinutes,
+                          );
+                        }
+                      : null,
+                  onTapDecrementWird: alert.remainingWird != null
+                      ? () async {
+                          await NotificationService.decrementWirdOnTap(
+                            openAlertCard: false,
+                            updateActiveAlert: true,
+                          );
+                        }
+                      : null,
+                  onOpenTarget: () {
+                    final target = alert.routeTarget;
+                    NotificationService.dismissCurrentAlert();
+                    if (target == '/settings') {
+                      appNavigatorKey.currentState?.pushNamed('/settings');
+                    } else {
+                      appNavigatorKey.currentState
+                          ?.popUntil((route) => route.isFirst);
+                      NotificationService.navigateTo(target);
+                    }
+                  },
+                ),
+            ],
           ),
         );
       },
