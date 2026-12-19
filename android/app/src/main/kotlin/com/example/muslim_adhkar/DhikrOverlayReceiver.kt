@@ -272,13 +272,16 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         }
 
         val isWird = intent.getBooleanExtra("isWird", false)
+        val isQuranWird = sectionKeyRaw.equals("quran", ignoreCase = true) ||
+            scheduledId == DhikrOverlayScheduler.QURAN_WIRD_ID
+        val allowLater = intent.getBooleanExtra("allowLater", false) || isQuranWird
         val rawTitle = (intent.getStringExtra("title") ?: "ذكر الله").trim()
         val overlayType = intent.getStringExtra("overlayType") ?: "compact"
         val isPersistentCircle = overlayType == "circle"
 
         // فقط الإشعار الدوري يتوقف أثناء سكون أو قفل الشاشة حفاظاً على البطارية وهدوء النوم؛
-        // أما أذكار الصباح والمساء والجمعة (الدائرة الدائمة) والورد فتظهر وتبقى حتى يراها المستخدم أو يلغيها أو يدخل وقت المساء.
-        if (isPeriodic && !isPersistentCircle && !isWird && !isPhoneAwakeAndUnlocked(context)) {
+        // أما أذكار الصباح والمساء والجمعة (الدائرة الدائمة) والورد وورد القرآن فتظهر وتبقى حتى يراها المستخدم أو يلغيها أو يؤجلها.
+        if (isPeriodic && !isPersistentCircle && !isWird && !isQuranWird && !isPhoneAwakeAndUnlocked(context)) {
             return
         }
 
@@ -299,7 +302,19 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         var wirdRemaining = intent.getIntExtra("remainingCount", 100)
         var wirdTarget = intent.getIntExtra("targetCount", 100)
 
-        if (isWird) {
+        var quranPage = intent.getIntExtra("quranPage", -1)
+        if (isQuranWird) {
+            val bmPage = readPrefInt(prefs, "flutter.quran_bookmark_page_v1", -1)
+            val lastPage = readPrefInt(prefs, "flutter.quran_last_page_v1", 1)
+            if (bmPage in 1..604) {
+                quranPage = bmPage
+            } else if (quranPage !in 1..604) {
+                quranPage = lastPage.coerceIn(1, 604)
+            }
+            val goal = prefs.getString("flutter.quran_wird_reminder_goal_v1", "صفحة يومياً")
+                ?: "صفحة يومياً"
+            body = "موعد ورد القرآن ($goal) — صفحة $quranPage"
+        } else if (isWird) {
             val snapshot = readWirdSnapshot(prefs)
             body = snapshot.first
             wirdRemaining = snapshot.second
@@ -322,7 +337,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 if (isWird) "$body (المتبقي: $wirdRemaining من $wirdTarget)" else body,
                 if (scheduledId >= 0) scheduledId else 8160,
                 sectionKeyRaw,
-                persistent = isPersistentCircle
+                persistent = isPersistentCircle,
+                quranPage = if (isQuranWird) quranPage else -1
             )
             return
         }
@@ -359,7 +375,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             "borderLineStyle",
             readPrefInt(prefs, "flutter.borderLineStyle", if (decorated) 1 else 0)
         )
-        val durationSeconds = intent.getIntExtra("durationSeconds", 12).coerceIn(4, 300)
+        val durationSeconds = intent.getIntExtra("durationSeconds", if (isQuranWird) 35 else 12)
+            .let { if (isQuranWird) it.coerceIn(25, 300) else it.coerceIn(4, 300) }
         val snoozeMinutes = intent.getIntExtra("snoozeMinutes", 60).coerceIn(15, 180)
 
         val extraBorder = parseColorFlexible(extras?.get("borderColor")) ?: 0
@@ -426,7 +443,10 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 isWird = isWird,
                 wirdRemaining = wirdRemaining,
                 wirdTarget = wirdTarget,
-                snoozeMinutes = snoozeMinutes
+                snoozeMinutes = snoozeMinutes,
+                allowLater = allowLater,
+                isQuranWird = isQuranWird,
+                quranPage = quranPage
             )
         }
     }
@@ -919,7 +939,10 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         isWird: Boolean,
         wirdRemaining: Int,
         wirdTarget: Int,
-        snoozeMinutes: Int
+        snoozeMinutes: Int,
+        allowLater: Boolean = false,
+        isQuranWird: Boolean = false,
+        quranPage: Int = -1
     ) {
         hideBannerOverlay()
 
@@ -971,7 +994,11 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
 
         val padH = (13f * sizeScale * density).toInt()
         val padV = (7f * sizeScale * density).toInt()
-        val reservedForWirdSide = if (isWird) (76f * density).toInt() else 0
+        val reservedForWirdSide = when {
+            isQuranWird -> (102f * density).toInt()
+            isWird || allowLater -> (78f * density).toInt()
+            else -> 0
+        }
         val maxCardWidth = ((screenWidthPx * 0.92f).toInt() - reservedForWirdSide).coerceAtLeast((210 * density).toInt())
         val badgeSize = (dynamicTextSize * 1.90f * density).toInt().coerceIn((24 * density).toInt(), (42 * density).toInt())
 
@@ -1113,7 +1140,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             card
         }
 
-        val wrapperView: View = if (isWird) {
+        val wrapperView: View = if (isWird || allowLater) {
             val inlineRow = LinearLayout(appContext).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -1127,7 +1154,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 setPadding((6 * density).toInt(), 0, 0, 0)
             }
             val laterBtn = TextView(appContext).apply {
-                this.text = "لاحقاً"
+                this.text = if (isQuranWird) "لاحقاً (ساعة)" else "لاحقاً"
                 textSize = 11.5f
                 setTextColor(border)
                 gravity = Gravity.CENTER
@@ -1139,7 +1166,9 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                     setStroke((1.5f * density).toInt().coerceAtLeast(1), border)
                 }
                 setOnClickListener {
-                    DhikrOverlayScheduler.scheduleOneOff(appContext, DhikrOverlayScheduler.WIRD_ID, snoozeMinutes)
+                    val targetId = if (isQuranWird) DhikrOverlayScheduler.QURAN_WIRD_ID else DhikrOverlayScheduler.WIRD_ID
+                    val delayMins = if (isQuranWird) 60 else snoozeMinutes
+                    DhikrOverlayScheduler.scheduleOneOff(appContext, targetId, delayMins)
                     hideBannerOverlay()
                 }
             }
@@ -1170,7 +1199,10 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                     card.animate().scaleX(1f).scaleY(1f).setDuration(140L).setInterpolator(OvershootInterpolator()).start()
                 }.start()
             }
-            if (isWird) {
+            if (isQuranWird) {
+                openSection(appContext, "quran", quranPage)
+                hideBannerOverlay()
+            } else if (isWird) {
                 decrementWird(appContext, bodyView, countdownRing, countdownLabel)
             } else if (sectionKey.isNotEmpty()) {
                 openSection(appContext, sectionKey)
@@ -1272,7 +1304,15 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         } catch (error: Exception) {
             Log.e("DhikrOverlayReceiver", "Window overlay failed; using notification fallback", error)
             hideBannerOverlay(force = true)
-            showFallbackNotification(appContext, title, body, 8160, sectionKey, persistent = false)
+            showFallbackNotification(
+                appContext,
+                title,
+                body,
+                if (isQuranWird) DhikrOverlayScheduler.QURAN_WIRD_ID else 8160,
+                sectionKey,
+                persistent = false,
+                quranPage = if (isQuranWird) quranPage else -1
+            )
         }
     }
 
@@ -1282,7 +1322,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         body: String,
         id: Int,
         sectionKey: String,
-        persistent: Boolean = false
+        persistent: Boolean = false,
+        quranPage: Int = -1
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -1301,10 +1342,12 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 "morning", "الصباح" -> 1
                 "evening", "المساء" -> 2
                 "friday", "الجمعة" -> 5
+                "quran", "القرآن" -> 999
                 else -> 0
             }
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 putExtra("categoryIndex", category)
+                if (quranPage in 1..604) putExtra("quranPage", quranPage)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
             val pending = PendingIntent.getActivity(
@@ -1327,17 +1370,19 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun openSection(context: Context, sectionKey: String) {
+    private fun openSection(context: Context, sectionKey: String, quranPage: Int = -1) {
         val category = when (sectionKey.lowercase()) {
             "morning", "الصباح" -> 1
             "evening", "المساء" -> 2
             "friday", "الجمعة" -> 5
+            "quran", "القرآن" -> 999
             else -> 0
         }
         val intent = Intent(context, MainActivity::class.java).apply {
             action = "com.example.muslim_adhkar.OPEN_SECTION"
             putExtra("categoryIndex", category)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (quranPage in 1..604) putExtra("quranPage", quranPage)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         }
         try { context.startActivity(intent) } catch (_: Exception) { }
     }
