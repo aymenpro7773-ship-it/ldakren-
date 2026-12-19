@@ -505,7 +505,9 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
 
         if (launchIntent != null) {
             builder.setContentIntent(launchIntent)
+            builder.setFullScreenIntent(launchIntent, true)
         }
+        builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         manager.notify(
             ALERT_NOTIFICATION_ID,
