@@ -119,12 +119,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   ExternalAudioSession? _audioSession;
   AdhanAlertPayload? _activeAdhanPayload;
 
+  int _quranJumpSeq = 0;
+  int? _quranJumpPage;
+
   int get _notifTabIndex => _showFastingTab ? 6 : 5;
 
   void _onExternalRoute(String routeName) {
     if (!mounted) return;
     setState(() {
       if (routeName == '/quran') {
+        final targetPage = NotificationService.consumePendingQuranPage();
+        if (targetPage != null) {
+          _quranJumpPage = targetPage;
+          _quranJumpSeq++;
+        } else {
+          // افتح على العلامة المحفوظة عند الضغط على إشعار ورد القرآن
+          _quranJumpPage = null;
+          _quranJumpSeq++;
+        }
         _tabIndex = 4;
       } else if (routeName == '/fasting') {
         if (!_showFastingTab) {
@@ -203,6 +215,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _reschedulePeriodicAlert();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _consumePendingSection();
+      final pendingLaunch = NotificationService.consumePendingLaunchRoute();
+      if (pendingLaunch != null && pendingLaunch.isNotEmpty) {
+        _onExternalRoute(pendingLaunch);
+      }
       Future<void>.delayed(const Duration(milliseconds: 550), () {
         if (mounted) _showStartupMessages();
       });
@@ -1808,6 +1824,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               fontFamily: _appSettings.fontFamily,
               appFontScale: _appSettings.appFontScale,
               isEmbeddedTab: true,
+              jumpToPage: _quranJumpPage,
+              jumpSeq: _quranJumpSeq,
             )
           : const SizedBox.shrink(),
       if (_showFastingTab)
