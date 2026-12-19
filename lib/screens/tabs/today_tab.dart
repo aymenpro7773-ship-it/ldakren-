@@ -54,7 +54,9 @@ class TodayTab extends StatefulWidget {
   final void Function(int sectionIndex) onOpenAdhkarSection;
   final VoidCallback onOpenTasbih;
   final VoidCallback onOpenQibla;
+  final VoidCallback? onOpenQuran;
   final VoidCallback onOpenNotif;
+  final VoidCallback? onOpenSettings;
   final Future<void> Function() onStoryRead;
 
   const TodayTab({
@@ -71,7 +73,9 @@ class TodayTab extends StatefulWidget {
     required this.onOpenAdhkarSection,
     required this.onOpenTasbih,
     required this.onOpenQibla,
+    this.onOpenQuran,
     required this.onOpenNotif,
+    this.onOpenSettings,
     required this.onStoryRead,
   });
 
@@ -99,6 +103,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
   int _animSessionId = 0;
   int _lastAnimTriggerMs = 0;
   int _statsFetchSeq = 0;
+  int _quranAyahsRead = 0;
+  int _quranPagesRead = 0;
   Map<String, int> _liveStats = <String, int>{};
   StreamSubscription<dynamic>? _historySub;
   Timer? _clockRefreshTimer;
@@ -230,6 +236,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
       final results = await Future.wait<dynamic>([
         AzkariHubService.getTotalStats(),
         AzkariHubService.getTasbihCount(),
+        SharedPreferences.getInstance(),
       ]);
       if (!mounted || seq != _statsFetchSeq) return;
 
@@ -243,22 +250,32 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                 );
       final int directTasbih = (results[1] as int?) ?? 0;
       final int historyTasbih = totalMap['tasbihCount'] ?? 0;
+      final prefs = results[2] as SharedPreferences;
+      final int quranAyahs = prefs.getInt('quran_total_ayahs_read_v1') ?? 0;
+      final int quranPages =
+          (prefs.getStringList('quran_pages_read_set_v1') ?? const []).length;
 
       final mergedIncoming = <String, int>{
         ...widget.stats,
         ...totalMap,
         'tasbihCount':
             historyTasbih > directTasbih ? historyTasbih : directTasbih,
+        'quranAyahsRead': quranAyahs,
+        'quranPagesRead': quranPages,
       };
 
       final nextStats = _mergeMonotonicStats(_liveStats, mergedIncoming);
-      final changed = !mapEquals(_liveStats, nextStats);
+      final changed = !mapEquals(_liveStats, nextStats) ||
+          _quranAyahsRead != quranAyahs ||
+          _quranPagesRead != quranPages;
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       final bool shouldBumpAnim =
           triggerAnim && (nowMs - _lastAnimTriggerMs) > 280;
 
       setState(() {
         _liveStats = nextStats;
+        _quranAyahsRead = quranAyahs > _quranAyahsRead ? quranAyahs : _quranAyahsRead;
+        _quranPagesRead = quranPages > _quranPagesRead ? quranPages : _quranPagesRead;
         if (shouldBumpAnim || (changed && _animSessionId == 0)) {
           _lastAnimTriggerMs = nowMs;
           _animSessionId++;
@@ -871,16 +888,19 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
         );
       }
 
-      // لا ننتظر الإنترنت هنا: اعرض المواقيت المحفوظة/المحسوبة محلياً
-      // وجدول الأذان بها فوراً، ثم حدّثها من الشبكة في الخلفية.
+      final bool syncedFromNet = await AzkariHubService.syncPrayerTimesFromInternet(
+        force: forceAutoCompute,
+      );
       final onlineToday =
           await AzkariHubService.getCachedOnlineTimesForDate(DateTime.now());
+
       final computedFallback = AzkariHubService.calculatePrayerTimesForDate(
         latitude: lat,
         longitude: lng,
         date: DateTime.now(),
         timeZoneOffsetHours: AzkariHubService.customTimeZoneOffsetHours,
       );
+
       final activeTimes = Map<String, TimeOfDay>.from(
         onlineToday ?? computedFallback,
       );
@@ -894,16 +914,18 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
       await _syncAdhanWithMap(activeTimes);
 
       if (!mounted) return;
+      final bool gotOnline = syncedFromNet || onlineToday != null;
       final String methodName =
           AzkariHubService.resolveEffectiveMethod(latitude: lat, longitude: lng)
               .label;
       setState(() {
         _prayerTimes = activeTimes;
         _locationUnavailable = missingGps;
-        if (onlineToday != null) {
-          _locationLabel = resolvedPos != null
-              ? 'مواقيت محفوظة • $methodName (${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)'
-              : 'مواقيت محفوظة • $methodName';
+        if (gotOnline && resolvedPos != null) {
+          _locationLabel =
+              'محدّث من الإنترنت • $methodName (${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)';
+        } else if (gotOnline) {
+          _locationLabel = 'محدّث من الإنترنت • $methodName';
         } else if (resolvedPos != null) {
           _locationLabel =
               'تلقائي ($methodName • ${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)';
@@ -913,71 +935,10 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               : 'حساب فلكي تلقائي — فعّل GPS لدقة الأذان ($methodName)';
         }
       });
-
-      // التحديث الشبكي لا يمنع ظهور الشاشة ولا يؤخر المواقيت المحلية.
-      unawaited(_syncPrayerTimesInBackground(
-        latitude: lat,
-        longitude: lng,
-        resolvedPos: resolvedPos,
-        missingGps: missingGps,
-        force: forceAutoCompute,
-        fallbackTimes: computedFallback,
-      ));
     } catch (e) {
       debugPrint('تعذر تحديث مواقيت الصلاة: $e');
     } finally {
       if (mounted) setState(() => _isRefreshingPrayers = false);
-    }
-  }
-
-  Future<void> _syncPrayerTimesInBackground({
-    required double latitude,
-    required double longitude,
-    required Position? resolvedPos,
-    required bool missingGps,
-    required bool force,
-    required Map<String, TimeOfDay> fallbackTimes,
-  }) async {
-    try {
-      final bool synced =
-          await AzkariHubService.syncPrayerTimesFromInternet(force: force);
-      final onlineToday =
-          await AzkariHubService.getCachedOnlineTimesForDate(DateTime.now());
-      if (!mounted || (!synced && onlineToday == null)) return;
-      // إذا اختار المستخدم المواقيت اليدوية أثناء المزامنة، لا نستبدلها.
-      if (await AzkariHubService.isManualPrayerModeEnabled()) return;
-
-      final updatedTimes = Map<String, TimeOfDay>.from(
-        onlineToday ?? fallbackTimes,
-      );
-      if (!updatedTimes.containsKey('الشروق') &&
-          fallbackTimes['الشروق'] != null) {
-        updatedTimes['الشروق'] = fallbackTimes['الشروق']!;
-      }
-
-      await AzkariHubService.savePrayerTimes(
-        updatedTimes,
-        markAsManual: false,
-      );
-      await _syncAdhanWithMap(updatedTimes);
-      if (!mounted) return;
-
-      final methodName = AzkariHubService.resolveEffectiveMethod(
-        latitude: latitude,
-        longitude: longitude,
-      ).label;
-      setState(() {
-        _prayerTimes = updatedTimes;
-        _locationUnavailable = missingGps;
-        if (resolvedPos != null) {
-          _locationLabel =
-              'محدّث من الإنترنت • $methodName (${resolvedPos.latitude.toStringAsFixed(2)}°، ${resolvedPos.longitude.toStringAsFixed(2)}°)';
-        } else {
-          _locationLabel = 'محدّث من الإنترنت • $methodName';
-        }
-      });
-    } catch (e, st) {
-      debugPrint('تحديث مواقيت الصلاة بالخلفية تعذّر: $e\n$st');
     }
   }
 
@@ -1121,6 +1082,16 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               const ['activeDays'],
               fallback: 1,
             );
+            final quranAyahs = _readStatFromMap(
+              sheetMap,
+              const ['quranAyahsRead'],
+              fallback: _quranAyahsRead,
+            );
+            final quranPages = _readStatFromMap(
+              sheetMap,
+              const ['quranPagesRead'],
+              fallback: _quranPagesRead,
+            );
             final totalAll = dhikrCount + tasbihCount + storiesCount + wirdCount;
 
             return Padding(
@@ -1206,9 +1177,19 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                   ),
                   _buildStatRowTile(
                     icon: Icons.menu_book_rounded,
-                    color: const Color(0xFF6366F1),
+                    color: const Color(0xFF6B7BA4),
                     label: 'قراءة القصص',
                     value: storiesCount,
+                    textColor: textColor,
+                    sessionId: sheetSession,
+                  ),
+                  _buildStatRowTile(
+                    icon: Icons.auto_stories_rounded,
+                    color: const Color(0xFF2B6E57),
+                    label: quranPages > 0
+                        ? 'آيات القرآن المقروءة ($quranPages صفحة)'
+                        : 'آيات القرآن المقروءة',
+                    value: quranAyahs,
                     textColor: textColor,
                     sessionId: sheetSession,
                   ),
@@ -1514,13 +1495,29 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
         color: const Color(0xFF06B6D4),
         onTap: () => widget.onOpenAdhkarSection(8),
       ),
+      if (widget.onOpenQuran != null)
+        (
+          title: 'المصحف الشريف',
+          sub: 'قراءة بلا نت',
+          icon: Icons.auto_stories_rounded,
+          color: const Color(0xFF2B6E57),
+          onTap: widget.onOpenQuran!,
+        ),
       (
         title: 'الإشعارات',
         sub: 'الورد والأذان',
         icon: Icons.notifications_active_rounded,
-        color: const Color(0xFFA78BFA),
+        color: const Color(0xFF8C7DB5),
         onTap: widget.onOpenNotif,
       ),
+      if (widget.onOpenSettings != null)
+        (
+          title: 'الإعدادات',
+          sub: 'المظهر والصوت',
+          icon: Icons.settings_rounded,
+          color: const Color(0xFF5A6D7E),
+          onTap: widget.onOpenSettings!,
+        ),
     ];
 
     return Container(
