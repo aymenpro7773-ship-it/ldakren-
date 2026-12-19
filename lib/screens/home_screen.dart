@@ -119,17 +119,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   ExternalAudioSession? _audioSession;
   AdhanAlertPayload? _activeAdhanPayload;
 
-  int get _notifTabIndex => _showFastingTab ? 5 : 4;
+  int get _notifTabIndex => _showFastingTab ? 6 : 5;
 
   void _onExternalRoute(String routeName) {
     if (!mounted) return;
     setState(() {
-      if (routeName == '/fasting') {
+      if (routeName == '/quran') {
+        _tabIndex = 4;
+      } else if (routeName == '/fasting') {
         if (!_showFastingTab) {
           _showFastingTab = true;
           unawaited(FastingService.setFastingTabVisible(true));
         }
-        _tabIndex = 4;
+        _tabIndex = 5;
       } else if (routeName == '/morning') {
         _adhkarSectionIndex = 1;
         _tabIndex = 1;
@@ -141,7 +143,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _tabIndex = 1;
       } else if (routeName == '/qibla') {
         _tabIndex = 3;
-      } else if (routeName == '/wird' || routeName == '/my_adhkar') {
+      } else if (routeName == '/notif' ||
+          routeName == '/wird' ||
+          routeName == '/my_adhkar') {
         _tabIndex = _notifTabIndex;
       }
     });
@@ -166,12 +170,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final wasShowing = _showFastingTab;
         _showFastingTab = visible;
         if (wasShowing && !visible) {
-          if (_tabIndex == 4) {
+          if (_tabIndex == 5) {
             _tabIndex = 0;
-          } else if (_tabIndex > 4) {
+          } else if (_tabIndex > 5) {
             _tabIndex = (_tabIndex - 1).clamp(0, 5);
           }
-        } else if (!wasShowing && visible && _tabIndex >= 4) {
+        } else if (!wasShowing && visible && _tabIndex >= 5) {
           _tabIndex = (_tabIndex + 1).clamp(0, 6);
         }
       });
@@ -1034,23 +1038,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Color _resolveAccentColor(bool isDark) {
     switch (_notifConfig.colorName) {
       case 'برتقالي عصري':
-        return isDark ? const Color(0xFFFB923C) : const Color(0xFFEA580C);
+        return isDark ? const Color(0xFFD99460) : const Color(0xFFB56235);
       case 'بنفسجي سوسني':
-        return isDark ? const Color(0xFFC084FC) : const Color(0xFF7E22CE);
+        return isDark ? const Color(0xFFA991CE) : const Color(0xFF6B4E93);
       case 'رمادي ثلجي نيوني':
-        return isDark ? const Color(0xFFE2E8F0) : const Color(0xFF475569);
+        return isDark ? const Color(0xFFB9C4D0) : const Color(0xFF4B5B6B);
       case 'بني متوهج':
-        return isDark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
+        return isDark ? const Color(0xFFCFA168) : const Color(0xFF93622F);
       case 'نيون مبيض':
-        return isDark ? const Color(0xFFF8FAFC) : const Color(0xFF1E293B);
+        return isDark ? const Color(0xFFD6DDE4) : const Color(0xFF334150);
       case 'دم الغزال':
-        return isDark ? const Color(0xFFFB7185) : const Color(0xFFBE123C);
+        return isDark ? const Color(0xFFD08592) : const Color(0xFF964252);
       case 'زمردي':
-        return const Color(0xFF10B981);
+        return isDark ? const Color(0xFF62A890) : const Color(0xFF2B6E57);
       case 'فيروزي':
-        return const Color(0xFF14B8A6);
+        return isDark ? const Color(0xFF5FA8A6) : const Color(0xFF2E7370);
       case 'كحلي':
-        return const Color(0xFF3B82F6);
+        return isDark ? const Color(0xFF7B9FC4) : const Color(0xFF3A5F85);
       case 'ذهبي':
       default:
         return isDark ? AppColors.darkGold : AppColors.warmGold;
@@ -1593,6 +1597,135 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  void _openSettingsPage() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (routeCtx) {
+          AppSettingsState localState = _appSettings;
+          bool localShowFasting = _showFastingTab;
+          return StatefulBuilder(
+            builder: (ctx, setRouteState) {
+              final routeTheme = _buildAppTheme(ctx);
+              final routeDark = routeTheme.brightness == Brightness.dark;
+              final routePrimary = routeTheme.colorScheme.primary;
+              return MediaQuery(
+                data: MediaQuery.of(ctx).copyWith(
+                  textScaler: TextScaler.linear(
+                    localState.appFontScale.clamp(0.85, 1.45),
+                  ),
+                ),
+                child: Theme(
+                  data: routeTheme,
+                  child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Scaffold(
+                      backgroundColor: routeTheme.scaffoldBackgroundColor,
+                      appBar: AppBar(
+                        elevation: 0,
+                        backgroundColor:
+                            routeDark ? const Color(0xFF151E2B) : routePrimary,
+                        foregroundColor: Colors.white,
+                        title: Text(
+                          'الإعدادات',
+                          style: AppTheme.resolveFontStyle(
+                            localState.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18 * localState.appFontScale,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      body: SettingsTab(
+                        state: localState,
+                        showFastingTab: localShowFasting,
+                        onToggleFastingTab: (visible) async {
+                          await FastingService.setFastingTabVisible(visible);
+                          setRouteState(() {
+                            localShowFasting = visible;
+                          });
+                        },
+                        onStateChanged: (nextState) async {
+                          final bool morningChanged =
+                              _appSettings.morningAdhkarTime !=
+                                  nextState.morningAdhkarTime;
+                          final bool eveningChanged =
+                              _appSettings.eveningAdhkarTime !=
+                                  nextState.eveningAdhkarTime;
+                          if (mounted) {
+                            setState(() {
+                              _appSettings = nextState;
+                              if (morningChanged) {
+                                _lastTriggeredMorningDayKey = null;
+                                _dismissedMorningDayKey = null;
+                              }
+                              if (eveningChanged) {
+                                _lastTriggeredEveningDayKey = null;
+                                _dismissedEveningDayKey = null;
+                              }
+                            });
+                          }
+                          setRouteState(() {
+                            localState = nextState;
+                          });
+                          if (morningChanged || eveningChanged) {
+                            try {
+                              final prefs =
+                                  await SharedPreferences.getInstance();
+                              if (morningChanged) {
+                                await prefs.remove(_morningTriggeredDayPref);
+                                await prefs.remove(_morningDismissedDayPref);
+                              }
+                              if (eveningChanged) {
+                                await prefs.remove(_eveningTriggeredDayPref);
+                                await prefs.remove(_eveningDismissedDayPref);
+                              }
+                            } catch (_) {}
+                          }
+                          if (_initialSettingsLoaded) {
+                            _startMorningEveningWatch();
+                          }
+                          if (!nextState.adhanNotificationEnabled) {
+                            await AdhanNotificationController
+                                .dismissActiveAlert(
+                              stopAudio: true,
+                            );
+                          } else {
+                            await AdhanNotificationController
+                                .syncAndCheckPrayers(
+                              loadPrayerTimesFn: _loadPrayerSlots,
+                            );
+                          }
+                        },
+                        onOpenDetailedSettings: () {
+                          Navigator.push(
+                            ctx,
+                            MaterialPageRoute(
+                              builder: (_) => const SettingsScreen(),
+                            ),
+                          ).then((_) async {
+                            await _loadInitialAppSettings();
+                            await _refreshStats();
+                            if (mounted) {
+                              setRouteState(() {
+                                localState = _appSettings;
+                                localShowFasting = _showFastingTab;
+                              });
+                            }
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = _buildAppTheme(context);
@@ -1606,9 +1739,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       'adhkar',
       'tasbih',
       'qibla',
+      'quran',
       if (_showFastingTab) 'fasting',
       'notif',
-      'settings',
     ];
     final int safeTabIndex = _tabIndex.clamp(0, tabKeys.length - 1);
     final String activeTabKey = tabKeys[safeTabIndex];
@@ -1636,7 +1769,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               },
               onOpenTasbih: () => setState(() => _tabIndex = 2),
               onOpenQibla: () => setState(() => _tabIndex = 3),
+              onOpenQuran: () => setState(() => _tabIndex = 4),
               onOpenNotif: () => setState(() => _tabIndex = _notifTabIndex),
+              onOpenSettings: _openSettingsPage,
               onStoryRead: () async {
                 await AzkariHubService.recordDailyActivity(storiesDelta: 1);
                 await _refreshStats();
@@ -1666,6 +1801,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               fontFamily: _appSettings.fontFamily,
               appFontScale: _appSettings.appFontScale,
               isActive: _tabIndex == 3,
+            )
+          : const SizedBox.shrink(),
+      isMounted('quran')
+          ? QuranScreen(
+              fontFamily: _appSettings.fontFamily,
+              appFontScale: _appSettings.appFontScale,
+              isEmbeddedTab: true,
             )
           : const SizedBox.shrink(),
       if (_showFastingTab)
@@ -1722,65 +1864,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               onRequestOverlayPermission: _requestOverlayAccess,
             )
           : const SizedBox.shrink(),
-      isMounted('settings')
-          ? SettingsTab(
-              state: _appSettings,
-              showFastingTab: _showFastingTab,
-              onToggleFastingTab: (visible) async {
-                await FastingService.setFastingTabVisible(visible);
-              },
-              onStateChanged: (nextState) async {
-                final bool morningChanged =
-                    _appSettings.morningAdhkarTime != nextState.morningAdhkarTime;
-                final bool eveningChanged =
-                    _appSettings.eveningAdhkarTime != nextState.eveningAdhkarTime;
-                setState(() {
-                  _appSettings = nextState;
-                  if (morningChanged) {
-                    _lastTriggeredMorningDayKey = null;
-                    _dismissedMorningDayKey = null;
-                  }
-                  if (eveningChanged) {
-                    _lastTriggeredEveningDayKey = null;
-                    _dismissedEveningDayKey = null;
-                  }
-                });
-                if (morningChanged || eveningChanged) {
-                  try {
-                    final prefs = await SharedPreferences.getInstance();
-                    if (morningChanged) {
-                      await prefs.remove(_morningTriggeredDayPref);
-                      await prefs.remove(_morningDismissedDayPref);
-                    }
-                    if (eveningChanged) {
-                      await prefs.remove(_eveningTriggeredDayPref);
-                      await prefs.remove(_eveningDismissedDayPref);
-                    }
-                  } catch (_) {}
-                }
-                if (_initialSettingsLoaded) {
-                  _startMorningEveningWatch();
-                }
-                if (!nextState.adhanNotificationEnabled) {
-                  await AdhanNotificationController.dismissActiveAlert(
-                      stopAudio: true);
-                } else {
-                  await AdhanNotificationController.syncAndCheckPrayers(
-                    loadPrayerTimesFn: _loadPrayerSlots,
-                  );
-                }
-              },
-              onOpenDetailedSettings: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                ).then((_) async {
-                  await _loadInitialAppSettings();
-                  await _refreshStats();
-                });
-              },
-            )
-          : const SizedBox.shrink(),
     ];
 
     final bool isHangingBanner = _primaryAlert != null &&
@@ -1832,7 +1915,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 backgroundColor: bgColor,
                 appBar: AppBar(
                   elevation: 0,
-                  backgroundColor: isDark ? const Color(0xFF0E1626) : primary,
+                  backgroundColor: isDark ? const Color(0xFF151E2B) : primary,
                   foregroundColor: Colors.white,
                   title: Text(
                     'أذكاري',
@@ -1849,20 +1932,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   IconButton(
                     tooltip: 'المصحف الشريف',
                     icon: const Icon(Icons.auto_stories_rounded),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => Theme(
-                            data: theme,
-                            child: QuranScreen(
-                              fontFamily: _appSettings.fontFamily,
-                              appFontScale: _appSettings.appFontScale,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
+                    onPressed: () => setState(() => _tabIndex = 4),
                   ),
                   IconButton(
                     tooltip: 'القبلة',
@@ -1870,9 +1940,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     onPressed: () => setState(() => _tabIndex = 3),
                   ),
                   IconButton(
-                    tooltip: 'الإشعار',
-                    icon: const Icon(Icons.notifications_none_rounded),
-                    onPressed: () => setState(() => _tabIndex = _notifTabIndex),
+                    tooltip: 'الإعدادات',
+                    icon: const Icon(Icons.settings_outlined),
+                    onPressed: _openSettingsPage,
                   ),
                 ],
               ),
@@ -2052,7 +2122,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               bottomNavigationBar: BottomNavigationBar(
                 currentIndex: safeTabIndex,
                 type: BottomNavigationBarType.fixed,
-                backgroundColor: isDark ? const Color(0xFF0E1626) : cardColor,
+                backgroundColor: isDark ? const Color(0xFF151E2B) : cardColor,
                 selectedItemColor: primary,
                 unselectedItemColor:
                     isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
@@ -2096,6 +2166,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     activeIcon: Icon(Icons.explore_rounded),
                     label: 'القبلة',
                   ),
+                  const BottomNavigationBarItem(
+                    icon: Icon(Icons.auto_stories_outlined),
+                    activeIcon: Icon(Icons.auto_stories_rounded),
+                    label: 'المصحف',
+                  ),
                   if (_showFastingTab)
                     const BottomNavigationBarItem(
                       icon: Icon(Icons.nights_stay_outlined),
@@ -2106,11 +2181,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     icon: Icon(Icons.notifications_none_rounded),
                     activeIcon: Icon(Icons.notifications_rounded),
                     label: 'الإشعار',
-                  ),
-                  const BottomNavigationBarItem(
-                    icon: Icon(Icons.settings_outlined),
-                    activeIcon: Icon(Icons.settings_rounded),
-                    label: 'الإعدادات',
                   ),
                 ],
               ),
