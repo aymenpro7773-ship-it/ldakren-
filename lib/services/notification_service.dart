@@ -3513,6 +3513,27 @@ class NotificationService {
           );
         }
       }
+      final bool quranWirdEnabled =
+          sharedPrefs.getBool('quran_wird_reminder_enabled_v1') ?? false;
+      if (quranWirdEnabled) {
+        final int qwHour =
+            sharedPrefs.getInt('quran_wird_reminder_hour_v1') ?? 21;
+        final int qwMinute =
+            sharedPrefs.getInt('quran_wird_reminder_minute_v1') ?? 0;
+        final String qwGoal =
+            sharedPrefs.getString('quran_wird_reminder_goal_v1') ?? 'صفحة يومياً';
+        final int qwPage =
+            sharedPrefs.getInt('quran_bookmark_page_v1') ??
+            sharedPrefs.getInt('quran_last_page_v1') ??
+            1;
+        await scheduleQuranWirdReminder(
+          enabled: true,
+          hour: qwHour,
+          minute: qwMinute,
+          goal: qwGoal,
+          page: qwPage,
+        );
+      }
     } finally {
       _isRescheduling = false;
     }
@@ -3557,5 +3578,55 @@ class NotificationService {
     try {
       await _plugin.cancel(id);
     } catch (_) {}
+  }
+
+  static Future<void> scheduleQuranWirdReminder({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required String goal,
+    required int page,
+    int colorValue = 0xFF2B6E57,
+  }) async {
+    const int quranWirdNotifId = 9201;
+    if (!_initialized) {
+      try {
+        await init();
+      } catch (_) {}
+    }
+    try {
+      await _plugin.cancel(quranWirdNotifId);
+    } catch (_) {}
+    if (!enabled) return;
+
+    try {
+      if (_isAndroid) {
+        await _plugin
+            .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin>()
+            ?.requestNotificationsPermission();
+      }
+    } catch (_) {}
+
+    final tz.TZDateTime triggerTime = _nextInstanceOfTime(hour, minute);
+    final AndroidNotificationDetails details = AndroidNotificationDetails(
+      'azkari_quran_wird_v1',
+      'تذكير ورد القرآن اليومي',
+      channelDescription: 'تنبيه يومي لمتابعة قراءة ورد القرآن الكريم',
+      importance: Importance.high,
+      priority: Priority.high,
+      color: Color(colorValue),
+      autoCancel: true,
+    );
+    await _zonedScheduleSafe(
+      id: quranWirdNotifId,
+      title: 'موعد ورد القرآن الكريم',
+      body: 'حان وقت وردك اليومي ($goal) — توقفت عند صفحة $page',
+      scheduledDate: triggerTime,
+      androidDetails: details,
+      matchDateTimeComponents: DateTimeComponents.time,
+      payload: 'route:/quran',
+      allowWhileIdle: true,
+    );
   }
 }
