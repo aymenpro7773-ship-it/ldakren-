@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,16 +15,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/notification_service.dart';
 import '../../theme/app_theme.dart';
 
+List<dynamic>? _decodeOfflineQuranGzip(Uint8List compressed) {
+  final rawBytes = gzip.decode(compressed);
+  final decoded = jsonDecode(utf8.decode(rawBytes));
+  return decoded is List ? decoded : null;
+}
+
 class QuranScreen extends StatefulWidget {
   final String fontFamily;
   final double appFontScale;
   final bool isEmbeddedTab;
+  final int? jumpToPage;
+  final int jumpSeq;
 
   const QuranScreen({
     super.key,
     required this.fontFamily,
     this.appFontScale = 1.0,
     this.isEmbeddedTab = false,
+    this.jumpToPage,
+    this.jumpSeq = 0,
   });
 
   @override
@@ -148,6 +159,8 @@ class _QuranScreenState extends State<QuranScreen> {
   static const String _prefWirdGoal = 'quran_wird_reminder_goal_v1';
   static const String _prefPagesReadSet = 'quran_pages_read_set_v1';
   static const String _prefTotalAyahsRead = 'quran_total_ayahs_read_v1';
+  static const String _prefKhatmahCount = 'quran_khatmah_count_v1';
+  static const String _prefLifetimePagesRead = 'quran_lifetime_pages_read_v1';
 
   static const String _bismillahDisplay =
       'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
@@ -303,6 +316,8 @@ class _QuranScreenState extends State<QuranScreen> {
 
   int _currentPage = 1;
   int _totalAyahsRead = 0;
+  int _khatmahCount = 0;
+  int _lifetimePagesRead = 0;
   Timer? _readDwellTimer;
   int? _bookmarkPage;
   String? _bookmarkAyahKey;
@@ -402,6 +417,15 @@ class _QuranScreenState extends State<QuranScreen> {
     _initStateAsync();
   }
 
+  @override
+  void didUpdateWidget(covariant QuranScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.jumpSeq != oldWidget.jumpSeq && _prefsLoaded) {
+      final target = widget.jumpToPage ?? _bookmarkPage ?? _currentPage;
+      _jumpToPage(target);
+    }
+  }
+
   Future<void> _tryLoadOfflineBundle() async {
     if (_offlinePages != null) {
       _offlineReady = true;
@@ -412,9 +436,9 @@ class _QuranScreenState extends State<QuranScreen> {
     try {
       final bd = await rootBundle.load(_offlineAssetPath);
       final compressed = bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
-      final rawBytes = gzip.decode(compressed);
-      final decoded = jsonDecode(utf8.decode(rawBytes));
-      if (decoded is List && decoded.isNotEmpty) {
+      // فك الضغط وتحليل المصحف في خلفية مستقلة (Isolate) حتى لا يتأثر سلاسة الواجهة أبداً
+      final decoded = await compute(_decodeOfflineQuranGzip, compressed);
+      if (decoded != null && decoded.isNotEmpty) {
         final byPage = <int, List<_QuranAyah>>{};
         final all = <_QuranAyah>[];
         for (final row in decoded) {
@@ -478,6 +502,15 @@ class _QuranScreenState extends State<QuranScreen> {
       }
     }
     _totalAyahsRead = prefs.getInt(_prefTotalAyahsRead) ?? 0;
+    _khatmahCount = prefs.getInt(_prefKhatmahCount) ?? 0;
+    _lifetimePagesRead = prefs.getInt(_prefLifetimePagesRead) ??
+        (_khatmahCount * _totalPages + _pagesReadSet.length);
+
+    final pendingFromNotif = NotificationService.consumePendingQuranPage();
+    final initialJump = pendingFromNotif ?? widget.jumpToPage;
+    final initialPage =
+        (initialJump ?? (widget.jumpSeq > 0 ? bmPage : null) ?? savedPage)
+            .clamp(1, _totalPages);
 
     final wirdEnabled = prefs.getBool(_prefWirdEnabled) ?? false;
     final wirdHour = (prefs.getInt(_prefWirdHour) ?? 7).clamp(0, 23);
@@ -485,11 +518,11 @@ class _QuranScreenState extends State<QuranScreen> {
     final wirdGoal = prefs.getString(_prefWirdGoal) ?? 'صفحتان يومياً';
 
     _prefs = prefs;
-    _pageController = PageController(initialPage: savedPage - 1);
+    _pageController = PageController(initialPage: initialPage - 1);
 
     if (!mounted) return;
     setState(() {
-      _currentPage = savedPage;
+      _currentPage = initialPage;
       _bookmarkPage = bmPage;
       _bookmarkAyahKey = bmAyah;
       _bookmarkShape = _BookmarkShape.values[shapeIdx];
@@ -502,10 +535,10 @@ class _QuranScreenState extends State<QuranScreen> {
       _prefsLoaded = true;
     });
 
-    unawaited(_ensurePageLoaded(savedPage));
-    if (savedPage + 1 <= _totalPages) unawaited(_ensurePageLoaded(savedPage + 1));
-    if (savedPage - 1 >= 1) unawaited(_ensurePageLoaded(savedPage - 1));
-    _schedulePageReadDwell(savedPage);
+    unawaited(_ensurePageLoaded(initialPage));
+    if (initialPage + 1 <= _totalPages) unawaited(_ensurePageLoaded(initialPage + 1));
+    if (initialPage - 1 >= 1) unawaited(_ensurePageLoaded(initialPage - 1));
+    _schedulePageReadDwell(initialPage);
   }
 
   /// يبدأ مؤقت قراءة ذكي (8 ثوانٍ):
@@ -530,9 +563,30 @@ class _QuranScreenState extends State<QuranScreen> {
     if (_pagesReadSet.contains(page)) return;
 
     _pagesReadSet.add(page);
+    _lifetimePagesRead++;
     _totalAyahsRead += ayahs.length;
+
+    bool completedKhatmah = false;
+    if (_pagesReadSet.length >= _totalPages) {
+      _khatmahCount++;
+      _pagesReadSet.clear();
+      completedKhatmah = true;
+    }
+
     await _persistReadingProgress();
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    if (completedKhatmah) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 4),
+          content: Text(
+            'تبارك الله! أتممت الختمة رقم ${_toArabicDigits(_khatmahCount)} 🎉 — بدأت ختمة جديدة تلقائياً',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _togglePageRead(int page) async {
@@ -542,13 +596,21 @@ class _QuranScreenState extends State<QuranScreen> {
     final ayahs = _pageMemoryCache[page];
     final countOnPage = ayahs?.length ?? 0;
     final bool wasRead = _pagesReadSet.contains(page);
+    bool completedKhatmah = false;
 
     if (wasRead) {
       _pagesReadSet.remove(page);
-      _totalAyahsRead = (_totalAyahsRead - countOnPage).clamp(0, 6236);
+      _lifetimePagesRead = math.max(0, _lifetimePagesRead - 1);
+      _totalAyahsRead = math.max(0, _totalAyahsRead - countOnPage);
     } else if (countOnPage > 0) {
       _pagesReadSet.add(page);
-      _totalAyahsRead = (_totalAyahsRead + countOnPage).clamp(0, 6236);
+      _lifetimePagesRead++;
+      _totalAyahsRead += countOnPage;
+      if (_pagesReadSet.length >= _totalPages) {
+        _khatmahCount++;
+        _pagesReadSet.clear();
+        completedKhatmah = true;
+      }
     } else {
       return;
     }
@@ -560,11 +622,13 @@ class _QuranScreenState extends State<QuranScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        duration: const Duration(milliseconds: 1600),
+        duration: Duration(milliseconds: completedKhatmah ? 3600 : 1600),
         content: Text(
-          wasRead
-              ? 'تم إلغاء تسجيل صفحة ${_toArabicDigits(page)} كمقروءة'
-              : 'تم تسجيل صفحة ${_toArabicDigits(page)} مقروءة ✓ (${_pagesReadSet.length} / 604)',
+          completedKhatmah
+              ? 'تبارك الله! أتممت الختمة رقم ${_toArabicDigits(_khatmahCount)} 🎉 — بدأت ختمة جديدة'
+              : wasRead
+                  ? 'تم إلغاء تسجيل صفحة ${_toArabicDigits(page)} كمقروءة'
+                  : 'تم تسجيل صفحة ${_toArabicDigits(page)} مقروءة ✓ (${_pagesReadSet.length} / 604)',
         ),
       ),
     );
@@ -578,6 +642,8 @@ class _QuranScreenState extends State<QuranScreen> {
       _pagesReadSet.map((p) => p.toString()).toList(),
     );
     await prefs.setInt(_prefTotalAyahsRead, _totalAyahsRead);
+    await prefs.setInt(_prefKhatmahCount, _khatmahCount);
+    await prefs.setInt(_prefLifetimePagesRead, _lifetimePagesRead);
   }
 
   @override
@@ -2254,7 +2320,12 @@ class _QuranScreenState extends State<QuranScreen> {
                               physics: _isPinching
                                   ? const NeverScrollableScrollPhysics()
                                   : null,
-                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 84),
+                              padding: EdgeInsets.fromLTRB(
+                                isBookmarkedHere ? 36 : 12,
+                                8,
+                                12,
+                                84,
+                              ),
                               child: Column(
                                 mainAxisAlignment: isShortCenterPage
                                     ? MainAxisAlignment.center
@@ -2314,22 +2385,18 @@ class _QuranScreenState extends State<QuranScreen> {
                 ),
               ),
             ),
-            // خيط وعلامة مصحف ثلاثية الأبعاد تتدلى من أعلى الصفحة بلون السمة
+            // خيط وعلامة مصحف ثلاثية الأبعاد تنزل متدلية بحركة ناعمة في هامش مخصص دون تغطية الآيات
             if (isBookmarkedHere)
               Positioned(
                 top: 0,
-                left: 20,
+                left: 6,
                 child: GestureDetector(
                   onTap: () => _openMenuSheet(initialTab: 3),
-                  child: SizedBox(
-                    width: 38,
-                    height: 76,
-                    child: CustomPaint(
-                      painter: _HangingBookmark3DPainter(
-                        shape: _bookmarkShape,
-                        primary: primary,
-                      ),
-                    ),
+                  child: _AnimatedHangingBookmark3D(
+                    key: ValueKey('bm_drop_${page}_${_bookmarkShape.index}_${_bookmarkAyahKey ?? ''}'),
+                    shape: _bookmarkShape,
+                    primary: primary,
+                    restHeight: (MediaQuery.of(context).size.height * 0.34).clamp(165.0, 290.0),
                   ),
                 ),
               ),
@@ -2848,14 +2915,84 @@ class _SurahHeaderBannerPainter extends CustomPainter {
       old.primary != primary || old.accent != accent;
 }
 
+// حركة نزول متدلي ناعمة مع أرجحة بندولية خفيفة تستقر في مكانها داخل هامش الصفحة دون تغطية الآيات
+class _AnimatedHangingBookmark3D extends StatefulWidget {
+  final _BookmarkShape shape;
+  final Color primary;
+  final double restHeight;
+
+  const _AnimatedHangingBookmark3D({
+    super.key,
+    required this.shape,
+    required this.primary,
+    required this.restHeight,
+  });
+
+  @override
+  State<_AnimatedHangingBookmark3D> createState() =>
+      _AnimatedHangingBookmark3DState();
+}
+
+class _AnimatedHangingBookmark3DState extends State<_AnimatedHangingBookmark3D>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1150),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, child) {
+          final t = _ctrl.value;
+          final dropT = Curves.easeOutCubic.transform(t);
+          final sway = math.sin(t * math.pi * 3.5) * (1.0 - t) * 0.085;
+          final currentHeight = (46.0 + (widget.restHeight - 46.0) * dropT);
+          return Transform.rotate(
+            angle: sway,
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              width: 30,
+              height: currentHeight,
+              child: CustomPaint(
+                painter: _HangingBookmark3DPainter(
+                  shape: widget.shape,
+                  primary: widget.primary,
+                  longCord: true,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 // رسام خيط وعلامة المصحف المتدلية ثلاثية الأبعاد (5 أشكال تتلوّن مع السمة!)
 class _HangingBookmark3DPainter extends CustomPainter {
   final _BookmarkShape shape;
   final Color primary;
+  final bool longCord;
 
   const _HangingBookmark3DPainter({
     required this.shape,
     required this.primary,
+    this.longCord = false,
   });
 
   @override
@@ -2868,7 +3005,7 @@ class _HangingBookmark3DPainter extends CustomPainter {
     final gold = const Color(0xFFC5A254);
 
     // 1. حلقة التثبيت العلوية المعدنية + الخيط المجدول النازل مع ظل 3D
-    final cordBottom = h * 0.40;
+    final cordBottom = longCord ? math.max(18.0, h - 40.0) : h * 0.40;
     canvas.drawLine(
       Offset(cx + 1.5, 4),
       Offset(cx + 1.5, cordBottom),
@@ -3054,5 +3191,5 @@ class _HangingBookmark3DPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _HangingBookmark3DPainter old) =>
-      old.shape != shape || old.primary != primary;
+      old.shape != shape || old.primary != primary || old.longCord != longCord;
 }
