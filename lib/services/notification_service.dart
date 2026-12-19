@@ -3225,6 +3225,9 @@ class NotificationService {
             );
           } catch (_) {}
         }
+        try {
+          await _overlayChannel.invokeMethod<void>('cancelQuranWirdOverlay');
+        } catch (_) {}
       }
       for (int i = 0; i < 16; i++) {
         await _plugin.cancel(_periodicBaseId + i);
@@ -3796,7 +3799,94 @@ class NotificationService {
       await _plugin.cancel(_quranWirdNotifId);
       await _plugin.cancel(_quranWirdSnoozeNotifId);
     } catch (_) {}
+    if (_isAndroid) {
+      try {
+        await _overlayChannel.invokeMethod<void>('cancelQuranWirdOverlay');
+      } catch (_) {}
+    }
     if (!enabled) return;
+
+    // أولوية قصوى لإشعار التطبيق العائم الأصلي بنفس ألوان وتصميم وزخرفة وخط بقية إشعارات التطبيق!
+    if (_isAndroid) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final cfg = await getSettingsConfig();
+        final tabOptions = await _loadNotificationTabOptions();
+        final String colorName =
+            (tabOptions['colorName'] ?? cfg.colorName).toString();
+        final int accentBorderInt = _resolveAccentInt(colorName);
+        final int templateColorInt =
+            (tabOptions['templateColorValue'] as int?) ??
+                cfg.customSurfaceStartColor;
+        final int textColorInt =
+            (tabOptions['textColorValue'] as int?) ?? cfg.customTextColor;
+        final int iconColorInt =
+            (tabOptions['iconColorValue'] as int?) ?? accentBorderInt;
+        final String sideAlignment =
+            (tabOptions['sideAlignment'] ?? 'وسط').toString();
+        final String resolvedAlertFont =
+            (tabOptions['alertFontFamily'] ?? cfg.alertFontFamily).toString();
+        final String placement =
+            (tabOptions['placement'] ?? 'أعلى الشاشة').toString();
+        final int shapeIndex = _safeInt(tabOptions['shapeIndex'], 0, 0, 4);
+        final String iconShapeName =
+            (tabOptions['iconShapeName'] ?? cfg.iconShapeName).toString();
+        final bool decoration = tabOptions['notifDecoration'] != false;
+        final bool progressiveHighlight =
+            (tabOptions['progressiveHighlightEnabled'] as bool?) ??
+                cfg.progressiveHighlightEnabled;
+        final int highlightColorInt =
+            (tabOptions['highlightColorValue'] as int?) ??
+                (prefs.getInt('highlightColorValue') ?? 0);
+        final int highlightSpeedMs = _safeInt(
+          tabOptions['highlightSpeedMs'] ?? prefs.getInt('highlightSpeedMs'),
+          220,
+          100,
+          450,
+        );
+        final int borderLineStyle = _safeInt(
+          tabOptions['borderLineStyle'] ?? prefs.getInt('borderLineStyle'),
+          1,
+          0,
+          2,
+        );
+        final double balancedScale = computeBalancedAlertScale(
+          _safeDouble(tabOptions['notifSizeScale'], 0.78, 0.1, 1.0),
+        );
+        final int durationSecs =
+            _safeInt(tabOptions['wirdDisplaySeconds'], 35, 25, 300);
+
+        final ok = await _overlayChannel.invokeMethod<bool>(
+          'scheduleQuranWirdOverlay',
+          <String, dynamic>{
+            'hour': hour,
+            'minute': minute,
+            'goal': goal,
+            'quranPage': page,
+            'shapeIndex': shapeIndex,
+            'placement': placement,
+            'sideAlignment': sideAlignment,
+            'colorName': colorName,
+            'iconShapeName': iconShapeName,
+            'fontFamily': resolvedAlertFont,
+            'primaryColor': accentBorderInt,
+            'templateColor': templateColorInt,
+            'borderColor': accentBorderInt,
+            'textColor': textColorInt,
+            'iconColor': iconColorInt,
+            'decoration': decoration,
+            'borderLineStyle': borderLineStyle,
+            'progressiveHighlight': progressiveHighlight,
+            'highlightColor': highlightColorInt,
+            'highlightSpeedMs': highlightSpeedMs,
+            'scale': balancedScale,
+            'durationSeconds': durationSecs,
+            'snoozeMinutes': 60,
+          },
+        );
+        if (ok == true) return;
+      } catch (_) {}
+    }
 
     try {
       if (_isAndroid) {
