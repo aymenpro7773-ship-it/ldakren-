@@ -349,20 +349,45 @@ object DhikrOverlayScheduler {
                     pendingIntent
                 )
             } else {
-                // الإشعار الدوري فقط لا يستخدم RTC_WAKEUP ولا AllowWhileIdle حفاظاً على البطارية وهدوء النوم
-                alarmManager.set(
-                    AlarmManager.RTC,
-                    triggerAtMillis,
-                    pendingIntent
-                )
+                // الإشعار الدوري يستخدم RTC (بدون WAKEUP) حتى لا يوقظ الهاتف وقت السكون أو يستنزف البطارية،
+                // ومع setExact يظهر في وقته الدقيق بالثانية ما دام الهاتف مفتوحاً بيدك (بدل تأخير set العشوائي).
+                if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                    alarmManager.setExact(
+                        AlarmManager.RTC,
+                        triggerAtMillis,
+                        pendingIntent
+                    )
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                    alarmManager.setWindow(
+                        AlarmManager.RTC,
+                        triggerAtMillis,
+                        15_000L,
+                        pendingIntent
+                    )
+                } else {
+                    alarmManager.set(
+                        AlarmManager.RTC,
+                        triggerAtMillis,
+                        pendingIntent
+                    )
+                }
             }
         } catch (_: SecurityException) {
             try {
-                alarmManager.set(
-                    AlarmManager.RTC,
-                    triggerAtMillis,
-                    pendingIntent
-                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                    alarmManager.setWindow(
+                        AlarmManager.RTC,
+                        triggerAtMillis,
+                        15_000L,
+                        pendingIntent
+                    )
+                } else {
+                    alarmManager.set(
+                        AlarmManager.RTC,
+                        triggerAtMillis,
+                        pendingIntent
+                    )
+                }
             } catch (_: Exception) {
             }
         }
