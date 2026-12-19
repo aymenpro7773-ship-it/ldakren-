@@ -21,6 +21,19 @@ List<dynamic>? _decodeOfflineQuranGzip(Uint8List compressed) {
   return decoded is List ? decoded : null;
 }
 
+Map<String, List<String>>? _decodeOfflineTafsirGzip(Uint8List compressed) {
+  final rawBytes = gzip.decode(compressed);
+  final decoded = jsonDecode(utf8.decode(rawBytes));
+  if (decoded is! Map) return null;
+  final out = <String, List<String>>{};
+  decoded.forEach((k, v) {
+    if (v is List) {
+      out[k.toString()] = v.map((e) => e.toString()).toList(growable: false);
+    }
+  });
+  return out.isEmpty ? null : out;
+}
+
 class QuranScreen extends StatefulWidget {
   final String fontFamily;
   final double appFontScale;
@@ -127,20 +140,25 @@ enum _BookmarkShape {
 }
 
 enum _TafsirSource {
-  waseet('ar.waseet', 'التفسير الوسيط (مفصّل)'),
-  baghawi('ar.baghawi', 'تفسير البغوي (معاني وأثر)'),
-  qurtubi('ar.qurtubi', 'تفسير القرطبي (شامل)'),
-  muyassar('ar.muyassar', 'التفسير الميسر (مختصر)');
+  waseet('ar.waseet', 'الوسيط (نت)', false),
+  baghawi('ar.baghawi', 'البغوي (نت)', false),
+  qurtubi('ar.qurtubi', 'القرطبي (نت)', false),
+  muyassar('ar.muyassar', 'الميسر (بلا نت)', true);
 
   final String id;
   final String label;
-  const _TafsirSource(this.id, this.label);
+  final bool supportsOffline;
+  const _TafsirSource(this.id, this.label, this.supportsOffline);
 }
 
 class _QuranScreenState extends State<QuranScreen> {
   static const int _totalPages = 604;
   static const int _maxCachedPages = 120;
   static const String _offlineAssetPath = 'assets/quran/quran_uthmani.json.gz';
+  static const String _offlineTafsirAssetPath = 'assets/quran/tafsir_muyassar.json.gz';
+  static Map<String, List<String>>? _offlineTafsir;
+  static bool _offlineTafsirLoadAttempted = false;
+  static Future<void>? _offlineTafsirLoadFuture;
 
   static const String _prefLastPage = 'quran_last_page_v1';
   static const String _prefBookmarkPage = 'quran_bookmark_page_v1';
@@ -323,7 +341,7 @@ class _QuranScreenState extends State<QuranScreen> {
   String? _bookmarkAyahKey;
   _QuranAyah? _selectedAyah;
   _BookmarkShape _bookmarkShape = _BookmarkShape.tassel;
-  _TafsirSource _tafsirSource = _TafsirSource.waseet;
+  _TafsirSource _tafsirSource = _TafsirSource.muyassar;
   double _fontSize = 23.0;
   double _eyeDimLevel = 0.08; // خفض سطوع دافئ لطيف افتراضياً لحماية العين
   bool _showChrome = true;
@@ -477,7 +495,7 @@ class _QuranScreenState extends State<QuranScreen> {
     final bmAyah = prefs.getString(_prefBookmarkAyah);
     final shapeIdx = (prefs.getInt(_prefBookmarkShape) ?? 1)
         .clamp(0, _BookmarkShape.values.length - 1);
-    final tafsirIdx = (prefs.getInt(_prefTafsirSource) ?? 0)
+    final tafsirIdx = (prefs.getInt(_prefTafsirSource) ?? _TafsirSource.muyassar.index)
         .clamp(0, _TafsirSource.values.length - 1);
     final savedFontSize = (prefs.getDouble(_prefFontSize) ?? 23.0).clamp(17.0, 40.0);
     final savedEyeDim = (prefs.getDouble(_prefEyeDim) ?? 0.08).clamp(0.0, 0.52);
@@ -801,7 +819,43 @@ class _QuranScreenState extends State<QuranScreen> {
     } catch (_) {}
   }
 
+  Future<void> _ensureOfflineTafsirLoaded() async {
+    if (_offlineTafsir != null) return;
+    if (_offlineTafsirLoadFuture != null) {
+      await _offlineTafsirLoadFuture;
+      return;
+    }
+    if (_offlineTafsirLoadAttempted) return;
+    _offlineTafsirLoadAttempted = true;
+    final loader = () async {
+      try {
+        final bd = await rootBundle.load(_offlineTafsirAssetPath);
+        final compressed = bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
+        final decoded = await compute(_decodeOfflineTafsirGzip, compressed);
+        if (decoded != null && decoded.isNotEmpty) {
+          _offlineTafsir = decoded;
+        }
+      } catch (_) {
+        // إذا لم يُضف ملف التفسير المحلي بعد، يعمل التطبيق تلقائياً عبر الإنترنت والتخزين المؤقت
+      } finally {
+        _offlineTafsirLoadFuture = null;
+      }
+    }();
+    _offlineTafsirLoadFuture = loader;
+    await loader;
+  }
+
   Future<String> _fetchTafsir(_QuranAyah ayah, _TafsirSource source) async {
+    if (source.supportsOffline) {
+      await _ensureOfflineTafsirLoaded();
+      final surahList = _offlineTafsir?[ayah.surahNumber.toString()];
+      final idx = ayah.numberInSurah - 1;
+      if (surahList != null && idx >= 0 && idx < surahList.length) {
+        final offlineText = surahList[idx].trim();
+        if (offlineText.isNotEmpty) return offlineText;
+      }
+    }
+
     final prefs = _prefs ?? await SharedPreferences.getInstance();
     final cacheKey = '$_prefTafsirPrefix${source.id}_${ayah.key}';
     final cached = prefs.getString(cacheKey);
@@ -1095,7 +1149,12 @@ class _QuranScreenState extends State<QuranScreen> {
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
-                        children: _TafsirSource.values.map((src) {
+                        children: const [
+                          _TafsirSource.muyassar,
+                          _TafsirSource.waseet,
+                          _TafsirSource.baghawi,
+                          _TafsirSource.qurtubi,
+                        ].map((src) {
                           final active = activeSource == src;
                           return Padding(
                             padding: const EdgeInsets.only(left: 8),
