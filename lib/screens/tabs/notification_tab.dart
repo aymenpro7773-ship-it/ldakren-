@@ -311,6 +311,7 @@ class _NotificationTabState extends State<NotificationTab> {
   StreamSubscription<void>? _adhanCompleteSub;
   StreamSubscription<WirdCountdownState>? _wirdSub;
   Timer? _previewHighlightTimer;
+  Timer? _pushServiceDebounceTimer;
   int _previewWordCount = 0;
 
   bool _adhanEnabled = true;
@@ -472,6 +473,7 @@ class _NotificationTabState extends State<NotificationTab> {
   @override
   void dispose() {
     _previewHighlightTimer?.cancel();
+    _pushServiceDebounceTimer?.cancel();
     _wirdSub?.cancel();
     _adhanCompleteSub?.cancel();
     _adhanStopSub?.cancel();
@@ -874,7 +876,14 @@ class _NotificationTabState extends State<NotificationTab> {
     );
 
     if (syncToService) {
-      await _pushToNotificationService(normalized);
+      _pushServiceDebounceTimer?.cancel();
+      _pushServiceDebounceTimer = Timer(
+        const Duration(milliseconds: 450),
+        () {
+          if (!mounted) return;
+          unawaited(_pushToNotificationService(normalized));
+        },
+      );
     }
   }
 
