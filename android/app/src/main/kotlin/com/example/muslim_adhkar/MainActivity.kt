@@ -2,6 +2,7 @@ package com.example.muslim_adhkar
 
 import android.app.Activity
 import android.app.AlarmManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -1034,8 +1035,15 @@ class MainActivity : FlutterActivity() {
     private fun dispatchOpenSection(source: Intent?) {
         val categoryIndex = source?.getIntExtra("categoryIndex", -1) ?: -1
         if (categoryIndex < 0) return
+        val dismissNotifId = source?.getIntExtra("dismissNotifId", -1) ?: -1
+        if (dismissNotifId > 0) {
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                nm.cancel(dismissNotifId)
+            } catch (_: Exception) {
+            }
+        }
         val quranPage = source?.getIntExtra("quranPage", -1) ?: -1
-        overridePendingTransition(0, 0)
         pendingCategoryIndex = categoryIndex
         if (categoryIndex == 999) {
             pendingQuranPage = quranPage
@@ -1044,6 +1052,12 @@ class MainActivity : FlutterActivity() {
                     "openQuranPage",
                     mapOf("page" to quranPage)
                 )
+            }, 90L)
+            return
+        }
+        if (categoryIndex == 888) {
+            Handler(mainLooper).postDelayed({
+                overlayMethodChannel?.invokeMethod("openWirdSection", null)
             }, 90L)
             return
         }
