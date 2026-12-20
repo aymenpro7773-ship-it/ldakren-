@@ -1,4 +1,3 @@
-
 package com.example.muslim_adhkar
 
 import android.Manifest
@@ -112,36 +111,34 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             intent.getStringExtra("prayer_time") ?: ""
         }
 
+        // أخذ WakeLock فوراً داخل onReceive حتى لا يعود المعالج للسكون قبل تشغيل خدمة الأذان
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val wakeLock: PowerManager.WakeLock? = try {
+            pm?.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "azkari:adhan_receiver"
+            )?.apply {
+                setReferenceCounted(false)
+                acquire(20_000L)
+            }
+        } catch (_: Exception) {
+            null
+        }
+
         val pendingResult = goAsync()
 
         Thread {
-            var wakeLock: PowerManager.WakeLock? = null
-
             try {
-                val pm = context.getSystemService(
-                    Context.POWER_SERVICE
-                ) as? PowerManager
-
-                wakeLock = pm?.newWakeLock(
-                    PowerManager.PARTIAL_WAKE_LOCK,
-                    "azkari:adhan_receiver"
-                )?.apply {
-                    setReferenceCounted(false)
-                    acquire(15000L)
-                }
-
                 val prefs = context.getSharedPreferences(
                     FLUTTER_PREFS,
                     Context.MODE_PRIVATE
                 )
 
-                // التحقق من تفعيل الأذان العام
                 if (!prefs.getBoolean(MASTER_KEY, true)) {
                     Log.d(TAG, "Adhan master disabled")
                     return@Thread
                 }
 
-                // التحقق من أن الصلاة غير معطّلة من Flutter
                 if (
                     isPrayerDisabled(
                         prefs.getString(DISABLED_KEY, null),
@@ -152,7 +149,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     return@Thread
                 }
 
-                // التحقق من إعدادات الجدولة الأصلية في Android
                 if (
                     !AdhanScheduler.isPrayerEnabled(
                         context,
@@ -163,10 +159,8 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     return@Thread
                 }
 
-                // إزالة تنبيه «بقي 5 دقائق» فور دخول وقت الأذان الفعلي
                 dismissPreAdhanAlert(context)
 
-                // منع تكرار نفس الأذان خلال فترة الحماية
                 val isFreshSlot = AdhanPlaybackService.claimPrayerSlotIfFresh(
                     context,
                     prayerName,
@@ -199,12 +193,14 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                         )
                     }
 
-                    // عرض التنبيه العائم إذا كانت الصلاحية متاحة
-                    showOverlayIfAllowed(
-                        context,
-                        prayerName,
-                        prayerTime
-                    )
+                    // النافذة العائمة تظهر فقط والهاتف مفتوح ومستخدم؛ أما في السكون فيكفي إشعار الأذان الثابت
+                    if (DhikrOverlayReceiver.isPhoneAwakeAndUnlocked(context)) {
+                        showOverlayIfAllowed(
+                            context,
+                            prayerName,
+                            prayerTime
+                        )
+                    }
 
                     Log.d(
                         TAG,
@@ -217,7 +213,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     )
                 }
 
-                // إعادة جدولة اليوم التالي بعد تشغيل الأذان فوراً حتى لا يتأخر صوت الأذان بسبب القراءة/الكتابة
                 if (hour in 0..23 && minute in 0..59) {
                     try {
                         AdhanScheduler.scheduleNextDay(
@@ -319,6 +314,9 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         prayerName: String,
         prayerTime: String
     ) {
+        if (!DhikrOverlayReceiver.isPhoneAwakeAndUnlocked(context)) {
+            return
+        }
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             !Settings.canDrawOverlays(context)
@@ -427,6 +425,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 enableVibration(true)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
 
                 setSound(
                     RingtoneManager.getDefaultUri(
@@ -524,7 +523,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
 
         if (launchIntent != null) {
             builder.setContentIntent(launchIntent)
-            builder.setFullScreenIntent(launchIntent, true)
         }
         builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
@@ -623,7 +621,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             .setOnlyAlertOnce(false)
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
-                "إخفاء",
+                "إلغاء",
                 dismissPending
             )
 
