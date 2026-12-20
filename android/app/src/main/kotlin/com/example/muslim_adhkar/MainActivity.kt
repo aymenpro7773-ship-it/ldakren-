@@ -588,7 +588,8 @@ class MainActivity : FlutterActivity() {
                             )
                         }
 
-                        AdhanScheduler.scheduleAllAsync(applicationContext, prayers, force = true)
+                        // force = false حتى لا يُعاد جدولة المنبهات عند فتح التطبيق إذا لم تتغير المواقيت
+                        AdhanScheduler.scheduleAllAsync(applicationContext, prayers, force = false)
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("SCHEDULE_ERROR", e.message, null)
