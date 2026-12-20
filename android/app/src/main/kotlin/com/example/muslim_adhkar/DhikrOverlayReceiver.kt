@@ -403,20 +403,34 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
             Settings.canDrawOverlays(context)
 
-        // إذا كان الهاتف في وضع السكون أو لا توجد صلاحية النافذة العائمة:
-        // بقية الإشعارات (الصباح/المساء/الجمعة/الورد/القرآن) تظهر وتنتظر الضغط على «إلغاء» لكي تختفي
-        if (!awake || !canOverlay) {
-            if (shouldPersist || isWird || isQuranWird) {
+        // إذا لم تكن صلاحية الظهور فوق التطبيقات مفعّلة: نعرض إشعار النظام الثابت
+        if (!canOverlay) {
+            if (shouldPersist || isWird || isQuranWird || awake) {
                 showFallbackNotification(
                     context = context,
                     title = rawTitle,
                     body = persistentBody,
                     id = persistId,
                     sectionKey = if (isWird) "wird" else if (isQuranWird) "quran" else sectionKeyRaw,
-                    persistent = true,
+                    persistent = (shouldPersist || isWird || isQuranWird),
                     quranPage = if (isQuranWird) quranPage else -1
                 )
             }
+            return
+        }
+
+        // في وضع السكون: الورد وورد القرآن يظهران كإشعار ثابت ينتظر الضغط على «إلغاء»؛
+        // أما الدائرة العائمة (الصباح/المساء/الجمعة) فتُرفق بالنافذة العائمة + الإشعار الثابت لتظهر خارجاً بمجرد فتح الشاشة
+        if (!awake && (isWird || isQuranWird) && !shouldPersist) {
+            showFallbackNotification(
+                context = context,
+                title = rawTitle,
+                body = persistentBody,
+                id = persistId,
+                sectionKey = if (isWird) "wird" else "quran",
+                persistent = true,
+                quranPage = if (isQuranWird) quranPage else -1
+            )
             return
         }
 
@@ -875,27 +889,33 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         fun startAudioPollingIfNeeded() {
             if (audioAsset.isEmpty() || circleOverlayView == null) return
             audioPollRunnable?.let { mainHandler.removeCallbacks(it) }
+            var ticks = 0
             val pollTask = object : Runnable {
                 override fun run() {
                     if (circleOverlayView == null) return
+                    ticks++
                     val snap = DhikrMediaPlaybackService.readProgress()
                     if (snap != null) {
                         val pos = snap["positionMs"] ?: 0
                         val dur = snap["durationMs"] ?: 0
                         val playing = (snap["isPlaying"] ?: 0) == 1
+                        val buffering = (snap["isBuffering"] ?: 0) == 1
                         ringView.progressFraction = if (dur > 0) pos.toFloat() / dur.toFloat() else 0f
                         playCircle.text = if (playing) "⏸" else "▶"
-                        if (playing) {
-                            mainHandler.postDelayed(this, 900L)
+                        if (playing || buffering || ticks <= 8) {
+                            mainHandler.postDelayed(this, 750L)
                         }
                     } else {
                         ringView.progressFraction = 0f
                         playCircle.text = "▶"
+                        if (ticks <= 6) {
+                            mainHandler.postDelayed(this, 500L)
+                        }
                     }
                 }
             }
             audioPollRunnable = pollTask
-            mainHandler.postDelayed(pollTask, 450L)
+            mainHandler.postDelayed(pollTask, 350L)
         }
 
         val triggerPlayAction = {
@@ -1403,7 +1423,6 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
 
             isWirdActive = isWird
             if (isWird || isQuranWird) {
-                // الورد اليومي وورد القرآن ينتظران ضغط المستخدم على «✕» أو «لاحقاً»
                 scheduleWirdInactivityDismiss(durationSeconds * 1000L)
             } else {
                 val dismissTask = Runnable { hideBannerOverlay(force = true) }
