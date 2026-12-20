@@ -3,12 +3,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'adhkar_my_notifications.dart' as notif_data;
 import 'after_prayer_adhkar.dart' as after_prayer_data;
+import 'beloved_adhkar.dart' as beloved_data;
 import 'evening_adhkar.dart' as evening_data;
 import 'istikhara_adhkar.dart' as istikhara_data;
 import 'kahf_friday_adhkar.dart' as kahf_data;
 import 'maathura_supplications.dart' as maathura_data;
 import 'morning_adhkar.dart' as morning_data;
 import 'ruqyah_adhkar.dart' as ruqyah_data;
+import 'sleep_adhkar.dart' as sleep_data;
 import 'travel_adhkar.dart' as travel_data;
 
 class DhikrRecord {
@@ -75,6 +77,8 @@ class AdhkarBundleRepository {
     'أذكاري',
     'أذكار الصباح',
     'أذكار المساء',
+    'أذكار النوم',
+    'أذكار محببة',
     'أذكار بعد الصلاة',
     'الرقية الشرعية',
     'الكهف والجمعة',
@@ -84,7 +88,7 @@ class AdhkarBundleRepository {
     'الورد',
   ];
 
-  static const List _defaultWirdSeeds = [
+  static const List> _defaultWirdSeeds = [
     {
       'id': 'w_01_istighfar_1',
       'text': 'أستغفر الله وأتوب إليه.',
@@ -154,6 +158,34 @@ class AdhkarBundleRepository {
         count: item.count,
         reward: item.reward,
         audioUrl: 'audio/evening_adhkar.mp3',
+        isCustom: item.isCustom,
+      ));
+    }
+
+    for (final item in sleep_data.sleepAdhkarList) {
+      all.add(DhikrRecord(
+        id: item.id,
+        category: item.category.isNotEmpty ? item.category : 'أذكار النوم',
+        text: item.text,
+        count: item.count,
+        reward: item.reward,
+        audioUrl: item.audioUrl.isNotEmpty
+            ? item.audioUrl
+            : 'audio/sleep_adhkar.mp3',
+        isCustom: item.isCustom,
+      ));
+    }
+
+    for (final item in beloved_data.belovedAdhkarList) {
+      all.add(DhikrRecord(
+        id: item.id,
+        category: item.category.isNotEmpty ? item.category : 'أذكار محببة',
+        text: item.text,
+        count: item.count,
+        reward: item.reward,
+        audioUrl: item.audioUrl.isNotEmpty
+            ? item.audioUrl
+            : 'audio/beloved_adhkar.mp3',
         isCustom: item.isCustom,
       ));
     }
