@@ -1,7 +1,4 @@
-
 import 'adhkar_bundle.dart';
-
-const String _belovedAudioAsset = 'audio/beloved_adhkar.mp3';
 
 const List<AdhkarEntry> belovedAdhkarList = [
   AdhkarEntry(
@@ -20,7 +17,6 @@ const List<AdhkarEntry> belovedAdhkarList = [
     count: 1,
     reward:
         'الثابت في صحيح مسلم بلفظ: «سبحان الله عدد خلقه، رضا نفسه، زنة عرشه، مداد كلماته»، وهذه الصيغة المطوّلة ليست بنفس اللفظ الثابت في الصحيحين.',
-    audioUrl: _belovedAudioAsset,
   ),
   AdhkarEntry(
     id: 'b_02',
@@ -32,7 +28,6 @@ const List<AdhkarEntry> belovedAdhkarList = [
     count: 1,
     reward:
         'لم يثبت مرفوعاً بهذا اللفظ المركّب؛ والثابت في السنة (رواه الترمذي): «اللَّهُمَّ اكْفِنِي بِحَلَالِكَ عَنْ حَرَامِكَ، وَأَغْنِنِي بِفَضْلِكَ عَمَّنْ سِوَاكَ».',
-    audioUrl: _belovedAudioAsset,
   ),
   AdhkarEntry(
     id: 'b_03',
@@ -49,7 +44,6 @@ const List<AdhkarEntry> belovedAdhkarList = [
     count: 1,
     reward:
         'ورد في المعجم الكبير للطبراني في دعاء النبي ﷺ عند خروجه إلى الطائف، وفي إسناده مقال عند أهل الحديث.',
-    audioUrl: _belovedAudioAsset,
   ),
   AdhkarEntry(
     id: 'b_04',
@@ -63,7 +57,6 @@ const List<AdhkarEntry> belovedAdhkarList = [
     count: 1,
     reward:
         'في السنة (رواه مسلم): «الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنَا وَسَقَانَا، وَكَفَانَا وَآوَانَا» عند النوم، ودعاء الاستجارة من النار من الأدعية العامة.',
-    audioUrl: _belovedAudioAsset,
   ),
   AdhkarEntry(
     id: 'b_05',
@@ -78,6 +71,5 @@ const List<AdhkarEntry> belovedAdhkarList = [
     count: 1,
     reward:
         'دعاء عام منقول غير مرفوع بنصه في كتب السنة؛ وأصل الاستيداع مشروع في حفظ النفس والأهل والمال.',
-    audioUrl: _belovedAudioAsset,
   ),
 ];
