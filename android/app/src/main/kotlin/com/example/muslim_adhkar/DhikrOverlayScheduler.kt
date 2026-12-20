@@ -395,6 +395,11 @@ object DhikrOverlayScheduler {
         try {
             if (useAlarmClock && canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 val showIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                    it.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
                     PendingIntent.getActivity(
                         context,
                         showRequestCode,
