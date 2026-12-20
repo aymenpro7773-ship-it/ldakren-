@@ -118,9 +118,15 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             try {
                 overlayView?.let { view ->
                     view.animate().cancel()
-                    windowManager?.removeView(view)
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT || view.isAttachedToWindow) {
+                        windowManager?.removeViewImmediate(view)
+                    }
                 }
             } catch (_: Exception) {
+                try {
+                    overlayView?.let { windowManager?.removeView(it) }
+                } catch (_: Exception) {
+                }
             } finally {
                 overlayView = null
             }
@@ -132,9 +138,15 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             try {
                 circleOverlayView?.let { view ->
                     view.animate().cancel()
-                    windowManager?.removeView(view)
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT || view.isAttachedToWindow) {
+                        windowManager?.removeViewImmediate(view)
+                    }
                 }
             } catch (_: Exception) {
+                try {
+                    circleOverlayView?.let { windowManager?.removeView(it) }
+                } catch (_: Exception) {
+                }
             } finally {
                 circleOverlayView = null
             }
@@ -247,6 +259,17 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == "com.example.muslim_adhkar.DISMISS_SECTION_NOTIF") {
+            val cancelId = intent.getIntExtra("notifId", -1)
+            if (cancelId > 0) {
+                try {
+                    NotificationManagerCompat.from(context).cancel(cancelId)
+                } catch (_: Exception) {
+                }
+            }
+            hideCircleOverlay()
+            return
+        }
         val scheduledId = intent.getIntExtra("id", -1)
         val isPeriodic = intent.getBooleanExtra("isPeriodic", false)
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
@@ -257,7 +280,13 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         }
 
         if (scheduledId >= 0) {
-            DhikrOverlayScheduler.reschedule(context, scheduledId)
+            val appCtx = context.applicationContext
+            Thread {
+                try {
+                    DhikrOverlayScheduler.reschedule(appCtx, scheduledId)
+                } catch (_: Exception) {
+                }
+            }.start()
         }
 
         val sectionKeyRaw = intent.getStringExtra("sectionKey") ?: ""
@@ -274,14 +303,17 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         val isWird = intent.getBooleanExtra("isWird", false)
         val isQuranWird = sectionKeyRaw.equals("quran", ignoreCase = true) ||
             scheduledId == DhikrOverlayScheduler.QURAN_WIRD_ID
+        val isSpecialSection = sectionKeyRaw.equals("morning", ignoreCase = true) ||
+            sectionKeyRaw.equals("evening", ignoreCase = true) ||
+            sectionKeyRaw.equals("friday", ignoreCase = true)
         val allowLater = intent.getBooleanExtra("allowLater", false) || isQuranWird
         val rawTitle = (intent.getStringExtra("title") ?: "ذكر الله").trim()
         val overlayType = intent.getStringExtra("overlayType") ?: "compact"
         val isPersistentCircle = overlayType == "circle"
 
-        // فقط الإشعار الدوري يتوقف أثناء سكون أو قفل الشاشة حفاظاً على البطارية وهدوء النوم؛
-        // أما أذكار الصباح والمساء والجمعة (الدائرة الدائمة) والورد وورد القرآن فتظهر وتبقى حتى يراها المستخدم أو يلغيها أو يؤجلها.
-        if (isPeriodic && !isPersistentCircle && !isWird && !isQuranWird && !isPhoneAwakeAndUnlocked(context)) {
+        // أي إشعار ذكر عادي أو دوري يتوقف تماماً أثناء سكون أو قفل الشاشة؛
+        // أما أذكار الصباح/المساء/الجمعة والورد وورد القرآن فتظهر وتبقى حتى يتعامل معها المستخدم.
+        if (!isPersistentCircle && !isWird && !isQuranWird && !isSpecialSection && !isPhoneAwakeAndUnlocked(context)) {
             return
         }
 
@@ -289,7 +321,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             val nowMs = System.currentTimeMillis()
             val lastMs = readPrefLong(prefs, "flutter.azkari_last_periodic_ms_v1", 0L)
             if (lastMs > 0L && (nowMs - lastMs) in 0L..44_999L) return
-            prefs.edit().putLong("flutter.azkari_last_periodic_ms_v1", nowMs).commit()
+            prefs.edit().putLong("flutter.azkari_last_periodic_ms_v1", nowMs).apply()
         }
 
         DhikrOverlayService.hideActiveOverlay()
@@ -328,6 +360,33 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
 
         if (body.isEmpty()) return
 
+        val lowerSection = sectionKeyRaw.lowercase()
+        val isMorningSection = lowerSection == "morning" || lowerSection == "الصباح" || scheduledId == 8151
+        val isEveningSection = lowerSection == "evening" || lowerSection == "المساء" || scheduledId == 8152
+        val isFridaySection = lowerSection == "friday" || lowerSection == "الجمعة" || scheduledId == 8153
+        val persistId = when {
+            scheduledId > 0 -> scheduledId
+            isMorningSection -> 8151
+            isEveningSection -> 8152
+            isFridaySection -> 8153
+            else -> 8161
+        }
+        if (isPersistentCircle && isEveningSection) {
+            try {
+                val nm = NotificationManagerCompat.from(context)
+                nm.cancel(8151)
+                nm.cancel(28151)
+            } catch (_: Exception) {
+            }
+        } else if (isPersistentCircle && isMorningSection) {
+            try {
+                val nm = NotificationManagerCompat.from(context)
+                nm.cancel(8152)
+                nm.cancel(28152)
+            } catch (_: Exception) {
+            }
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             !Settings.canDrawOverlays(context)
         ) {
@@ -335,7 +394,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 context,
                 rawTitle,
                 if (isWird) "$body (المتبقي: $wirdRemaining من $wirdTarget)" else body,
-                if (scheduledId >= 0) scheduledId else 8160,
+                if (isPersistentCircle) persistId else if (scheduledId >= 0) scheduledId else 8160,
                 sectionKeyRaw,
                 persistent = isPersistentCircle,
                 quranPage = if (isQuranWird) quranPage else -1
@@ -398,26 +457,28 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
 
         playConfiguredFeedback(prefs, context)
 
-        val lowerSection = sectionKeyRaw.lowercase()
-        if (isPersistentCircle && (lowerSection == "evening" || lowerSection == "المساء")) {
-            try {
-                val nm = NotificationManagerCompat.from(context)
-                nm.cancel(8151)
-                nm.cancel(28151)
-            } catch (_: Exception) {
-            }
-        }
-
         if (isPersistentCircle) {
-            showCircleAudioOverlay(
+            // تثبيت إشعار دائم في ستارة الإشعارات وشاشة القفل حتى يضغط المستخدم عليه أو على «إخفاء»
+            // (حتى لو كان الهاتف في وضع السكون أو قتل النظام عملية النافذة العائمة لاحقاً)
+            showFallbackNotification(
                 context = context,
                 title = rawTitle,
                 body = body,
-                sideAlignment = sideAlignment,
-                fontFamily = fontFamily,
+                id = persistId,
                 sectionKey = sectionKeyRaw,
-                audioAsset = audioAsset
+                persistent = true
             )
+            if (isPhoneAwakeAndUnlocked(context)) {
+                showCircleAudioOverlay(
+                    context = context,
+                    title = rawTitle,
+                    body = body,
+                    sideAlignment = sideAlignment,
+                    fontFamily = fontFamily,
+                    sectionKey = sectionKeyRaw,
+                    audioAsset = audioAsset
+                )
+            }
         } else {
             showShapedOverlay(
                 context = context,
@@ -714,7 +775,9 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
@@ -976,7 +1039,9 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = targetGravity
@@ -1186,6 +1251,26 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 setOnClickListener { hideBannerOverlay() }
             }
             laterCol.addView(laterBtn, wrapLp())
+            if (isWird) {
+                val openWirdBtn = TextView(appContext).apply {
+                    this.text = "فتح"
+                    textSize = 11f
+                    setTextColor(text)
+                    gravity = Gravity.CENTER
+                    typeface = resolveTypeface(fontFamily, true)
+                    setPadding((10 * density).toInt(), (4 * density).toInt(), (10 * density).toInt(), (4 * density).toInt())
+                    background = GradientDrawable().apply {
+                        setColor(surface)
+                        cornerRadius = 99f * density
+                        setStroke((1.2f * density).toInt().coerceAtLeast(1), border)
+                    }
+                    setOnClickListener {
+                        openSection(appContext, "wird")
+                        hideBannerOverlay()
+                    }
+                }
+                laterCol.addView(openWirdBtn, wrapLp().apply { topMargin = (5 * density).toInt() })
+            }
             laterCol.addView(closeBtn, LinearLayout.LayoutParams((26 * density).toInt(), (26 * density).toInt()).apply { topMargin = (5 * density).toInt() })
             inlineRow.addView(laterCol, wrapLp())
             inlineRow
@@ -1308,8 +1393,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 appContext,
                 title,
                 body,
-                if (isQuranWird) DhikrOverlayScheduler.QURAN_WIRD_ID else 8160,
-                sectionKey,
+                if (isQuranWird) DhikrOverlayScheduler.QURAN_WIRD_ID else if (isWird) DhikrOverlayScheduler.WIRD_ID else 8160,
+                if (isWird) "wird" else sectionKey,
                 persistent = false,
                 quranPage = if (isQuranWird) quranPage else -1
             )
@@ -1331,40 +1416,69 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         ) return
 
         try {
-            val channelId = "dhikr_overlay_fallback_v1"
+            val channelId = if (persistent) "dhikr_morning_evening_persistent_v2" else "dhikr_overlay_fallback_v1"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.createNotificationChannel(
-                    NotificationChannel(channelId, "تنبيهات الأذكار", NotificationManager.IMPORTANCE_HIGH)
-                )
+                val channel = NotificationChannel(
+                    channelId,
+                    if (persistent) "أذكار الصباح والمساء والجمعة (ثابت)" else "تنبيهات الأذكار",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                    enableVibration(true)
+                }
+                manager.createNotificationChannel(channel)
             }
             val category = when (sectionKey.lowercase()) {
                 "morning", "الصباح" -> 1
                 "evening", "المساء" -> 2
                 "friday", "الجمعة" -> 5
+                "wird", "الورد" -> 888
                 "quran", "القرآن" -> 999
                 else -> 0
             }
+            val notifId = id.coerceAtLeast(0) + 20000
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 putExtra("categoryIndex", category)
+                putExtra("dismissNotifId", notifId)
                 if (quranPage in 1..604) putExtra("quranPage", quranPage)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
             val pending = PendingIntent.getActivity(
-                context, id.coerceAtLeast(0) + 20000, openIntent,
+                context, notifId, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notification = NotificationCompat.Builder(context, channelId)
+            val builder = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title.ifBlank { "ذكر الله" })
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOngoing(persistent)
                 .setAutoCancel(!persistent)
                 .setContentIntent(pending)
-                .build()
-            NotificationManagerCompat.from(context).notify(id.coerceAtLeast(0) + 20000, notification)
+
+            if (persistent) {
+                val dismissIntent = Intent(context, DhikrOverlayReceiver::class.java).apply {
+                    action = "com.example.muslim_adhkar.DISMISS_SECTION_NOTIF"
+                    putExtra("notifId", notifId)
+                }
+                val dismissPending = PendingIntent.getBroadcast(
+                    context,
+                    notifId + 500,
+                    dismissIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    "إخفاء",
+                    dismissPending
+                )
+            }
+
+            NotificationManagerCompat.from(context).notify(notifId, builder.build())
         } catch (error: Exception) {
             Log.e("DhikrOverlayReceiver", "Fallback notification failed", error)
         }
@@ -1375,6 +1489,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             "morning", "الصباح" -> 1
             "evening", "المساء" -> 2
             "friday", "الجمعة" -> 5
+            "wird", "الورد" -> 888
             "quran", "القرآن" -> 999
             else -> 0
         }
@@ -1382,7 +1497,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             action = "com.example.muslim_adhkar.OPEN_SECTION"
             putExtra("categoryIndex", category)
             if (quranPage in 1..604) putExtra("quranPage", quranPage)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         try { context.startActivity(intent) } catch (_: Exception) { }
     }
