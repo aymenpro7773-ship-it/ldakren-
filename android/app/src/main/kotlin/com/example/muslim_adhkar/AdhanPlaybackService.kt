@@ -173,10 +173,16 @@ class AdhanPlaybackService : Service() {
                     context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 manager.cancel(NOTIFICATION_ID)
                 manager.cancel(7302)
+                manager.cancel(AdhanAlarmReceiver.PRE_ADHAN_NOTIFICATION_ID)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     try {
                         for (sbn in manager.activeNotifications) {
-                            if (sbn.id in 8500..8999 || sbn.id == NOTIFICATION_ID || sbn.id == 7302) {
+                            if (
+                                sbn.id in 8500..8999 ||
+                                sbn.id == NOTIFICATION_ID ||
+                                sbn.id == 7302 ||
+                                sbn.id == AdhanAlarmReceiver.PRE_ADHAN_NOTIFICATION_ID
+                            ) {
                                 manager.cancel(sbn.tag, sbn.id)
                             }
                         }
@@ -516,7 +522,7 @@ class AdhanPlaybackService : Service() {
     }
 
     private fun isPastVolumeGracePeriod(): Boolean {
-        return (SystemClock.elapsedRealtime() - playbackStartedElapsedMs) >= 3500L
+        return (SystemClock.elapsedRealtime() - playbackStartedElapsedMs) >= 4500L
     }
 
     private fun acquireAdhanAudioFocus() {
@@ -817,65 +823,77 @@ class AdhanPlaybackService : Service() {
         }
 
         val safeVol = volume.coerceIn(0.0f, 1.0f)
+        acquirePlaybackWakeLock()
 
-        try {
-
-            mediaPlayer = MediaPlayer().apply {
-
-                setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
-
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-
-                setDataSource(
-                    descriptor.fileDescriptor,
-                    descriptor.startOffset,
-                    descriptor.length
-                )
-
-                setVolume(safeVol, safeVol)
-
-                setOnCompletionListener {
-                    stopAdhan(showPostDua = true)
-                }
-
-                setOnErrorListener { _, _, _ ->
-                    stopAdhan(showPostDua = false)
-                    true
-                }
-
-                prepare()
-
-                setVolume(safeVol, safeVol)
-
-                if (safeVol > 0.0f) {
-                    isPlayingNow = true
-                    playbackStartedElapsedMs = SystemClock.elapsedRealtime()
-                    acquirePlaybackWakeLock()
-                    acquireAdhanAudioFocus()
-                    registerVolumeButtonObserver()
-                    start()
-                    mainHandler.removeCallbacks(safetyAutoStopRunnable)
-                    mainHandler.postDelayed(safetyAutoStopRunnable, 5 * 60 * 1000L)
-                    notifyFlutterStart(prayerName, prayerTime, true)
-                } else {
-                    stopAdhan(showPostDua = false)
-                }
-            }
-
-        } catch (_: Exception) {
-            stopAdhan(showPostDua = false)
-
-        } finally {
+        Thread {
             try {
-                descriptor.close()
+                val player = MediaPlayer().apply {
+                    setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+
+                    setDataSource(
+                        descriptor.fileDescriptor,
+                        descriptor.startOffset,
+                        descriptor.length
+                    )
+
+                    setVolume(safeVol, safeVol)
+
+                    setOnCompletionListener {
+                        stopAdhan(showPostDua = true)
+                    }
+
+                    setOnErrorListener { _, _, _ ->
+                        stopAdhan(showPostDua = false)
+                        true
+                    }
+
+                    prepare()
+                    setVolume(safeVol, safeVol)
+                }
+
+                mainHandler.post {
+                    try {
+                        if (safeVol > 0.0f) {
+                            mediaPlayer = player
+                            isPlayingNow = true
+                            playbackStartedElapsedMs = SystemClock.elapsedRealtime()
+                            acquireAdhanAudioFocus()
+                            registerVolumeButtonObserver()
+                            player.start()
+                            mainHandler.removeCallbacks(safetyAutoStopRunnable)
+                            mainHandler.postDelayed(safetyAutoStopRunnable, 5 * 60 * 1000L)
+                            notifyFlutterStart(prayerName, prayerTime, true)
+                        } else {
+                            try {
+                                player.release()
+                            } catch (_: Exception) {
+                            }
+                            stopAdhan(showPostDua = false)
+                        }
+                    } catch (_: Exception) {
+                        try {
+                            player.release()
+                        } catch (_: Exception) {
+                        }
+                        stopAdhan(showPostDua = false)
+                    }
+                }
             } catch (_: Exception) {
+                mainHandler.post { stopAdhan(showPostDua = false) }
+            } finally {
+                try {
+                    descriptor.close()
+                } catch (_: Exception) {
+                }
             }
-        }
+        }.start()
     }
 
     private fun createNotification(
@@ -902,7 +920,11 @@ class AdhanPlaybackService : Service() {
             packageManager.getLaunchIntentForPackage(packageName)
 
         val openPendingIntent = openIntent?.let {
-
+            it.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
             PendingIntent.getActivity(
                 this,
                 7303,
