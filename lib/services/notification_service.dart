@@ -177,10 +177,10 @@ class AzkariSettingsConfig {
     this.wirdNotifications = true,
     this.periodicNotifications = true,
     this.backgroundWorkEnabled = true,
-    this.morningHour = 8,
+    this.morningHour = 6,
     this.morningMinute = 0,
-    this.eveningHour = 17,
-    this.eveningMinute = 0,
+    this.eveningHour = 16,
+    this.eveningMinute = 30,
     this.wirdHour = 20,
     this.wirdMinute = 0,
     this.wirdTargetCount = 100,
@@ -330,10 +330,10 @@ class AzkariSettingsConfig {
           periodicNotifications ?? this.periodicNotifications,
       backgroundWorkEnabled:
           backgroundWorkEnabled ?? this.backgroundWorkEnabled,
-      morningHour: _safeInt(morningHour ?? this.morningHour, 8, 0, 23),
+      morningHour: _safeInt(morningHour ?? this.morningHour, 6, 0, 23),
       morningMinute: _safeInt(morningMinute ?? this.morningMinute, 0, 0, 59),
-      eveningHour: _safeInt(eveningHour ?? this.eveningHour, 17, 0, 23),
-      eveningMinute: _safeInt(eveningMinute ?? this.eveningMinute, 0, 0, 59),
+      eveningHour: _safeInt(eveningHour ?? this.eveningHour, 16, 0, 23),
+      eveningMinute: _safeInt(eveningMinute ?? this.eveningMinute, 30, 0, 59),
       wirdHour: _safeInt(wirdHour ?? this.wirdHour, 20, 0, 23),
       wirdMinute: _safeInt(wirdMinute ?? this.wirdMinute, 0, 0, 59),
       wirdTargetCount:
@@ -2317,6 +2317,15 @@ class NotificationService {
             .clamp(0.55, 1.0)
         : rawScalePref.clamp(0.55, 1.0);
 
+    Map<String, dynamic>? settingsTabMap;
+    final String? settingsTabRaw = prefs.getString('azkari_settings_tab_state_v1');
+    if (settingsTabRaw != null && settingsTabRaw.isNotEmpty) {
+      try {
+        final decoded = json.decode(settingsTabRaw);
+        if (decoded is Map<String, dynamic>) settingsTabMap = decoded;
+      } catch (_) {}
+    }
+
     return AzkariSettingsConfig(
       stylePreset: NotificationStylePreset.values.firstWhere(
         (e) => e.name == presetStr,
@@ -2395,10 +2404,23 @@ class NotificationService {
       wirdNotifications: prefs.getBool(_wirdEnabledKey) ?? true,
       periodicNotifications: prefs.getBool('periodicNotifications') ?? true,
       backgroundWorkEnabled: prefs.getBool('backgroundWorkEnabled') ?? true,
-      morningHour: _safeInt(prefs.get('morningHour'), 8, 0, 23),
-      morningMinute: _safeInt(prefs.get('morningMinute'), 0, 0, 59),
-      eveningHour: _safeInt(prefs.get('eveningHour'), 17, 0, 23),
-      eveningMinute: _safeInt(prefs.get('eveningMinute'), 0, 0, 59),
+      morningHour: _safeInt(
+          prefs.get('morningHour') ?? settingsTabMap?['morningHour'], 6, 0, 23),
+      morningMinute: _safeInt(
+          prefs.get('morningMinute') ?? settingsTabMap?['morningMinute'],
+          0,
+          0,
+          59),
+      eveningHour: _safeInt(
+          prefs.get('eveningHour') ?? settingsTabMap?['eveningHour'],
+          16,
+          0,
+          23),
+      eveningMinute: _safeInt(
+          prefs.get('eveningMinute') ?? settingsTabMap?['eveningMinute'],
+          30,
+          0,
+          59),
       wirdHour: _safeInt(prefs.get(_wirdHourKey), 20, 0, 23),
       wirdMinute: _safeInt(prefs.get(_wirdMinuteKey), 0, 0, 59),
       wirdTargetCount: _safeInt(prefs.get('wirdTargetCount'), 100, 1, 10000),
@@ -2807,13 +2829,14 @@ class NotificationService {
     if (!_initialized) await init();
     _autoHideAlertTimer?.cancel();
     _autoHideAlertTimer = null;
-    final String rotatedDhikr = await getNextMyNotificationDhikr();
+    const String morningMessage =
+        'حان وقت أذكار الصباح — اضغط لقراءة أذكار الصباح أو الاستماع لها';
     final alert = ActiveDhikrAlert(
       id: 'morning_circle_alert',
       routeTarget: '/morning',
       categoryTitle: 'أذكار الصباح',
       title: 'أذكار الصباح',
-      body: rotatedDhikr,
+      body: morningMessage,
       allowLater: false,
       dismissOnTap: false,
       isMorningEveningCircle: true,
@@ -2832,6 +2855,7 @@ class NotificationService {
         channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها',
         importance: Importance.max,
         priority: Priority.max,
+        visibility: NotificationVisibility.public,
         ongoing: true,
         autoCancel: false,
         category: AndroidNotificationCategory.reminder,
@@ -2847,7 +2871,7 @@ class NotificationService {
       await _plugin.show(
         _morningId,
         'أذكار الصباح',
-        rotatedDhikr,
+        morningMessage,
         _buildNotificationDetails(details),
         payload: 'dismiss_route:/morning',
       );
@@ -2860,13 +2884,14 @@ class NotificationService {
     if (!_initialized) await init();
     _autoHideAlertTimer?.cancel();
     _autoHideAlertTimer = null;
-    final String rotatedDhikr = await getNextMyNotificationDhikr();
+    const String eveningMessage =
+        'حان وقت أذكار المساء — اضغط لقراءة أذكار المساء أو الاستماع لها';
     final alert = ActiveDhikrAlert(
       id: 'evening_circle_alert',
       routeTarget: '/evening',
       categoryTitle: 'أذكار المساء',
       title: 'أذكار المساء',
-      body: rotatedDhikr,
+      body: eveningMessage,
       allowLater: false,
       dismissOnTap: false,
       isMorningEveningCircle: true,
@@ -2885,6 +2910,7 @@ class NotificationService {
         channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها',
         importance: Importance.max,
         priority: Priority.max,
+        visibility: NotificationVisibility.public,
         ongoing: true,
         autoCancel: false,
         category: AndroidNotificationCategory.reminder,
@@ -2900,7 +2926,7 @@ class NotificationService {
       await _plugin.show(
         _eveningId,
         'أذكار المساء',
-        rotatedDhikr,
+        eveningMessage,
         _buildNotificationDetails(details),
         payload: 'dismiss_route:/evening',
       );
@@ -3331,7 +3357,8 @@ class NotificationService {
       }
 
       if (cfg.morningNotifications) {
-        final String morningText = await getNextMyNotificationDhikr();
+        const String morningText =
+            'حان وقت أذكار الصباح — اضغط لقراءة أذكار الصباح أو الاستماع لها';
         final String morningAudio = _resolveAudioAssetOrUrlForSection(
           sharedPrefs,
           'morning',
@@ -3380,6 +3407,7 @@ class NotificationService {
           channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها',
           importance: Importance.max,
           priority: Priority.max,
+          visibility: NotificationVisibility.public,
           ongoing: true,
           autoCancel: false,
           actions: <AndroidNotificationAction>[
@@ -3405,7 +3433,8 @@ class NotificationService {
       }
 
       if (cfg.eveningNotifications) {
-        final String eveningText = await getNextMyNotificationDhikr();
+        const String eveningText =
+            'حان وقت أذكار المساء — اضغط لقراءة أذكار المساء أو الاستماع لها';
         final String eveningAudio = _resolveAudioAssetOrUrlForSection(
           sharedPrefs,
           'evening',
@@ -3454,6 +3483,7 @@ class NotificationService {
           channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها',
           importance: Importance.max,
           priority: Priority.max,
+          visibility: NotificationVisibility.public,
           ongoing: true,
           autoCancel: false,
           actions: <AndroidNotificationAction>[
@@ -3529,6 +3559,7 @@ class NotificationService {
           channelDescription: 'تذكير أسبوعي بسورة الكهف',
           importance: Importance.high,
           priority: Priority.high,
+          visibility: NotificationVisibility.public,
           ongoing: true,
           autoCancel: false,
           actions: <AndroidNotificationAction>[
