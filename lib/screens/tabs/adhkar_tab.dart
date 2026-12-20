@@ -424,6 +424,58 @@ class _AdhkarTabState extends State<AdhkarTab> {
       ],
     ),
     AdhkarTextFileSpec(
+      key: 'sleep',
+      title: 'أذكار النوم',
+      category: 'أذكار النوم',
+      fileName: 'sleep_adhkar.dart',
+      audioTitle: 'أذكار النوم والاستيقاظ',
+      audioOptions: [
+        AudioReciterOption(
+          id: 'sleep_local_offline',
+          reciterName: 'محلي',
+          title: 'أذكار النوم (محلي)',
+          source: 'audio/sleep_adhkar.mp3',
+        ),
+        AudioReciterOption(
+          id: 'sleep_hisn_full',
+          reciterName: 'حصن المسلم',
+          title: 'أذكار النوم - حصن المسلم',
+          source:
+              'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_029.mp3',
+        ),
+        AudioReciterOption(
+          id: 'sleep_kursi_afasy',
+          reciterName: 'آية الكرسي • العفاسي',
+          title: 'آية الكرسي - مشاري العفاسي',
+          source: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
+        ),
+        AudioReciterOption(
+          id: 'sleep_baqarah_end',
+          reciterName: 'خواتيم البقرة',
+          title: 'آخر آيتين من سورة البقرة - حصن المسلم',
+          source: 'https://www.hisnmuslim.com/audio/ar/101.mp3',
+        ),
+        AudioReciterOption(
+          id: 'sleep_ikhlas_afasy',
+          reciterName: 'الإخلاص • العفاسي',
+          title: 'سورة الإخلاص - مشاري العفاسي',
+          source: 'https://server8.mp3quran.net/afs/112.mp3',
+        ),
+        AudioReciterOption(
+          id: 'sleep_falaq_afasy',
+          reciterName: 'الفلق • العفاسي',
+          title: 'سورة الفلق - مشاري العفاسي',
+          source: 'https://server8.mp3quran.net/afs/113.mp3',
+        ),
+        AudioReciterOption(
+          id: 'sleep_nas_afasy',
+          reciterName: 'الناس • العفاسي',
+          title: 'سورة الناس - مشاري العفاسي',
+          source: 'https://server8.mp3quran.net/afs/114.mp3',
+        ),
+      ],
+    ),
+    AdhkarTextFileSpec(
       key: 'ruqyah',
       title: 'الرقية الشرعية',
       category: 'الرقية الشرعية',
@@ -789,6 +841,40 @@ class _AdhkarTabState extends State<AdhkarTab> {
       ],
     ),
     AdhkarTextFileSpec(
+      key: 'beloved',
+      title: 'أذكار محببة',
+      category: 'أذكار محببة',
+      fileName: 'beloved_adhkar.dart',
+      audioTitle: 'أذكار محببة',
+      audioOptions: [
+        AudioReciterOption(
+          id: 'beloved_local_offline',
+          reciterName: 'محلي',
+          title: 'أذكار محببة (محلي)',
+          source: 'audio/beloved_adhkar.mp3',
+        ),
+        AudioReciterOption(
+          id: 'beloved_istighfar',
+          reciterName: 'سيد الاستغفار',
+          title: 'سيد الاستغفار - حصن المسلم',
+          source: 'https://www.hisnmuslim.com/audio/ar/79.mp3',
+        ),
+        AudioReciterOption(
+          id: 'beloved_karb',
+          reciterName: 'دعاء الكرب والهم',
+          title: 'دعاء الكرب - حصن المسلم',
+          source:
+              'https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_036.mp3',
+        ),
+        AudioReciterOption(
+          id: 'beloved_ikhlas_afasy',
+          reciterName: 'الإخلاص • العفاسي',
+          title: 'سورة الإخلاص - مشاري العفاسي',
+          source: 'https://server8.mp3quran.net/afs/112.mp3',
+        ),
+      ],
+    ),
+    AdhkarTextFileSpec(
       key: 'wird',
       title: 'الورد',
       category: 'الورد',
@@ -909,7 +995,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
       return;
     }
 
-    // احتياطي إذا لم يكن التبويب مبنياً بعد في الـ ListView الأفقي
     const double estimatedTabStride = 118.0;
     final position = _categoryTabsScrollController.position;
     final viewportWidth = position.viewportDimension;
@@ -931,12 +1016,15 @@ class _AdhkarTabState extends State<AdhkarTab> {
   }
 
   void _selectCategoryIndex(int targetIndex, {bool animatePage = true}) {
-    final clamped = targetIndex.clamp(0, _allSpecs.length - 1).toInt();
+    final maxIdx = (_allSpecs.length - 1).clamp(0, 1000000);
+    final clamped = targetIndex.clamp(0, maxIdx).toInt();
     final changed = _selectedIndex != clamped;
     if (changed) {
       _resetSessionProgress();
       setState(() => _selectedIndex = clamped);
-      WidgetsBinding.instance.addPostFrameCallback((_) => _ensureSelectedCategoryTabVisible(clamped));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _ensureSelectedCategoryTabVisible(clamped),
+      );
     }
     if (animatePage && _pageController.hasClients) {
       final currentPage =
@@ -1029,10 +1117,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
       addUnique('audio/morning_adhkar.mp3');
     } else if (optionId == 'evening_hisn_full') {
       addUnique('audio/evening_adhkar.mp3');
+    } else if (optionId == 'sleep_hisn_full') {
+      addUnique('audio/sleep_adhkar.mp3');
     } else if (optionId == 'ruqyah_kursi_afasy') {
       addUnique('audio/ruqyah.mp3');
     } else if (optionId == 'kahf_afasy_online') {
       addUnique('audio/kahf_dibrov.mp3');
+    } else if (optionId == 'beloved_istighfar') {
+      addUnique('audio/beloved_adhkar.mp3');
     }
 
     return candidates;
@@ -1463,7 +1555,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     return results;
   }
 
-  Future<Map<String, String>?> _pickAudioFromDevice() async {
+  Future?> _pickAudioFromDevice() async {
     try {
       final res = await _deviceAudioChannel.invokeMethod<dynamic>('pickAudio');
       if (res is Map) {
@@ -1578,12 +1670,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
         'my_notifications': [112, 113, 114, 67],
         'morning': [112, 113, 114],
         'evening': [112, 113, 114],
+        'sleep': [112, 113, 114],
         'ruqyah': [1, 2, 113, 114],
         'maathura': [1],
         'friday_kahf': [18, 67],
         'after_prayer': [112, 113, 114],
         'istikhara': [1, 112],
         'travel': [112, 113, 114],
+        'beloved': [112, 113, 114],
         'wird': [67, 112, 113, 114],
       };
 
@@ -1819,8 +1913,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
   void initState() {
     super.initState();
 
+    final maxIdx = (_allSpecs.length - 1).clamp(0, 1000000);
     _selectedIndex =
-        widget.initialCategoryIndex.clamp(0, _allSpecs.length - 1).toInt();
+        widget.initialCategoryIndex.clamp(0, maxIdx).toInt();
     _pageController = PageController(initialPage: _selectedIndex);
 
     unawaited(_loadAllAdhkar());
@@ -1857,6 +1952,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
   }
 
   String _keyForCategory(String category) {
+    if (category == 'أذكار النوم' ||
+        category == 'أذكار الاستيقاظ' ||
+        category == 'أذكار عامة') {
+      return 'sleep';
+    }
     for (final spec in _defaultAdhkarFiles) {
       if (spec.category == category) {
         return spec.key;
@@ -2107,8 +2207,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
       if (!mounted) return;
 
-      final nextIdx =
-          _selectedIndex.clamp(0, combinedSpecs.length - 1).toInt();
+      final maxIdx = (combinedSpecs.length - 1).clamp(0, 1000000);
+      final nextIdx = _selectedIndex.clamp(0, maxIdx).toInt();
       _resetSessionProgress();
 
       setState(() {
@@ -4125,7 +4225,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
     final textColor = isDark ? AppColors.darkText : AppColors.lightText;
     final subColor = isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
-    final safeIdx = _selectedIndex.clamp(0, _allSpecs.length - 1).toInt();
+    final maxIdx = (_allSpecs.length - 1).clamp(0, 1000000);
+    final safeIdx = _selectedIndex.clamp(0, maxIdx).toInt();
     final activeSpec = _allSpecs[safeIdx];
     final audioOptions = _audioOptionsFor(activeSpec);
     final quickBarOptions = audioOptions.take(5).toList();
@@ -4188,17 +4289,17 @@ class _AdhkarTabState extends State<AdhkarTab> {
               return KeyedSubtree(
                 key: tabKey,
                 child: _build3DTopTabCard(
-                label: '${i + 1}. ${spec.title}',
-                icon: spec.isDynamic
-                    ? Icons.auto_awesome_rounded
-                    : Icons.menu_book_rounded,
-                isSelected: i == safeIdx,
-                isAddAction: false,
-                accent: primary,
-                cardColor: cardColor,
-                textColor: textColor,
-                isDark: isDark,
-                onTap: () => _selectCategoryIndex(i, animatePage: true),
+                  label: '${i + 1}. ${spec.title}',
+                  icon: spec.isDynamic
+                      ? Icons.auto_awesome_rounded
+                      : Icons.menu_book_rounded,
+                  isSelected: i == safeIdx,
+                  isAddAction: false,
+                  accent: primary,
+                  cardColor: cardColor,
+                  textColor: textColor,
+                  isDark: isDark,
+                  onTap: () => _selectCategoryIndex(i, animatePage: true),
                 ),
               );
             },
@@ -4555,7 +4656,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
               if (_selectedIndex != pageIdx) {
                 _resetSessionProgress();
                 setState(() => _selectedIndex = pageIdx);
-                WidgetsBinding.instance.addPostFrameCallback((_) => _ensureSelectedCategoryTabVisible(pageIdx));
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => _ensureSelectedCategoryTabVisible(pageIdx),
+                );
               }
             },
             itemBuilder: (_, pageIdx) {
