@@ -1214,6 +1214,10 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                     value: wirdCount,
                     textColor: textColor,
                     sessionId: sheetSession,
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      widget.onOpenNotif();
+                    },
                   ),
                   _buildStatRowTile(
                     icon: Icons.menu_book_rounded,
@@ -1272,8 +1276,9 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     required int value,
     required Color textColor,
     required int sessionId,
+    VoidCallback? onTap,
   }) {
-    return Container(
+    final tile = Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
@@ -1315,8 +1320,18 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               ),
             ),
           ),
+          if (onTap != null) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_left_rounded, color: color, size: 18),
+          ],
         ],
       ),
+    );
+    if (onTap == null) return tile;
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: tile,
     );
   }
 
@@ -1942,13 +1957,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                             color: const Color(0xFF4F8E72),
                             textColor: textColor,
                             isDark: isDark,
-                            onTap: () => _openStatsSheet(
-                              accent,
-                              secondaryAccent,
-                              cardBg,
-                              textColor,
-                              subColor,
-                            ),
+                            onTap: widget.onOpenNotif,
                           ),
                         ),
                         const SizedBox(width: 10),
