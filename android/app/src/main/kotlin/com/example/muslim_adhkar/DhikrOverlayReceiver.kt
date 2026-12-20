@@ -261,6 +261,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == "com.example.muslim_adhkar.DISMISS_SECTION_NOTIF") {
             val cancelId = intent.getIntExtra("notifId", -1)
+            DiagnosticLogger.log(context, "DHIKR", "DISMISS notifId=$cancelId")
             if (cancelId > 0) {
                 try {
                     NotificationManagerCompat.from(context).cancel(cancelId)
@@ -311,9 +312,17 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         val isPersistentCircle = overlayType == "circle"
         val shouldPersist = isPersistentCircle || isSpecialSection
 
+        val awake = isPhoneAwakeAndUnlocked(context)
+        DiagnosticLogger.log(
+            context,
+            "DHIKR",
+            "FIRE id=$scheduledId sec=$sectionKeyRaw type=$overlayType periodic=$isPeriodic persist=$shouldPersist awake=$awake"
+        )
+
         // أي إشعار ذكر عادي أو دوري يتوقف تماماً أثناء سكون أو قفل الشاشة؛
         // أما أذكار الصباح/المساء/الجمعة والورد وورد القرآن فتظهر وتبقى حتى يتعامل معها المستخدم.
-        if (!shouldPersist && !isWird && !isQuranWird && !isPhoneAwakeAndUnlocked(context)) {
+        if (!shouldPersist && !isWird && !isQuranWird && !awake) {
+            DiagnosticLogger.log(context, "DHIKR", "BLOCKED_SLEEP id=$scheduledId periodic=$isPeriodic")
             return
         }
 
@@ -479,17 +488,17 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 sectionKey = sectionKeyRaw,
                 persistent = true
             )
-            if (isPhoneAwakeAndUnlocked(context)) {
-                showCircleAudioOverlay(
-                    context = context,
-                    title = rawTitle,
-                    body = persistentBody,
-                    sideAlignment = sideAlignment,
-                    fontFamily = fontFamily,
-                    sectionKey = sectionKeyRaw,
-                    audioAsset = audioAsset
-                )
-            }
+            // إرفاق الدائرة العائمة أيضاً حتى لو كان الهاتف مقفلاً فتظهر فوراً بمجرد فتح الشاشة
+            // (النظام يخفيها خلف شاشة القفل فقط بينما يبقى الإشعار الثابت ظاهراً على شاشة القفل)
+            showCircleAudioOverlay(
+                context = context,
+                title = rawTitle,
+                body = persistentBody,
+                sideAlignment = sideAlignment,
+                fontFamily = fontFamily,
+                sectionKey = sectionKeyRaw,
+                audioAsset = audioAsset
+            )
         } else {
             showShapedOverlay(
                 context = context,
@@ -1496,7 +1505,9 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                     android.app.Notification.FLAG_ONGOING_EVENT
             }
             NotificationManagerCompat.from(context).notify(notifId, notification)
+            DiagnosticLogger.log(context, "DHIKR", "NOTIF_POSTED id=$notifId sec=$sectionKey persistent=$persistent")
         } catch (error: Exception) {
+            DiagnosticLogger.log(context, "DHIKR", "NOTIF_ERR ${error.message}")
             Log.e("DhikrOverlayReceiver", "Fallback notification failed", error)
         }
     }
