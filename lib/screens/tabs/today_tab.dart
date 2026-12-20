@@ -342,7 +342,6 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setDouble('${_adhanVolumesPrefKey}_$prayerName', clamped);
     } catch (_) {}
-    await _syncAdhanWithMap(_prayerTimes);
   }
 
   Future<void> _loadHijriOffset() async {
