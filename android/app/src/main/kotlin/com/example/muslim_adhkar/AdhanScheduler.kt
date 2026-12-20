@@ -59,9 +59,14 @@ object AdhanScheduler {
     const val EXTRA_PRAYER_HOUR = "extra_prayer_hour"
     const val EXTRA_PRAYER_MINUTE = "extra_prayer_minute"
     const val EXTRA_IS_NEXT_DAY = "extra_is_next_day"
+    const val EXTRA_IS_PRE_ADHAN = "extra_is_pre_adhan"
 
     private const val ACTION_PREFIX =
         "com.example.muslim_adhkar.ACTION_TRIGGER_ADHAN_"
+    const val PRE_ADHAN_ACTION_PREFIX =
+        "com.example.muslim_adhkar.ACTION_PRE_ADHAN_5MIN_"
+    private const val PRE_ADHAN_LEAD_MS = 5 * 60_000L
+    private const val PRE_ADHAN_REQUEST_BASE = 7600
     private const val DAYS_AHEAD = 30
     private const val SLOT_MOD = 31
 
@@ -642,7 +647,11 @@ object AdhanScheduler {
         val showIntentsByPrayer = Array<PendingIntent?>(FIVE_PRAYERS.size) { idx ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
-                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    launch.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
                     PendingIntent.getActivity(
                         context,
                         7200 + idx,
@@ -707,11 +716,25 @@ object AdhanScheduler {
                     context,
                     actionName = "${ACTION_PREFIX}${unusedSlot}_$index",
                     requestCode = 7100 + (unusedSlot * 10) + index
-                ) ?: continue
-                try {
-                    alarmManager.cancel(pi)
-                    pi.cancel()
-                } catch (_: Exception) {
+                )
+                if (pi != null) {
+                    try {
+                        alarmManager.cancel(pi)
+                        pi.cancel()
+                    } catch (_: Exception) {
+                    }
+                }
+                val prePi = buildCancellationPendingIntent(
+                    context,
+                    actionName = "${PRE_ADHAN_ACTION_PREFIX}${unusedSlot}_$index",
+                    requestCode = PRE_ADHAN_REQUEST_BASE + (unusedSlot * 10) + index
+                )
+                if (prePi != null) {
+                    try {
+                        alarmManager.cancel(prePi)
+                        prePi.cancel()
+                    } catch (_: Exception) {
+                    }
                 }
             }
         }
@@ -780,6 +803,14 @@ object AdhanScheduler {
             prayer = prayer,
             slot = slot,
             triggerAtMillis = target.timeInMillis
+        )
+        schedulePreAdhan5MinFast(
+            context = context,
+            alarmManager = alarmManager,
+            prayer = prayer,
+            slot = slot,
+            adhanTriggerAtMillis = target.timeInMillis,
+            nowMillis = now.timeInMillis
         )
     }
 
@@ -876,6 +907,17 @@ object AdhanScheduler {
             slot,
             target.timeInMillis
         )
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        if (alarmManager != null) {
+            schedulePreAdhan5MinFast(
+                context = context,
+                alarmManager = alarmManager,
+                prayer = prayer,
+                slot = slot,
+                adhanTriggerAtMillis = target.timeInMillis,
+                nowMillis = now.timeInMillis
+            )
+        }
     }
 
     fun schedulePrayer(
@@ -994,6 +1036,11 @@ object AdhanScheduler {
             if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 val index = prayerIndex(prayer.name)
                 val showIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                    it.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
                     PendingIntent.getActivity(
                         context,
                         7200 + index,
@@ -1082,17 +1129,31 @@ object AdhanScheduler {
 
         val index = prayerIndex(prayerName)
 
-        // إلغاء جميع خانات الـ 31 يوماً لهذه الصلاة + الخانة القديمة إن وُجدت
+        // إلغاء جميع خانات الـ 31 يوماً لهذه الصلاة + تنبيه ما قبل الأذان + الخانة القديمة إن وُجدت
         for (slot in 0 until SLOT_MOD) {
             val pi = buildCancellationPendingIntent(
                 context,
                 actionName = "${ACTION_PREFIX}${slot}_$index",
                 requestCode = 7100 + (slot * 10) + index
-            ) ?: continue
-            try {
-                alarmManager.cancel(pi)
-                pi.cancel()
-            } catch (_: Exception) {
+            )
+            if (pi != null) {
+                try {
+                    alarmManager.cancel(pi)
+                    pi.cancel()
+                } catch (_: Exception) {
+                }
+            }
+            val prePi = buildCancellationPendingIntent(
+                context,
+                actionName = "${PRE_ADHAN_ACTION_PREFIX}${slot}_$index",
+                requestCode = PRE_ADHAN_REQUEST_BASE + (slot * 10) + index
+            )
+            if (prePi != null) {
+                try {
+                    alarmManager.cancel(prePi)
+                    prePi.cancel()
+                } catch (_: Exception) {
+                }
             }
         }
 
@@ -1107,6 +1168,83 @@ object AdhanScheduler {
                 legacyPi.cancel()
             } catch (_: Exception) {
             }
+        }
+    }
+
+    private fun schedulePreAdhan5MinFast(
+        context: Context,
+        alarmManager: AlarmManager,
+        prayer: PrayerAlarmEntry,
+        slot: Int,
+        adhanTriggerAtMillis: Long,
+        nowMillis: Long
+    ) {
+        val preTriggerAtMillis = adhanTriggerAtMillis - PRE_ADHAN_LEAD_MS
+        val index = prayerIndex(prayer.name)
+        val requestCode = PRE_ADHAN_REQUEST_BASE + (slot * 10) + index
+        val actionName = "${PRE_ADHAN_ACTION_PREFIX}${slot}_$index"
+
+        if (preTriggerAtMillis <= nowMillis + 1_000L) {
+            val existing = buildCancellationPendingIntent(context, actionName, requestCode)
+            if (existing != null) {
+                try {
+                    alarmManager.cancel(existing)
+                    existing.cancel()
+                } catch (_: Exception) {
+                }
+            }
+            return
+        }
+
+        val intent = Intent(context, AdhanAlarmReceiver::class.java).apply {
+            action = actionName
+            putExtra(EXTRA_PRAYER_NAME, prayer.name)
+            putExtra(EXTRA_PRAYER_HOUR, prayer.hour)
+            putExtra(EXTRA_PRAYER_MINUTE, prayer.minute)
+            putExtra(EXTRA_IS_PRE_ADHAN, true)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        try {
+            val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                alarmManager.canScheduleExactAlarms()
+            if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    preTriggerAtMillis,
+                    pi
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    preTriggerAtMillis,
+                    pi
+                )
+            } else {
+                alarmManager.set(
+                    AlarmManager.RTC_WAKEUP,
+                    preTriggerAtMillis,
+                    pi
+                )
+            }
+        } catch (_: SecurityException) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    alarmManager.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        preTriggerAtMillis,
+                        pi
+                    )
+                }
+            } catch (_: Exception) {
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to schedule pre-adhan for ${prayer.name}", e)
         }
     }
 
