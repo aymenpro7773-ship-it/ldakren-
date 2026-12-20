@@ -280,13 +280,12 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         }
 
         if (scheduledId >= 0) {
-            val appCtx = context.applicationContext
-            Thread {
-                try {
-                    DhikrOverlayScheduler.reschedule(appCtx, scheduledId)
-                } catch (_: Exception) {
-                }
-            }.start()
+            try {
+                // إعادة جدولة الموعد القادم بشكل مباشر داخل onReceive حتى لا يقتل النظام العملية
+                // قبل انتهاء خيط خلفي ويضيع موعد أذكار الغد في وضع السكون.
+                DhikrOverlayScheduler.reschedule(context.applicationContext, scheduledId)
+            } catch (_: Exception) {
+            }
         }
 
         val sectionKeyRaw = intent.getStringExtra("sectionKey") ?: ""
@@ -310,10 +309,11 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         val rawTitle = (intent.getStringExtra("title") ?: "ذكر الله").trim()
         val overlayType = intent.getStringExtra("overlayType") ?: "compact"
         val isPersistentCircle = overlayType == "circle"
+        val shouldPersist = isPersistentCircle || isSpecialSection
 
         // أي إشعار ذكر عادي أو دوري يتوقف تماماً أثناء سكون أو قفل الشاشة؛
         // أما أذكار الصباح/المساء/الجمعة والورد وورد القرآن فتظهر وتبقى حتى يتعامل معها المستخدم.
-        if (!isPersistentCircle && !isWird && !isQuranWird && !isSpecialSection && !isPhoneAwakeAndUnlocked(context)) {
+        if (!shouldPersist && !isWird && !isQuranWird && !isPhoneAwakeAndUnlocked(context)) {
             return
         }
 
@@ -371,14 +371,14 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             isFridaySection -> 8153
             else -> 8161
         }
-        if (isPersistentCircle && isEveningSection) {
+        if (shouldPersist && isEveningSection) {
             try {
                 val nm = NotificationManagerCompat.from(context)
                 nm.cancel(8151)
                 nm.cancel(28151)
             } catch (_: Exception) {
             }
-        } else if (isPersistentCircle && isMorningSection) {
+        } else if (shouldPersist && isMorningSection) {
             try {
                 val nm = NotificationManagerCompat.from(context)
                 nm.cancel(8152)
@@ -387,16 +387,27 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             }
         }
 
+        val persistentBody = when {
+            isMorningSection -> "حان وقت أذكار الصباح — اضغط لقراءة أذكار الصباح أو الاستماع لها"
+            isEveningSection -> "حان وقت أذكار المساء — اضغط لقراءة أذكار المساء أو الاستماع لها"
+            isFridaySection -> "يوم الجمعة — أكثروا من الصلاة على النبي ﷺ واقرأ سورة الكهف"
+            else -> body
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             !Settings.canDrawOverlays(context)
         ) {
             showFallbackNotification(
                 context,
                 rawTitle,
-                if (isWird) "$body (المتبقي: $wirdRemaining من $wirdTarget)" else body,
-                if (isPersistentCircle) persistId else if (scheduledId >= 0) scheduledId else 8160,
+                when {
+                    isWird -> "$body (المتبقي: $wirdRemaining من $wirdTarget)"
+                    shouldPersist -> persistentBody
+                    else -> body
+                },
+                if (shouldPersist) persistId else if (scheduledId >= 0) scheduledId else 8160,
                 sectionKeyRaw,
-                persistent = isPersistentCircle,
+                persistent = shouldPersist,
                 quranPage = if (isQuranWird) quranPage else -1
             )
             return
@@ -457,13 +468,13 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
 
         playConfiguredFeedback(prefs, context)
 
-        if (isPersistentCircle) {
+        if (shouldPersist) {
             // تثبيت إشعار دائم في ستارة الإشعارات وشاشة القفل حتى يضغط المستخدم عليه أو على «إخفاء»
             // (حتى لو كان الهاتف في وضع السكون أو قتل النظام عملية النافذة العائمة لاحقاً)
             showFallbackNotification(
                 context = context,
                 title = rawTitle,
-                body = body,
+                body = persistentBody,
                 id = persistId,
                 sectionKey = sectionKeyRaw,
                 persistent = true
@@ -472,7 +483,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 showCircleAudioOverlay(
                     context = context,
                     title = rawTitle,
-                    body = body,
+                    body = persistentBody,
                     sideAlignment = sideAlignment,
                     fontFamily = fontFamily,
                     sectionKey = sectionKeyRaw,
@@ -1478,7 +1489,13 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 )
             }
 
-            NotificationManagerCompat.from(context).notify(notifId, builder.build())
+            val notification = builder.build()
+            if (persistent) {
+                notification.flags = notification.flags or
+                    android.app.Notification.FLAG_NO_CLEAR or
+                    android.app.Notification.FLAG_ONGOING_EVENT
+            }
+            NotificationManagerCompat.from(context).notify(notifId, notification)
         } catch (error: Exception) {
             Log.e("DhikrOverlayReceiver", "Fallback notification failed", error)
         }
