@@ -1555,7 +1555,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     return results;
   }
 
-  Future?> _pickAudioFromDevice() async {
+  Future<Map<String, dynamic>?> _pickAudioFromDevice() async {
     try {
       final res = await _deviceAudioChannel.invokeMethod<dynamic>('pickAudio');
       if (res is Map) {
