@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -13,7 +14,56 @@ import 'theme/app_theme.dart';
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
-void main() {
+Future<AzkariSettingsConfig> _preloadInitialConfigFast() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    String themeMode = prefs.getString('appThemeMode')?.trim() ?? '';
+    String fontFamily = prefs.getString('fontFamily')?.trim() ?? 'Cairo';
+    double appFontScale = (prefs.get('appFontScale') is num)
+        ? (prefs.get('appFontScale') as num).toDouble().clamp(0.85, 1.35)
+        : 1.0;
+    String colorName = prefs.getString('colorName')?.trim() ?? '';
+
+    final rawSettings = prefs.getString('azkari_settings_tab_state_v1');
+    if (rawSettings != null && rawSettings.isNotEmpty) {
+      final decoded = jsonDecode(rawSettings);
+      if (decoded is Map<String, dynamic>) {
+        if (themeMode.isEmpty && decoded['themeMode'] is String) {
+          themeMode = (decoded['themeMode'] as String).trim();
+        }
+        if (decoded['fontFamily'] is String &&
+            (decoded['fontFamily'] as String).trim().isNotEmpty) {
+          fontFamily = (decoded['fontFamily'] as String).trim();
+        }
+        if (decoded['appFontScale'] is num) {
+          appFontScale =
+              (decoded['appFontScale'] as num).toDouble().clamp(0.85, 1.35);
+        }
+      }
+    }
+
+    final rawNotif = prefs.getString('azkari_notif_tab_state_v1');
+    if (rawNotif != null && rawNotif.isNotEmpty) {
+      final decoded = jsonDecode(rawNotif);
+      if (decoded is Map<String, dynamic> &&
+          decoded['colorName'] is String &&
+          (decoded['colorName'] as String).trim().isNotEmpty) {
+        colorName = (decoded['colorName'] as String).trim();
+      }
+    }
+
+    return AzkariSettingsConfig(
+      themeMode: themeMode.isNotEmpty ? themeMode : 'dark',
+      fontFamily: fontFamily.isNotEmpty ? fontFamily : 'Cairo',
+      appFontScale: appFontScale,
+      colorName: colorName.isNotEmpty ? colorName : 'ذهبي',
+    );
+  } catch (_) {
+    return const AzkariSettingsConfig();
+  }
+}
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
@@ -24,7 +74,8 @@ void main() {
     debugPrintStack(stackTrace: stack);
     return true;
   };
-  runApp(const MuslimAdhkarApp());
+  final initialConfig = await _preloadInitialConfigFast();
+  runApp(MuslimAdhkarApp(initialConfig: initialConfig));
   unawaited(_initializeNotificationsSafely());
 }
 
@@ -49,14 +100,20 @@ Future<void> _initializeNotificationsSafely() async {
 }
 
 class MuslimAdhkarApp extends StatefulWidget {
-  const MuslimAdhkarApp({super.key});
+  final AzkariSettingsConfig initialConfig;
+
+  const MuslimAdhkarApp({
+    super.key,
+    this.initialConfig = const AzkariSettingsConfig(),
+  });
 
   @override
   State<MuslimAdhkarApp> createState() => _MuslimAdhkarAppState();
 }
 
-class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
-  AzkariSettingsConfig _config = const AzkariSettingsConfig();
+class _MuslimAdhkarAppState extends State<MuslimAdhkarApp>
+    with WidgetsBindingObserver {
+  late AzkariSettingsConfig _config;
   ActiveDhikrAlert? _activeAlert;
   int _highlightColorValue = 0xFFE11D48;
   int _highlightSpeedMs = 220;
@@ -68,6 +125,8 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
   @override
   void initState() {
     super.initState();
+    _config = widget.initialConfig;
+    WidgetsBinding.instance.addObserver(this);
     _loadInitialConfig();
     _settingsSub = NotificationService.settingsStream.listen((cfg) {
       unawaited(_refreshExtraDisplayPrefs(cfg));
@@ -77,6 +136,13 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
       if (!mounted) return;
       setState(() => _activeAlert = alert);
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_loadInitialConfig());
+    }
   }
 
   Future<void> _refreshExtraDisplayPrefs(AzkariSettingsConfig cfg) async {
@@ -109,32 +175,19 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
   }
 
   ThemeMode _resolveThemeMode(AzkariSettingsConfig cfg) {
-    try {
-      final dynamic dynCfg = cfg;
-      final dynamic modeVal = dynCfg.themeMode ?? dynCfg.isDarkMode;
-      if (modeVal is ThemeMode) return modeVal;
-      if (modeVal is bool) {
-        return modeVal ? ThemeMode.dark : ThemeMode.light;
-      }
-      if (modeVal is String) {
-        final lower = modeVal.toLowerCase();
-        if (lower.contains('dark') ||
-            lower.contains('داكن') ||
-            lower.contains('ليل')) {
-          return ThemeMode.dark;
-        }
-        if (lower.contains('light') ||
-            lower.contains('نهار') ||
-            lower.contains('أبيض')) {
-          return ThemeMode.light;
-        }
-      }
-    } catch (_) {}
+    final lower = cfg.themeMode.trim().toLowerCase();
+    if (lower == 'dark' || lower.contains('داكن') || lower.contains('ليل')) {
+      return ThemeMode.dark;
+    }
+    if (lower == 'light' || lower.contains('نهار') || lower.contains('أبيض')) {
+      return ThemeMode.light;
+    }
     return ThemeMode.system;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _settingsSub?.cancel();
     _alertSub?.cancel();
     super.dispose();
