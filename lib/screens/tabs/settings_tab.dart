@@ -111,6 +111,7 @@ class _SettingsTabState extends State<SettingsTab> {
     try {
       final current = await NotificationService.getSettingsConfig();
       final updated = current.copyWith(
+        themeMode: st.themeMode,
         fontFamily: st.fontFamily,
         appFontScale: st.appFontScale.clamp(0.85, 1.45),
         showOrnaments: st.showOrnamentation,
@@ -185,6 +186,7 @@ class _SettingsTabState extends State<SettingsTab> {
   Future<void> _saveState(AppSettingsState next) async {
     widget.onStateChanged(next);
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('appThemeMode', next.themeMode);
     await prefs.setBool('notifSoundEnabled', next.notifSoundEnabled);
     await prefs.setBool('notifVibrationEnabled', next.notifVibrationEnabled);
     await prefs.setString(
