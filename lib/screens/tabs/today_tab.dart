@@ -55,6 +55,7 @@ class TodayTab extends StatefulWidget {
   final VoidCallback onOpenTasbih;
   final VoidCallback onOpenQibla;
   final VoidCallback? onOpenQuran;
+  final VoidCallback? onOpenWird;
   final VoidCallback onOpenNotif;
   final VoidCallback? onOpenSettings;
   final Future<void> Function() onStoryRead;
@@ -74,6 +75,7 @@ class TodayTab extends StatefulWidget {
     required this.onOpenTasbih,
     required this.onOpenQibla,
     this.onOpenQuran,
+    this.onOpenWird,
     required this.onOpenNotif,
     this.onOpenSettings,
     required this.onStoryRead,
@@ -849,7 +851,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
         setState(() {
           _prayerTimes = Map<String, TimeOfDay>.from(initialLocalTimes);
           if (cachedBeforeSync != null) {
-            _locationLabel = 'مواقيت محفوظة (${AzkariHubService.resolveEffectiveMethod().label})';
+            _locationLabel =
+                'مواقيت محفوظة (${AzkariHubService.resolveEffectiveMethod().label})';
           }
         });
       }
@@ -900,7 +903,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
         );
       }
 
-      final bool syncedFromNet = await AzkariHubService.syncPrayerTimesFromInternet(
+      final bool syncedFromNet =
+          await AzkariHubService.syncPrayerTimesFromInternet(
         force: forceAutoCompute,
       );
       final onlineToday =
@@ -1067,7 +1071,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
   ) {
     _startFreshStatsAnimation(force: true);
     final int sheetSession = _animSessionId;
-    final sheetStatsNotifier = ValueNotifier<Map<String, int>>(
+    final sheetStatsNotifier = ValueNotifier>(
       _mergeMonotonicStats(widget.stats, _liveStats),
     );
     unawaited(
@@ -1088,7 +1092,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
       ),
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
-        child: ValueListenableBuilder<Map<String, int>>(
+        child: ValueListenableBuilder>(
           valueListenable: sheetStatsNotifier,
           builder: (_, sheetMap, __) {
             final dhikrCount = _readStatFromMap(
@@ -1215,8 +1219,12 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                     textColor: textColor,
                     sessionId: sheetSession,
                     onTap: () {
-                      Navigator.of(context).pop();
-                      widget.onOpenNotif();
+                      Navigator.of(ctx).pop();
+                      if (widget.onOpenWird != null) {
+                        widget.onOpenWird!();
+                      } else {
+                        widget.onOpenNotif();
+                      }
                     },
                   ),
                   _buildStatRowTile(
@@ -1851,153 +1859,169 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 16),
 
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: borderColor),
-              boxShadow: [
-                BoxShadow(
-                  color: isDark
-                      ? Colors.black.withOpacity(0.32)
-                      : Colors.black.withOpacity(0.06),
-                  blurRadius: 12,
-                  offset: const Offset(0, 5),
-                ),
-              ],
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _openStatsSheet(
+              accent,
+              secondaryAccent,
+              cardBg,
+              textColor,
+              subColor,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.insights_rounded, color: accent, size: 19),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'إحصائيات الذكر والتسبيح',
-                        style: AppTheme.resolveFontStyle(
-                          widget.fontFamily,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14 * widget.appFontScale,
-                          color: textColor,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: borderColor),
+                boxShadow: [
+                  BoxShadow(
+                    color: isDark
+                        ? Colors.black.withOpacity(0.32)
+                        : Colors.black.withOpacity(0.06),
+                    blurRadius: 12,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.insights_rounded, color: accent, size: 19),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'إحصائيات الذكر والتسبيح',
+                          style: AppTheme.resolveFontStyle(
+                            widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14 * widget.appFontScale,
+                            color: textColor,
+                          ),
                         ),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: () => _openStatsSheet(
-                        accent,
-                        secondaryAccent,
-                        cardBg,
-                        textColor,
-                        subColor,
+                      TextButton(
+                        onPressed: () => _openStatsSheet(
+                          accent,
+                          secondaryAccent,
+                          cardBg,
+                          textColor,
+                          subColor,
+                        ),
+                        child: Text(
+                          'تفاصيل',
+                          style: AppTheme.resolveFontStyle(
+                            widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12 * widget.appFontScale,
+                            color: accent,
+                          ),
+                        ),
                       ),
-                      child: Text(
-                        'تفاصيل',
-                        style: AppTheme.resolveFontStyle(
-                          widget.fontFamily,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12 * widget.appFontScale,
-                          color: accent,
-                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Column(
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: _buildGlowingStatRing(
+                              label: 'الأذكار',
+                              count: dhikrCount,
+                              baseGoal: 100,
+                              diameter: 102,
+                              withTicks: false,
+                              icon: Icons.auto_awesome_rounded,
+                              color: const Color(0xFF7E5BA6),
+                              textColor: textColor,
+                              isDark: isDark,
+                              onTap: () => widget.onOpenAdhkarSection(0),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildGlowingStatRing(
+                              label: 'تسبيح',
+                              count: tasbihCount,
+                              baseGoal: 100,
+                              diameter: 102,
+                              withTicks: true,
+                              icon: Icons.fingerprint_rounded,
+                              color: secondaryAccent,
+                              textColor: textColor,
+                              isDark: isDark,
+                              onTap: widget.onOpenTasbih,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Column(
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: _buildGlowingStatRing(
-                            label: 'الأذكار',
-                            count: dhikrCount,
-                            baseGoal: 100,
-                            diameter: 102,
-                            withTicks: false,
-                            icon: Icons.auto_awesome_rounded,
-                            color: const Color(0xFF7E5BA6),
-                            textColor: textColor,
-                            isDark: isDark,
-                            onTap: () => widget.onOpenAdhkarSection(0),
+                      const SizedBox(height: 12),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: _buildGlowingStatRing(
+                              label: 'الورد والقصص',
+                              count: wirdAndStoriesCount,
+                              baseGoal: 100,
+                              diameter: 102,
+                              withTicks: false,
+                              icon: Icons.menu_book_rounded,
+                              color: const Color(0xFF4F8E72),
+                              textColor: textColor,
+                              isDark: isDark,
+                              onTap: () {
+                                if (widget.onOpenWird != null) {
+                                  widget.onOpenWird!();
+                                } else {
+                                  widget.onOpenNotif();
+                                }
+                              },
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _buildGlowingStatRing(
-                            label: 'تسبيح',
-                            count: tasbihCount,
-                            baseGoal: 100,
-                            diameter: 102,
-                            withTicks: true,
-                            icon: Icons.fingerprint_rounded,
-                            color: secondaryAccent,
-                            textColor: textColor,
-                            isDark: isDark,
-                            onTap: widget.onOpenTasbih,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildGlowingStatRing(
+                              label: _quranKhatmahCount > 0
+                                  ? 'القرآن • خ$_quranKhatmahCount'
+                                  : 'القرآن',
+                              subLabel: '$_quranPagesRead / 604 ص',
+                              count: _quranAyahsRead,
+                              baseGoal: 6236,
+                              customProgress: _quranPagesRead <= 0
+                                  ? 0.0
+                                  : (_quranPagesRead / 604.0).clamp(0.03, 1.0),
+                              diameter: 102,
+                              withTicks: true,
+                              icon: Icons.auto_stories_rounded,
+                              color: const Color(0xFFB55D66),
+                              textColor: textColor,
+                              isDark: isDark,
+                              onTap: () {
+                                if (widget.onOpenQuran != null) {
+                                  widget.onOpenQuran!();
+                                } else {
+                                  _openStatsSheet(
+                                    accent,
+                                    secondaryAccent,
+                                    cardBg,
+                                    textColor,
+                                    subColor,
+                                  );
+                                }
+                              },
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: _buildGlowingStatRing(
-                            label: 'الورد والقصص',
-                            count: wirdAndStoriesCount,
-                            baseGoal: 100,
-                            diameter: 102,
-                            withTicks: false,
-                            icon: Icons.menu_book_rounded,
-                            color: const Color(0xFF4F8E72),
-                            textColor: textColor,
-                            isDark: isDark,
-                            onTap: widget.onOpenNotif,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _buildGlowingStatRing(
-                            label: _quranKhatmahCount > 0
-                                ? 'القرآن • خ$_quranKhatmahCount'
-                                : 'القرآن',
-                            subLabel: '$_quranPagesRead / 604 ص',
-                            count: _quranAyahsRead,
-                            baseGoal: 6236,
-                            customProgress: _quranPagesRead <= 0
-                                ? 0.0
-                                : (_quranPagesRead / 604.0).clamp(0.03, 1.0),
-                            diameter: 102,
-                            withTicks: true,
-                            icon: Icons.auto_stories_rounded,
-                            color: const Color(0xFFB55D66),
-                            textColor: textColor,
-                            isDark: isDark,
-                            onTap: () {
-                              if (widget.onOpenQuran != null) {
-                                widget.onOpenQuran!();
-                              } else {
-                                _openStatsSheet(
-                                  accent,
-                                  secondaryAccent,
-                                  cardBg,
-                                  textColor,
-                                  subColor,
-                                );
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 18),
@@ -2385,7 +2409,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               ],
             ),
             child: TweenAnimationBuilder<double>(
-              key: ValueKey<String>('ring_${_animSessionId}_${label}_$safeCount'),
+              key: ValueKey<String>(
+                  'ring_${_animSessionId}_${label}_$safeCount'),
               tween: Tween<double>(begin: 0.0, end: 1.0),
               duration: Duration(milliseconds: animDurationMs),
               curve: Curves.easeOutCubic,
@@ -2428,47 +2453,49 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                                 height: 1.08,
                                 color: isDark ? Colors.white : textColor,
                               ).copyWith(
-                                fontFeatures: const [FontFeature.tabularFigures()],
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
                               ),
                             ),
                           ),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTheme.resolveFontStyle(
-                          widget.fontFamily,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 9.8 * widget.appFontScale,
-                          height: 1.1,
-                          color: color,
-                        ),
-                      ),
-                      if (subLabel != null && subLabel.isNotEmpty)
-                        Text(
-                          subLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.resolveFontStyle(
-                            widget.fontFamily,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 8.6 * widget.appFontScale,
-                            height: 1.08,
-                            color: isDark
-                                ? Colors.white70
-                                : textColor.withOpacity(0.68),
+                          Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 9.8 * widget.appFontScale,
+                              height: 1.1,
+                              color: color,
+                            ),
                           ),
-                        ),
-                      ],
+                          if (subLabel != null && subLabel.isNotEmpty)
+                            Text(
+                              subLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 8.6 * widget.appFontScale,
+                                height: 1.08,
+                                color: isDark
+                                    ? Colors.white70
+                                    : textColor.withOpacity(0.68),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 }
