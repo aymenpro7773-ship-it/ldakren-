@@ -1,4 +1,4 @@
-import 'morning_adhkar.dart';
+import 'adhkar_bundle.dart';
 
 const String _sleepAudioAsset = 'audio/sleep_adhkar.mp3';
 
