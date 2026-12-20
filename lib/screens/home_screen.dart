@@ -83,6 +83,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Timer? _periodWatchTimer;
   Timer? _alertHighlightTimer;
   Timer? _circleProgressTimer;
+  Timer? _configSyncDebounceTimer;
   List<RegExpMatch> _alertWordMatches = const [];
   int _alertActiveWordIndex = -1;
   double _circleAudioProgress = 0.0;
@@ -218,8 +219,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _tabIndex = 1;
           });
         }
+      } else if (call.method == 'openWirdSection' && mounted) {
+        setState(() {
+          _tabIndex = _notifTabIndex;
+        });
       } else if (call.method == 'overlayPermissionGranted') {
-        await NotificationService.rescheduleAll();
+        NotificationService.scheduleRescheduleDebounced(
+          delay: const Duration(milliseconds: 250),
+        );
         if (mounted) {
           setState(() => _cloudPrompt = null);
           unawaited(_promptForCriticalPermissions());
@@ -283,6 +290,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         });
         return;
       }
+      if (idx == 888 && mounted) {
+        setState(() {
+          _tabIndex = _notifTabIndex;
+        });
+        return;
+      }
       if (idx >= 0 && mounted) {
         setState(() {
           _adhkarSectionIndex = idx.clamp(0, 20);
@@ -298,6 +311,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _isAppForeground = isNowForeground;
     if (isNowForeground) {
       unawaited(_refreshStats());
+      unawaited(_loadInitialAppSettings());
       _reschedulePeriodicAlert();
       _startMorningEveningWatch();
     } else {
@@ -315,6 +329,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _periodWatchTimer?.cancel();
     _alertHighlightTimer?.cancel();
     _circleProgressTimer?.cancel();
+    _configSyncDebounceTimer?.cancel();
     _adhanSub?.cancel();
     _audioSub?.cancel();
     _fastingVisibleSub?.cancel();
@@ -346,16 +361,53 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final String? savedTriggeredFriday =
           prefs.getString(_fridayTriggeredDayPref);
 
+      final String? topThemeMode = prefs.getString('appThemeMode');
+      final String? notifRaw = prefs.getString('azkari_notif_tab_state_v1');
+      final String? topColorName = prefs.getString('colorName');
       var next = _appSettings.copyWith(
+        themeMode: (topThemeMode != null && topThemeMode.isNotEmpty)
+            ? topThemeMode
+            : _appSettings.themeMode,
         notifSoundEnabled: rawSound ?? _appSettings.notifSoundEnabled,
         notifVibrationEnabled:
             rawVibration ?? _appSettings.notifVibrationEnabled,
       );
+      NotificationConfigState nextNotifCfg = _notifConfig;
+      if (topColorName != null && topColorName.isNotEmpty) {
+        nextNotifCfg = nextNotifCfg.copyWith(colorName: topColorName);
+      }
+      if (notifRaw != null && notifRaw.isNotEmpty) {
+        try {
+          final nDecoded = jsonDecode(notifRaw);
+          if (nDecoded is Map<String, dynamic>) {
+            nextNotifCfg = nextNotifCfg.copyWith(
+              colorName: (nDecoded['colorName'] as String?) ??
+                  nextNotifCfg.colorName,
+              shapeIndex: (nDecoded['shapeIndex'] as int?) ??
+                  nextNotifCfg.shapeIndex,
+              placement: (nDecoded['placement'] as String?) ??
+                  nextNotifCfg.placement,
+              sideAlignment: (nDecoded['sideAlignment'] as String?) ??
+                  nextNotifCfg.sideAlignment,
+              iconShapeName: (nDecoded['iconShapeName'] as String?) ??
+                  nextNotifCfg.iconShapeName,
+              alertFontFamily: (nDecoded['alertFontFamily'] as String?) ??
+                  nextNotifCfg.alertFontFamily,
+              intervalMinutes: (nDecoded['intervalMinutes'] as int?) ??
+                  nextNotifCfg.intervalMinutes,
+              notifEnabled: (nDecoded['notifEnabled'] as bool?) ??
+                  nextNotifCfg.notifEnabled,
+            );
+          }
+        } catch (_) {}
+      }
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
           next = next.copyWith(
-            themeMode: (decoded['themeMode'] as String?) ?? next.themeMode,
+            themeMode: (decoded['themeMode'] as String?) ??
+                topThemeMode ??
+                next.themeMode,
             fontFamily: (decoded['fontFamily'] as String?) ?? next.fontFamily,
             appFontScale:
                 ((decoded['appFontScale'] as num?) ?? next.appFontScale)
@@ -393,6 +445,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _appSettings = next;
+        _notifConfig = nextNotifCfg;
         _generalNotifsEnabled = generalEnabled;
         _morningNotifsEnabled = morningEnabled;
         _eveningNotifsEnabled = eveningEnabled;
@@ -1889,9 +1942,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 setState(() {
                   _notifConfig = nextCfg;
                 });
-                _reschedulePeriodicAlert();
-                AdhanNotificationController.syncAndCheckPrayers(
-                  loadPrayerTimesFn: _loadPrayerSlots,
+                _configSyncDebounceTimer?.cancel();
+                _configSyncDebounceTimer = Timer(
+                  const Duration(milliseconds: 450),
+                  () {
+                    if (!mounted) return;
+                    _reschedulePeriodicAlert();
+                    AdhanNotificationController.syncAndCheckPrayers(
+                      loadPrayerTimesFn: _loadPrayerSlots,
+                    );
+                  },
                 );
               },
               onTriggerPrimarySimulation: ({
