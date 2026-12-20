@@ -232,11 +232,13 @@ class DhikrOverlayService : Service() {
             else -> Gravity.CENTER_HORIZONTAL
         }
 
+        val maxWidthPx = (resources.displayMetrics.widthPixels - dp(20)).coerceAtLeast(dp(240))
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
+            maxWidthPx,
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -396,6 +398,7 @@ class DhikrOverlayService : Service() {
                 packageManager.getLaunchIntentForPackage(packageName)?.let {
                     it.addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
                             Intent.FLAG_ACTIVITY_SINGLE_TOP
                     )
                     startActivity(it)
@@ -436,8 +439,14 @@ class DhikrOverlayService : Service() {
         mainHandler.removeCallbacks(autoHideRunnable)
         val view = overlayView ?: return
         try {
-            windowManager?.removeView(view)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT || view.isAttachedToWindow) {
+                windowManager?.removeViewImmediate(view)
+            }
         } catch (_: Exception) {
+            try {
+                windowManager?.removeView(view)
+            } catch (_: Exception) {
+            }
         } finally {
             overlayView = null
         }
