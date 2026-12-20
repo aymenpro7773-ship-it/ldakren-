@@ -7,9 +7,11 @@ import android.content.Intent
 import android.os.Build
 import org.json.JSONObject
 import java.util.Calendar
+import java.util.concurrent.Executors
 
 object DhikrOverlayScheduler {
 
+    private val bgExecutor = Executors.newSingleThreadExecutor()
     private const val PREFS = "dhikr_overlay_schedule"
     const val PERIODIC_ID = 8155
     const val WIRD_ID = 8150
@@ -108,12 +110,17 @@ object DhikrOverlayScheduler {
             put("intervalMinutes", 0)
         }
 
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(id.toString(), data.toString())
-            .apply()
-
-        scheduleNext(context, data)
+        val appContext = context.applicationContext
+        bgExecutor.execute {
+            try {
+                appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(id.toString(), data.toString())
+                    .apply()
+                scheduleNext(appContext, data)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun schedulePeriodic(
@@ -174,15 +181,27 @@ object DhikrOverlayScheduler {
             put("intervalMinutes", safeInterval)
         }
 
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(PERIODIC_ID.toString(), data.toString())
-            .apply()
-
-        scheduleNext(context, data)
+        val appContext = context.applicationContext
+        bgExecutor.execute {
+            try {
+                appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(PERIODIC_ID.toString(), data.toString())
+                    .apply()
+                scheduleNext(appContext, data)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun scheduleOneOff(context: Context, id: Int, minutes: Int) {
+        val appContext = context.applicationContext
+        bgExecutor.execute {
+            scheduleOneOffDirect(appContext, id, minutes)
+        }
+    }
+
+    private fun scheduleOneOffDirect(context: Context, id: Int, minutes: Int) {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(id.toString(), null)
         val data = if (saved != null) JSONObject(saved) else JSONObject()
@@ -471,38 +490,44 @@ object DhikrOverlayScheduler {
     }
 
     fun cancel(context: Context, id: Int) {
-        val intent = Intent(
-            context,
-            DhikrOverlayReceiver::class.java
-        )
+        val appContext = context.applicationContext
+        bgExecutor.execute {
+            try {
+                val intent = Intent(
+                    appContext,
+                    DhikrOverlayReceiver::class.java
+                )
 
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            id,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
-        )
+                val pendingIntent = PendingIntent.getBroadcast(
+                    appContext,
+                    id,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or
+                        PendingIntent.FLAG_IMMUTABLE
+                )
 
-        val alarmManager = context.getSystemService(
-            Context.ALARM_SERVICE
-        ) as AlarmManager
+                val alarmManager = appContext.getSystemService(
+                    Context.ALARM_SERVICE
+                ) as AlarmManager
 
-        alarmManager.cancel(pendingIntent)
+                alarmManager.cancel(pendingIntent)
 
-        val snoozePendingIntent = PendingIntent.getBroadcast(
-            context,
-            id + 50,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
-        )
-        alarmManager.cancel(snoozePendingIntent)
+                val snoozePendingIntent = PendingIntent.getBroadcast(
+                    appContext,
+                    id + 50,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or
+                        PendingIntent.FLAG_IMMUTABLE
+                )
+                alarmManager.cancel(snoozePendingIntent)
 
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .remove(id.toString())
-            .apply()
+                appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .remove(id.toString())
+                    .apply()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun restoreAll(context: Context) {
