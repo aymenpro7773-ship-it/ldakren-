@@ -244,14 +244,13 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
       ]);
       if (!mounted || seq != _statsFetchSeq) return;
 
-      final Map<String, int> totalMap =
-          results[0] is Map<String, int>
-              ? (results[0] as Map<String, int>)
-              : Map<String, int>.from(
-                  (results[0] as Map).map(
-                    (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
-                  ),
-                );
+      final Map<String, int> totalMap = results[0] is Map<String, int>
+          ? (results[0] as Map<String, int>)
+          : Map<String, int>.from(
+              (results[0] as Map).map(
+                (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
+              ),
+            );
       final int directTasbih = (results[1] as int?) ?? 0;
       final int historyTasbih = totalMap['tasbihCount'] ?? 0;
       final prefs = results[2] as SharedPreferences;
@@ -714,7 +713,11 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                                     ),
                                   ),
                                   const SizedBox(width: 6),
-                                  Icon(Icons.edit_rounded, size: 18, color: primary),
+                                  Icon(
+                                    Icons.edit_rounded,
+                                    size: 18,
+                                    color: primary,
+                                  ),
                                 ],
                               ),
                             ),
@@ -722,7 +725,11 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                               const SizedBox(height: 6),
                               Row(
                                 children: [
-                                  Icon(_volumeIcon(vol), size: 18, color: primary),
+                                  Icon(
+                                    _volumeIcon(vol),
+                                    size: 18,
+                                    color: primary,
+                                  ),
                                   const SizedBox(width: 6),
                                   Expanded(
                                     child: Slider(
@@ -837,7 +844,6 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
         return;
       }
 
-      // عرض سريع من الكاش أو الحساب الفلكي المحلي قبل طلب الموقع والإنترنت
       final cachedBeforeSync =
           await AzkariHubService.getCachedOnlineTimesForDate(DateTime.now());
       final initialLocalTimes = cachedBeforeSync ??
@@ -1021,7 +1027,6 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     return fallback;
   }
 
-  // يحسب هدفاً مرناً للدائرة باستخدام double آمن حتى مع ملايين الأذكار والتسبيحات
   double _dynamicRingTargetProgress(int count, int baseGoal) {
     if (count <= 0) return 0.12;
     double scaleGoal = baseGoal <= 0 ? 100.0 : baseGoal.toDouble();
@@ -1673,7 +1678,6 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
             ],
           ),
           const SizedBox(height: 16),
-
           Row(
             children: [
               Icon(Icons.access_time_filled_rounded, color: accent, size: 18),
@@ -1858,7 +1862,6 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
             }).toList(),
           ),
           const SizedBox(height: 16),
-
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _openStatsSheet(
@@ -2025,7 +2028,6 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 18),
-
           Row(
             children: [
               Icon(Icons.grid_view_rounded, color: accent, size: 18),
@@ -2108,7 +2110,6 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
             },
           ),
           const SizedBox(height: 16),
-
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -2127,8 +2128,11 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                         color: accent.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Icon(Icons.calendar_month_rounded,
-                          color: accent, size: 19),
+                      child: Icon(
+                        Icons.calendar_month_rounded,
+                        color: accent,
+                        size: 19,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -2179,7 +2183,6 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 12),
-
           Container(
             padding: const EdgeInsets.all(15),
             decoration: BoxDecoration(
@@ -2285,8 +2288,10 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
             Row(
               children: [
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.white.withOpacity(0.16),
                     borderRadius: BorderRadius.circular(99),
@@ -2385,11 +2390,10 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
     required VoidCallback onTap,
   }) {
     final safeCount = count < 0 ? 0 : count;
-    final double targetProgress = customProgress ??
-        _dynamicRingTargetProgress(safeCount, baseGoal);
-    final int animDurationMs = safeCount == 0
-        ? 450
-        : (safeCount * 15).clamp(750, 1450);
+    final double targetProgress =
+        customProgress ?? _dynamicRingTargetProgress(safeCount, baseGoal);
+    final int animDurationMs =
+        safeCount == 0 ? 450 : (safeCount * 15).clamp(750, 1450);
     return RepaintBoundary(
       child: InkWell(
         borderRadius: BorderRadius.circular(99),
@@ -2410,7 +2414,8 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
             ),
             child: TweenAnimationBuilder<double>(
               key: ValueKey<String>(
-                  'ring_${_animSessionId}_${label}_$safeCount'),
+                'ring_${_animSessionId}_${label}_$safeCount',
+              ),
               tween: Tween<double>(begin: 0.0, end: 1.0),
               duration: Duration(milliseconds: animDurationMs),
               curve: Curves.easeOutCubic,
@@ -2454,7 +2459,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
                                 color: isDark ? Colors.white : textColor,
                               ).copyWith(
                                 fontFeatures: const [
-                                  FontFeature.tabularFigures()
+                                  FontFeature.tabularFigures(),
                                 ],
                               ),
                             ),
@@ -2606,9 +2611,8 @@ class _AnimatedNumberLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final safeTarget = value < 0 ? 0 : value;
-    final durationMs = safeTarget == 0
-        ? 450
-        : (safeTarget * 15).clamp(750, 1450);
+    final durationMs =
+        safeTarget == 0 ? 450 : (safeTarget * 15).clamp(750, 1450);
 
     return TweenAnimationBuilder<double>(
       key: ValueKey<String>(animKey),
