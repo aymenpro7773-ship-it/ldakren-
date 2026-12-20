@@ -82,9 +82,9 @@ class DhikrOverlayService : Service() {
         }
 
         if (intent?.action == ACTION_SHOW) {
+            val isAdhanReq = intent.getBooleanExtra("isAdhan", false)
             val awake = DhikrOverlayReceiver.isPhoneAwakeAndUnlocked(this)
-            if (!awake || !hasOverlayPermission()) {
-                // استدعاء startForeground ثم التوقف فوراً يمنع استثناء Android 12+ عند التشغيل من الخلفية
+            if ((!isAdhanReq && !awake) || !hasOverlayPermission()) {
                 ensureForegroundIfNeeded()
                 try {
                     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
