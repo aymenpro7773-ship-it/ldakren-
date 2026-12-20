@@ -1,4 +1,3 @@
-
 package com.example.muslim_adhkar
 
 import android.content.BroadcastReceiver
@@ -64,7 +63,8 @@ class AdhanBootReceiver : BroadcastReceiver() {
                             if (prayers.size == AdhanScheduler.FIVE_PRAYERS.size) {
                                 AdhanScheduler.scheduleAll(
                                     context,
-                                    prayers
+                                    prayers,
+                                    force = true
                                 )
 
                                 Log.d(
