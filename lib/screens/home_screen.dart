@@ -134,7 +134,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _quranJumpPage = targetPage;
           _quranJumpSeq++;
         } else {
-          // افتح على العلامة المحفوظة عند الضغط على إشعار ورد القرآن
           _quranJumpPage = null;
           _quranJumpSeq++;
         }
@@ -1867,6 +1866,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               onOpenTasbih: () => setState(() => _tabIndex = 2),
               onOpenQibla: () => setState(() => _tabIndex = 3),
               onOpenQuran: () => setState(() => _tabIndex = 4),
+              onOpenWird: () {
+                setState(() {
+                  _adhkarSectionIndex = 9;
+                  _tabIndex = 1;
+                });
+              },
               onOpenNotif: () => setState(() => _tabIndex = _notifTabIndex),
               onOpenSettings: _openSettingsPage,
               onStoryRead: () async {
