@@ -1076,12 +1076,13 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
   ) {
     _startFreshStatsAnimation(force: true);
     final int sheetSession = _animSessionId;
-    final sheetStatsNotifier = ValueNotifier>(
+    var isSheetDisposed = false;
+    final sheetStatsNotifier = ValueNotifier<Map<String, int>>(
       _mergeMonotonicStats(widget.stats, _liveStats),
     );
     unawaited(
       _refreshAllStatsFromHub(triggerAnim: false).then((_) {
-        if (mounted) {
+        if (mounted && !isSheetDisposed) {
           sheetStatsNotifier.value =
               _mergeMonotonicStats(widget.stats, _liveStats);
         }
@@ -1097,7 +1098,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
       ),
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
-        child: ValueListenableBuilder>(
+        child: ValueListenableBuilder<Map<String, int>>(
           valueListenable: sheetStatsNotifier,
           builder: (_, sheetMap, __) {
             final dhikrCount = _readStatFromMap(
@@ -1279,7 +1280,10 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
           },
         ),
       ),
-    ).whenComplete(sheetStatsNotifier.dispose);
+    ).whenComplete(() {
+      isSheetDisposed = true;
+      sheetStatsNotifier.dispose();
+    });
   }
 
   Widget _buildStatRowTile({
