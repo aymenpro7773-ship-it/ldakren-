@@ -1,7 +1,5 @@
 import 'adhkar_bundle.dart';
 
-const String _sleepAudioAsset = 'audio/sleep_adhkar.mp3';
-
 const List<AdhkarEntry> sleepAdhkarList = [
   // أولاً: أذكار قبل النوم
   AdhkarEntry(
@@ -11,7 +9,6 @@ const List<AdhkarEntry> sleepAdhkarList = [
         '1- بِسْمِ اللَّهِ وَضَعْتُ جَنْبِي:\nبِسْمِ اللَّهِ وَضَعْتُ جَنْبِي، اللَّهُمَّ اغْفِرْ لِي ذَنْبِي، وَأَخْسِئْ شَيْطَانِي، وَفُكَّ رِهَانِي، وَاجْعَلْنِي فِي النَّدِيِّ الْأَعْلَى.',
     count: 1,
     reward: 'كان النبي ﷺ يقوله إذا أخذ مضجعه من الليل (رواه أبو داود).',
-    audioUrl: _sleepAudioAsset,
   ),
   AdhkarEntry(
     id: 's_02',
@@ -20,7 +17,6 @@ const List<AdhkarEntry> sleepAdhkarList = [
         '2- اللَّهُمَّ خَلَقْتَ نَفْسِي:\nاللَّهُمَّ خَلَقْتَ نَفْسِي وَأَنْتَ تَوَفَّاهَا، لَكَ مَمَاتُهَا وَمَحْيَاهَا، إِنْ أَحْيَيْتَهَا فَاحْفَظْهَا، وَإِنْ أَمَتَّهَا فَاغْفِرْ لَهَا، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ.',
     count: 1,
     reward: 'من هدي النبي ﷺ عند أخذ المضجع (رواه مسلم).',
-    audioUrl: _sleepAudioAsset,
   ),
   AdhkarEntry(
     id: 's_03',
@@ -29,7 +25,6 @@ const List<AdhkarEntry> sleepAdhkarList = [
         '3- الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنَا وَسَقَانَا:\nالْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنَا وَسَقَانَا، وَكَفَانَا وَآوَانَا، فَكَمْ مِمَّنْ لَا كَافِيَ لَهُ وَلَا مُؤْوِيَ.',
     count: 1,
     reward: 'كان النبي ﷺ يقوله إذا أوى إلى فراشه (رواه مسلم).',
-    audioUrl: _sleepAudioAsset,
   ),
   AdhkarEntry(
     id: 's_04',
@@ -38,7 +33,6 @@ const List<AdhkarEntry> sleepAdhkarList = [
     count: 3,
     reward:
         'كان النبي ﷺ يضع يده اليمنى تحت خده عند النوم ويقوله (رواه أبو داود والترمذي).',
-    audioUrl: _sleepAudioAsset,
   ),
   AdhkarEntry(
     id: 's_05',
@@ -48,7 +42,6 @@ const List<AdhkarEntry> sleepAdhkarList = [
     count: 1,
     reward:
         'كان النبي ﷺ يأمر بقوله عند أخذ المضجع لقضاء الدين والغنى من الفقر (رواه مسلم).',
-    audioUrl: _sleepAudioAsset,
   ),
   AdhkarEntry(
     id: 's_06',
@@ -58,7 +51,6 @@ const List<AdhkarEntry> sleepAdhkarList = [
     count: 1,
     reward:
         'أمر النبي ﷺ بقوله عند الإيواء إلى الفراش لحفظ النفس أو رحمتها (متفق عليه).',
-    audioUrl: _sleepAudioAsset,
   ),
   AdhkarEntry(
     id: 's_07',
@@ -66,7 +58,6 @@ const List<AdhkarEntry> sleepAdhkarList = [
     text: '7- بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا:\nبِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا.',
     count: 1,
     reward: 'كان النبي ﷺ يقوله إذا أخذ مضجعه من الليل (رواه البخاري).',
-    audioUrl: _sleepAudioAsset,
   ),
   AdhkarEntry(
     id: 's_08',
@@ -76,7 +67,6 @@ const List<AdhkarEntry> sleepAdhkarList = [
     count: 1,
     reward:
         'قال النبي ﷺ: «فَإِنْ مُتَّ مِنْ لَيْلَتِكَ فَأَنْتَ عَلَى الْفِطْرَةِ، وَاجْعَلْهُنَّ آخِرَ مَا تَتَكَلَّمُ بِهِ» (متفق عليه).',
-    audioUrl: _sleepAudioAsset,
   ),
 
   // ثانياً: أذكار الاستيقاظ والتعارّ من الليل
@@ -87,7 +77,6 @@ const List<AdhkarEntry> sleepAdhkarList = [
         '9- الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا:\nالْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا، وَإِلَيْهِ النُّشُورُ.',
     count: 1,
     reward: 'كان النبي ﷺ يقوله إذا استيقظ من نومه (رواه البخاري).',
-    audioUrl: _sleepAudioAsset,
   ),
   AdhkarEntry(
     id: 's_10',
@@ -97,7 +86,6 @@ const List<AdhkarEntry> sleepAdhkarList = [
     count: 1,
     reward:
         'من تعارّ (استيقظ) من الليل فقاله ثم دعا استُجيب له، فإن توضأ وصلى قُبلت صلاته (رواه البخاري).',
-    audioUrl: _sleepAudioAsset,
   ),
 
   // ثالثاً: أذكار عامة عظيمة الفضل
@@ -109,7 +97,6 @@ const List<AdhkarEntry> sleepAdhkarList = [
     count: 1,
     reward:
         'من قاله موقناً به من النهار فمات قبل أن يمسي، أو من الليل فمات قبل أن يصبح، فهو من أهل الجنة (رواه البخاري).',
-    audioUrl: _sleepAudioAsset,
   ),
   AdhkarEntry(
     id: 's_12',
@@ -119,7 +106,6 @@ const List<AdhkarEntry> sleepAdhkarList = [
     count: 1,
     reward:
         'ما قاله عبد إذا أصابه هم أو حزن إلا أذهب الله همه وأبدله مكان حزنه فرحاً (رواه أحمد).',
-    audioUrl: _sleepAudioAsset,
   ),
   AdhkarEntry(
     id: 's_13',
@@ -128,6 +114,5 @@ const List<AdhkarEntry> sleepAdhkarList = [
         '13- اللَّهُمَّ إِنِّي أَعُوذُ بِوَجْهِكَ الْكَرِيمِ:\nاللَّهُمَّ إِنِّي أَعُوذُ بِوَجْهِكَ الْكَرِيمِ وَكَلِمَاتِكَ التَّامَّةِ مِنْ شَرِّ مَا أَنْتَ آخِذٌ بِنَاصِيَتِهِ، اللَّهُمَّ اكْشِفْ عَنِّي الْمَغْرَمَ وَالْمَأْثَمَ، اللَّهُمَّ لَا يُهْزَمُ جُنْدُكَ، وَلَا يُخْلَفُ وَعْدُكَ، وَلَا يَنْفَعُ ذَا الْجَدِّ مِنْكَ الْجَدُّ، سُبْحَانَكَ وَبِحَمْدِكَ.',
     count: 1,
     reward: 'كان النبي ﷺ يقوله عند مضجعه (رواه أبو داود والنسائي).',
-    audioUrl: _sleepAudioAsset,
   ),
 ];
