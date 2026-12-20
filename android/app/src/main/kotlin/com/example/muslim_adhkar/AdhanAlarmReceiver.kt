@@ -111,7 +111,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             intent.getStringExtra("prayer_time") ?: ""
         }
 
-        // أخذ WakeLock فوراً داخل onReceive حتى لا يعود المعالج للسكون قبل تشغيل خدمة الأذان
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val wakeLock: PowerManager.WakeLock? = try {
             pm?.newWakeLock(
@@ -193,14 +192,12 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                         )
                     }
 
-                    // النافذة العائمة تظهر فقط والهاتف مفتوح ومستخدم؛ أما في السكون فيكفي إشعار الأذان الثابت
-                    if (DhikrOverlayReceiver.isPhoneAwakeAndUnlocked(context)) {
-                        showOverlayIfAllowed(
-                            context,
-                            prayerName,
-                            prayerTime
-                        )
-                    }
+                    // إظهار نافذة الأذان الكبيرة فوق التطبيقات مع زر إيقاف الأذان
+                    showOverlayIfAllowed(
+                        context,
+                        prayerName,
+                        prayerTime
+                    )
 
                     Log.d(
                         TAG,
@@ -314,9 +311,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         prayerName: String,
         prayerTime: String
     ) {
-        if (!DhikrOverlayReceiver.isPhoneAwakeAndUnlocked(context)) {
-            return
-        }
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             !Settings.canDrawOverlays(context)
