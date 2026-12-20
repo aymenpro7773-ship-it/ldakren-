@@ -1,6 +1,5 @@
 package com.example.muslim_adhkar
 
-import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,7 +12,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -83,26 +81,24 @@ class DhikrOverlayService : Service() {
             return START_NOT_STICKY
         }
 
-        val isAdhanReq = intent?.getBooleanExtra("isAdhan", false) == true
-        if (!isAdhanReq && intent?.action == ACTION_SHOW) {
-            val pm = getSystemService(POWER_SERVICE) as? PowerManager
-            val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
-            if (pm?.isInteractive == false || km?.isKeyguardLocked == true) {
+        if (intent?.action == ACTION_SHOW) {
+            val awake = DhikrOverlayReceiver.isPhoneAwakeAndUnlocked(this)
+            if (!awake || !hasOverlayPermission()) {
+                // استدعاء startForeground ثم التوقف فوراً يمنع استثناء Android 12+ عند التشغيل من الخلفية
+                ensureForegroundIfNeeded()
+                try {
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                } catch (_: Exception) {
+                }
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ensureForegroundIfNeeded()
+            showOverlay(intent)
+            return START_NOT_STICKY
         }
 
-        ensureForegroundIfNeeded()
-
-        when (intent?.action) {
-            ACTION_SHOW -> {
-                if (hasOverlayPermission()) {
-                    showOverlay(intent)
-                }
-            }
-        }
-
+        stopSelf()
         return START_NOT_STICKY
     }
 
