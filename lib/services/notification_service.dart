@@ -962,10 +962,11 @@ class NotificationService {
 
   static void scheduleRescheduleDebounced({
     Duration delay = const Duration(milliseconds: 450),
+    bool force = false,
   }) {
     _rescheduleDebounceTimer?.cancel();
     _rescheduleDebounceTimer = Timer(delay, () {
-      unawaited(rescheduleAll());
+      unawaited(rescheduleAll(force: force));
     });
   }
 
@@ -1683,7 +1684,6 @@ class NotificationService {
       }
     } catch (_) {}
   }
-
   static const String _periodChannelId = 'azkari_period_channel_v2';
   static const String _wirdChannelId = 'azkari_wird_channel_v2';
   static const String _periodicChannelId = 'azkari_periodic_channel_v2';
@@ -2033,7 +2033,6 @@ class NotificationService {
         );
       }
 
-      // معالجة النقر على إشعار (مثل ورد القرآن) عند تشغيل التطبيق من حالة الإغلاق التام
       try {
         final launchDetails = await _plugin.getNotificationAppLaunchDetails();
         if (launchDetails?.didNotificationLaunchApp == true &&
@@ -2123,7 +2122,8 @@ class NotificationService {
       final String clean = rawPayload
           .replaceFirst('dismiss_route:', '')
           .replaceFirst('route:', '');
-      final parsed = _parseQuranRoute(clean.startsWith('/quran') ? clean : '/quran');
+      final parsed =
+          _parseQuranRoute(clean.startsWith('/quran') ? clean : '/quran');
       if (parsed.page != null) {
         _pendingQuranPage = parsed.page;
       }
@@ -2311,14 +2311,18 @@ class NotificationService {
     final String sizeStr =
         prefs.getString(_cardSizeKey) ?? OverlayCardSize.standard.name;
 
-    final rawScalePref = _safeDouble(prefs.get(_cardScaleKey), 0.72, 0.1, 100.0);
+    final rawScalePref =
+        _safeDouble(prefs.get(_cardScaleKey), 0.72, 0.1, 100.0);
     final double normalizedRawScale = rawScalePref > 1.02
-        ? (0.55 + ((rawScalePref.clamp(0.82, 1.28) - 0.82) / (1.28 - 0.82)) * 0.45)
+        ? (0.55 +
+                ((rawScalePref.clamp(0.82, 1.28) - 0.82) / (1.28 - 0.82)) *
+                    0.45)
             .clamp(0.55, 1.0)
         : rawScalePref.clamp(0.55, 1.0);
 
     Map<String, dynamic>? settingsTabMap;
-    final String? settingsTabRaw = prefs.getString('azkari_settings_tab_state_v1');
+    final String? settingsTabRaw =
+        prefs.getString('azkari_settings_tab_state_v1');
     if (settingsTabRaw != null && settingsTabRaw.isNotEmpty) {
       try {
         final decoded = json.decode(settingsTabRaw);
@@ -2500,7 +2504,7 @@ class NotificationService {
     for (final listener in List.of(_settingsListeners)) {
       listener(safeConfig);
     }
-    scheduleRescheduleDebounced();
+    scheduleRescheduleDebounced(force: true);
   }
 
   static Future<void> saveAppearanceConfig(AzkariSettingsConfig config) =>
@@ -2770,7 +2774,6 @@ class NotificationService {
   static Future<void> laterWirdReminder({int minutes = 60}) async {
     await snoozeWirdReminder(minutes: minutes);
   }
-
   static Future<void> showPeriodicDhikrAlertNow({
     bool showSystemNotif = true,
   }) async {
@@ -2862,7 +2865,7 @@ class NotificationService {
         actions: <AndroidNotificationAction>[
           AndroidNotificationAction(
             _actionDismissCircle,
-            'إغلاق',
+            'إلغاء',
             showsUserInterface: false,
             cancelNotification: true,
           ),
@@ -2917,7 +2920,7 @@ class NotificationService {
         actions: <AndroidNotificationAction>[
           AndroidNotificationAction(
             _actionDismissCircle,
-            'إغلاق',
+            'إلغاء',
             showsUserInterface: false,
             cancelNotification: true,
           ),
@@ -3135,7 +3138,7 @@ class NotificationService {
     return <String, dynamic>{};
   }
 
-  static Future<void> rescheduleAll() async {
+  static Future<void> rescheduleAll({bool force = false}) async {
     if (_isRescheduling) return;
     _isRescheduling = true;
     try {
@@ -3256,10 +3259,89 @@ class NotificationService {
       final int durationSecs =
           _safeInt(tabOptions['wirdDisplaySeconds'], 12, 4, 300);
 
+      final int intervalMins =
+          _safeInt(tabOptions['intervalMinutes'], cfg.intervalMinutes, 5, 180);
+      final String morningAudio = _resolveAudioAssetOrUrlForSection(
+        sharedPrefs,
+        'morning',
+        'audio/morning_adhkar.mp3',
+      );
+      final String eveningAudio = _resolveAudioAssetOrUrlForSection(
+        sharedPrefs,
+        'evening',
+        'audio/evening_adhkar.mp3',
+      );
+      final String fridayAudio = _resolveAudioAssetOrUrlForSection(
+        sharedPrefs,
+        'friday_kahf',
+        'audio/kahf_dibrov.mp3',
+      );
+      final bool quranWirdEnabled =
+          sharedPrefs.getBool('quran_wird_reminder_enabled_v1') ?? false;
+      final int qwHour =
+          sharedPrefs.getInt('quran_wird_reminder_hour_v1') ?? 21;
+      final int qwMinute =
+          sharedPrefs.getInt('quran_wird_reminder_minute_v1') ?? 0;
+      final String qwGoal =
+          sharedPrefs.getString('quran_wird_reminder_goal_v1') ?? 'صفحة يومياً';
+      final int qwPage =
+          sharedPrefs.getInt('quran_bookmark_page_v1') ??
+          sharedPrefs.getInt('quran_last_page_v1') ??
+          1;
+
+      final String schedSig = [
+        cfg.generalNotifications,
+        cfg.backgroundWorkEnabled,
+        cfg.periodicNotifications,
+        intervalMins,
+        periodicPool.length,
+        cfg.morningNotifications,
+        cfg.morningHour,
+        cfg.morningMinute,
+        morningAudio,
+        cfg.eveningNotifications,
+        cfg.eveningHour,
+        cfg.eveningMinute,
+        eveningAudio,
+        fridayAudio,
+        cfg.wirdNotifications,
+        cfg.wirdHour,
+        cfg.wirdMinute,
+        savedSelection,
+        customTarget,
+        snoozeMins,
+        quranWirdEnabled,
+        qwHour,
+        qwMinute,
+        qwGoal,
+        qwPage,
+        colorName,
+        templateColorInt,
+        textColorInt,
+        iconColorInt,
+        sideAlignment,
+        resolvedAlertFont,
+        placement,
+        shapeIndex,
+        iconShapeName,
+        decoration,
+        progressiveHighlight,
+        highlightColorInt,
+        highlightSpeedMs,
+        borderLineStyle,
+        balancedScale.toStringAsFixed(2),
+        durationSecs,
+      ].join('|');
+
       await _syncPersistentLauncherNotification(
         generalEnabled: cfg.generalNotifications,
         backgroundEnabled: cfg.backgroundWorkEnabled,
       );
+
+      const String schedSigKey = 'azkari_notif_sched_sig_v2';
+      if (!force && sharedPrefs.getString(schedSigKey) == schedSig) {
+        return;
+      }
 
       await _plugin.cancel(_morningId);
       await _plugin.cancel(_eveningId);
@@ -3288,11 +3370,12 @@ class NotificationService {
         await _plugin.cancel(_periodicBaseId + i);
       }
 
-      if (!cfg.generalNotifications) return;
+      if (!cfg.generalNotifications) {
+        await sharedPrefs.setString(schedSigKey, schedSig);
+        return;
+      }
 
       if (cfg.periodicNotifications) {
-        final int intervalMins =
-            _safeInt(tabOptions['intervalMinutes'], cfg.intervalMinutes, 5, 180);
         bool periodicScheduled = false;
         if (_isAndroid) {
           try {
@@ -3359,11 +3442,6 @@ class NotificationService {
       if (cfg.morningNotifications) {
         const String morningText =
             'حان وقت أذكار الصباح — اضغط لقراءة أذكار الصباح أو الاستماع لها';
-        final String morningAudio = _resolveAudioAssetOrUrlForSection(
-          sharedPrefs,
-          'morning',
-          'audio/morning_adhkar.mp3',
-        );
         final tz.TZDateTime morningTime =
             _nextInstanceOfTime(cfg.morningHour, cfg.morningMinute);
         bool circleScheduled = false;
@@ -3413,7 +3491,7 @@ class NotificationService {
           actions: <AndroidNotificationAction>[
             AndroidNotificationAction(
               _actionDismissCircle,
-              'إغلاق',
+              'إلغاء',
               showsUserInterface: false,
               cancelNotification: true,
             ),
@@ -3435,11 +3513,6 @@ class NotificationService {
       if (cfg.eveningNotifications) {
         const String eveningText =
             'حان وقت أذكار المساء — اضغط لقراءة أذكار المساء أو الاستماع لها';
-        final String eveningAudio = _resolveAudioAssetOrUrlForSection(
-          sharedPrefs,
-          'evening',
-          'audio/evening_adhkar.mp3',
-        );
         final tz.TZDateTime eveningTime =
             _nextInstanceOfTime(cfg.eveningHour, cfg.eveningMinute);
         bool circleScheduled = false;
@@ -3489,7 +3562,7 @@ class NotificationService {
           actions: <AndroidNotificationAction>[
             AndroidNotificationAction(
               _actionDismissCircle,
-              'إغلاق',
+              'إلغاء',
               showsUserInterface: false,
               cancelNotification: true,
             ),
@@ -3510,11 +3583,6 @@ class NotificationService {
 
       final tz.TZDateTime fridayTime =
           _nextInstanceOfWeekdayTime(DateTime.friday, 8, 0);
-      final String fridayAudio = _resolveAudioAssetOrUrlForSection(
-        sharedPrefs,
-        'friday_kahf',
-        'audio/kahf_dibrov.mp3',
-      );
       bool fridayCircleScheduled = false;
       if (_isAndroid) {
         try {
@@ -3565,7 +3633,7 @@ class NotificationService {
           actions: <AndroidNotificationAction>[
             AndroidNotificationAction(
               _actionDismissCircle,
-              'إغلاق',
+              'إلغاء',
               showsUserInterface: false,
               cancelNotification: true,
             ),
@@ -3583,14 +3651,8 @@ class NotificationService {
       }
 
       if (cfg.wirdNotifications) {
-        final configuredText =
-            (tabOptions['selectedWirdText'] ?? '').toString().trim();
-        final target = _safeInt(
-          tabOptions['wirdTargetCount'],
-          cfg.wirdTargetCount,
-          1,
-          10000,
-        );
+        final configuredText = savedSelection;
+        final target = customTarget;
         final existingState = await ensureWirdCountdownInitialized();
         final selectedText =
             configuredText.isNotEmpty ? configuredText : existingState.text;
@@ -3669,7 +3731,16 @@ class NotificationService {
             channelDescription: 'اشعارات الورد اليومي',
             importance: Importance.high,
             priority: Priority.high,
-            autoCancel: true,
+            ongoing: true,
+            autoCancel: false,
+            actions: <AndroidNotificationAction>[
+              AndroidNotificationAction(
+                _actionDismissCircle,
+                'إلغاء',
+                showsUserInterface: false,
+                cancelNotification: true,
+              ),
+            ],
           );
           await _zonedScheduleSafe(
             id: _wirdScheduledId,
@@ -3682,19 +3753,8 @@ class NotificationService {
           );
         }
       }
-      final bool quranWirdEnabled =
-          sharedPrefs.getBool('quran_wird_reminder_enabled_v1') ?? false;
+
       if (quranWirdEnabled) {
-        final int qwHour =
-            sharedPrefs.getInt('quran_wird_reminder_hour_v1') ?? 21;
-        final int qwMinute =
-            sharedPrefs.getInt('quran_wird_reminder_minute_v1') ?? 0;
-        final String qwGoal =
-            sharedPrefs.getString('quran_wird_reminder_goal_v1') ?? 'صفحة يومياً';
-        final int qwPage =
-            sharedPrefs.getInt('quran_bookmark_page_v1') ??
-            sharedPrefs.getInt('quran_last_page_v1') ??
-            1;
         await scheduleQuranWirdReminder(
           enabled: true,
           hour: qwHour,
@@ -3703,6 +3763,8 @@ class NotificationService {
           page: qwPage,
         );
       }
+
+      await sharedPrefs.setString(schedSigKey, schedSig);
     } finally {
       _isRescheduling = false;
     }
@@ -3774,7 +3836,8 @@ class NotificationService {
       playSound: true,
       enableVibration: true,
       enableLights: true,
-      autoCancel: true,
+      ongoing: true,
+      autoCancel: false,
       styleInformation: BigTextStyleInformation(
         bigBody,
         contentTitle: isSnoozed
@@ -3792,6 +3855,12 @@ class NotificationService {
         AndroidNotificationAction(
           _actionQuranWirdSnooze1h,
           'لاحقاً (ساعة)',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+        AndroidNotificationAction(
+          _actionDismissCircle,
+          'إلغاء',
           showsUserInterface: false,
           cancelNotification: true,
         ),
@@ -3866,7 +3935,6 @@ class NotificationService {
     }
     if (!enabled) return;
 
-    // أولوية قصوى لإشعار التطبيق العائم الأصلي بنفس ألوان وتصميم وزخرفة وخط بقية إشعارات التطبيق!
     if (_isAndroid) {
       try {
         final prefs = await SharedPreferences.getInstance();
