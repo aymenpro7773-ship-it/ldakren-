@@ -25,6 +25,9 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         const val ACTION_DISMISS_ALERT =
             "com.example.muslim_adhkar.DISMISS_ADHAN_ALERT"
 
+        const val ACTION_DISMISS_PRE_ADHAN =
+            "com.example.muslim_adhkar.DISMISS_PRE_ADHAN_ALERT"
+
         const val ACTION_TRIGGER_PLAY_ADHAN =
             "com.example.muslim_adhkar.TRIGGER_PLAY_ADHAN_FROM_NOTIF"
 
@@ -33,7 +36,11 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         private const val ALERT_CHANNEL_ID =
             "adhan_alert_actions_v2"
 
+        const val PRE_ADHAN_CHANNEL_ID =
+            "adhan_pre_alert_v1"
+
         private const val ALERT_NOTIFICATION_ID = 7302
+        const val PRE_ADHAN_NOTIFICATION_ID = 7330
 
         private const val MASTER_KEY =
             "flutter.azkari_adhan_master_enabled_v1"
@@ -57,12 +64,25 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             return
         }
 
+        if (intent.action == ACTION_DISMISS_PRE_ADHAN) {
+            dismissPreAdhanAlert(context)
+            return
+        }
+
         if (intent.action == ACTION_TRIGGER_PLAY_ADHAN) {
+            dismissPreAdhanAlert(context)
             startAdhanPlayback(
                 context,
                 intent.getStringExtra("prayer_name") ?: "الصلاة",
                 intent.getStringExtra("prayer_time") ?: ""
             )
+            return
+        }
+
+        val isPreAdhan = intent.getBooleanExtra(AdhanScheduler.EXTRA_IS_PRE_ADHAN, false) ||
+            (intent.action?.startsWith(AdhanScheduler.PRE_ADHAN_ACTION_PREFIX) == true)
+        if (isPreAdhan) {
+            handlePreAdhan5MinAlert(context, intent)
             return
         }
 
@@ -143,14 +163,61 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     return@Thread
                 }
 
-                /*
-                 * إعادة جدولة الصلاة لليوم التالي قبل فحص التكرار.
-                 *
-                 * هذا مهم حتى لو كان التنبيه الحالي مكررًا،
-                 * لأن المنبّه الحالي قد يكون آخر Alarm مجدول.
-                 *
-                 * يشترط توفر الساعة والدقيقة الصحيحتين.
-                 */
+                // إزالة تنبيه «بقي 5 دقائق» فور دخول وقت الأذان الفعلي
+                dismissPreAdhanAlert(context)
+
+                // منع تكرار نفس الأذان خلال فترة الحماية
+                val isFreshSlot = AdhanPlaybackService.claimPrayerSlotIfFresh(
+                    context,
+                    prayerName,
+                    prayerTime
+                )
+
+                if (isFreshSlot) {
+                    val soundEnabled = prefs.getBoolean(
+                        AUDIO_KEY,
+                        true
+                    )
+
+                    if (soundEnabled) {
+                        startAdhanPlayback(
+                            context,
+                            prayerName,
+                            prayerTime
+                        )
+                    } else {
+                        showSilentPrayerNotification(
+                            context,
+                            prayerName,
+                            prayerTime,
+                            offerPlayButton = false
+                        )
+                        AdhanPlaybackService.notifyFlutterStart(
+                            prayerName,
+                            prayerTime,
+                            false
+                        )
+                    }
+
+                    // عرض التنبيه العائم إذا كانت الصلاحية متاحة
+                    showOverlayIfAllowed(
+                        context,
+                        prayerName,
+                        prayerTime
+                    )
+
+                    Log.d(
+                        TAG,
+                        "Adhan triggered for $prayerName at $prayerTime"
+                    )
+                } else {
+                    Log.d(
+                        TAG,
+                        "Duplicate adhan ignored: $prayerName"
+                    )
+                }
+
+                // إعادة جدولة اليوم التالي بعد تشغيل الأذان فوراً حتى لا يتأخر صوت الأذان بسبب القراءة/الكتابة
                 if (hour in 0..23 && minute in 0..59) {
                     try {
                         AdhanScheduler.scheduleNextDay(
@@ -159,7 +226,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                             hour,
                             minute
                         )
-
                         Log.d(
                             TAG,
                             "Next day alarm scheduled for $prayerName"
@@ -177,58 +243,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                         "Invalid prayer time; cannot schedule next day"
                     )
                 }
-
-                // منع تكرار نفس الأذان خلال فترة الحماية
-                if (
-                    !AdhanPlaybackService.claimPrayerSlotIfFresh(
-                        context,
-                        prayerName,
-                        prayerTime
-                    )
-                ) {
-                    Log.d(
-                        TAG,
-                        "Duplicate adhan ignored: $prayerName"
-                    )
-                    return@Thread
-                }
-
-                val soundEnabled = prefs.getBoolean(
-                    AUDIO_KEY,
-                    true
-                )
-
-                if (soundEnabled) {
-                    startAdhanPlayback(
-                        context,
-                        prayerName,
-                        prayerTime
-                    )
-                } else {
-                    showSilentPrayerNotification(
-                        context,
-                        prayerName,
-                        prayerTime,
-                        offerPlayButton = false
-                    )
-                    AdhanPlaybackService.notifyFlutterStart(
-                        prayerName,
-                        prayerTime,
-                        false
-                    )
-                }
-
-                // عرض التنبيه العائم إذا كانت الصلاحية متاحة
-                showOverlayIfAllowed(
-                    context,
-                    prayerName,
-                    prayerTime
-                )
-
-                Log.d(
-                    TAG,
-                    "Adhan triggered for $prayerName at $prayerTime"
-                )
 
             } catch (e: Exception) {
                 Log.e(
@@ -429,6 +443,11 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             context.packageManager.getLaunchIntentForPackage(
                 context.packageName
             )?.let {
+                it.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
                 PendingIntent.getActivity(
                     context,
                     7304,
@@ -513,5 +532,109 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             ALERT_NOTIFICATION_ID,
             builder.build()
         )
+    }
+
+    private fun dismissPreAdhanAlert(context: Context) {
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(PRE_ADHAN_NOTIFICATION_ID)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun handlePreAdhan5MinAlert(context: Context, intent: Intent) {
+        val prayerName = intent.getStringExtra(AdhanScheduler.EXTRA_PRAYER_NAME)
+            ?: intent.getStringExtra("prayer_name")
+            ?: "الصلاة"
+        val hour = intent.getIntExtra(AdhanScheduler.EXTRA_PRAYER_HOUR, -1)
+        val minute = intent.getIntExtra(AdhanScheduler.EXTRA_PRAYER_MINUTE, -1)
+        val prayerTime = if (hour in 0..23 && minute in 0..59) {
+            String.format(Locale.US, "%02d:%02d", hour, minute)
+        } else {
+            ""
+        }
+
+        val prefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(MASTER_KEY, true)) return
+        if (isPrayerDisabled(prefs.getString(DISABLED_KEY, null), prayerName)) return
+        if (!AdhanScheduler.isPrayerEnabled(context, prayerName)) return
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                PRE_ADHAN_CHANNEL_ID,
+                "تنبيه قبل الأذان بـ 5 دقائق",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "إشعار ثابت قبل موعد الأذان بخمس دقائق حتى تخفيه أو يدخل وقت الأذان"
+                enableVibration(true)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            }
+            manager.createNotificationChannel(channel)
+        }
+
+        val openPending = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            it.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            PendingIntent.getActivity(
+                context,
+                7331,
+                it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        val dismissIntent = Intent(context, AdhanAlarmReceiver::class.java).apply {
+            action = ACTION_DISMISS_PRE_ADHAN
+        }
+        val dismissPending = PendingIntent.getBroadcast(
+            context,
+            7332,
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val bodyText = if (prayerTime.isNotEmpty()) {
+            "موعد صلاة $prayerName الساعة $prayerTime — استعد للوضوء والصلاة"
+        } else {
+            "اقترب موعد صلاة $prayerName — استعد للوضوء والصلاة"
+        }
+
+        val builder = NotificationCompat.Builder(context, PRE_ADHAN_CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("بقي للأذان 5 دقائق — صلاة $prayerName")
+            .setContentText(bodyText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(false)
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "إخفاء",
+                dismissPending
+            )
+
+        if (openPending != null) {
+            builder.setContentIntent(openPending)
+        }
+
+        try {
+            manager.notify(PRE_ADHAN_NOTIFICATION_ID, builder.build())
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to post 5-min pre-adhan notification", e)
+        }
     }
 }
