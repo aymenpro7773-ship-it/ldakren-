@@ -112,6 +112,7 @@ class AzkariSettingsConfig {
   final double customAlignmentY;
   final bool useCustomAlignment;
 
+  final String themeMode;
   final String fontFamily;
   final String alertFontFamily;
   final double appFontScale;
@@ -161,6 +162,7 @@ class AzkariSettingsConfig {
     this.customAlignmentX = 0.0,
     this.customAlignmentY = -0.75,
     this.useCustomAlignment = false,
+    this.themeMode = 'dark',
     this.fontFamily = 'Cairo',
     this.alertFontFamily = 'Cairo',
     this.appFontScale = 1.0,
@@ -236,6 +238,7 @@ class AzkariSettingsConfig {
     double? customAlignmentX,
     double? customAlignmentY,
     bool? useCustomAlignment,
+    String? themeMode,
     String? fontFamily,
     String? alertFontFamily,
     double? appFontScale,
@@ -301,6 +304,9 @@ class AzkariSettingsConfig {
       customAlignmentY: _safeDouble(
           customAlignmentY ?? this.customAlignmentY, -0.75, -1.0, 1.0),
       useCustomAlignment: useCustomAlignment ?? this.useCustomAlignment,
+      themeMode: (themeMode ?? this.themeMode).isNotEmpty
+          ? (themeMode ?? this.themeMode)
+          : 'dark',
       fontFamily: safeAppFont,
       alertFontFamily: safeAlertFont,
       appFontScale:
@@ -952,6 +958,16 @@ class NotificationService {
   static bool _initialized = false;
   static bool _isRescheduling = false;
   static bool _isSchedulingPrayers = false;
+  static Timer? _rescheduleDebounceTimer;
+
+  static void scheduleRescheduleDebounced({
+    Duration delay = const Duration(milliseconds: 450),
+  }) {
+    _rescheduleDebounceTimer?.cancel();
+    _rescheduleDebounceTimer = Timer(delay, () {
+      unawaited(rescheduleAll());
+    });
+  }
 
   static const String _audioChannelId = 'azkari_audio_player_channel_v1';
   static const int _audioPlayerNotifId = 777;
@@ -1892,8 +1908,6 @@ class NotificationService {
       onNavigateToRoute = onNavigate;
     }
 
-    await hideBlackOverlayCompletely();
-
     if (!_initialized) {
       tz.initializeTimeZones();
       try {
@@ -2345,6 +2359,21 @@ class NotificationService {
       customAlignmentY:
           _safeDouble(prefs.get(_customAlignYKey), -0.75, -1.0, 1.0),
       useCustomAlignment: prefs.getBool(_useCustomAlignKey) ?? false,
+      themeMode: () {
+        final direct = prefs.getString('appThemeMode')?.trim();
+        if (direct != null && direct.isNotEmpty) return direct;
+        final rawSettings = prefs.getString('azkari_settings_tab_state_v1');
+        if (rawSettings != null && rawSettings.isNotEmpty) {
+          try {
+            final decoded = json.decode(rawSettings);
+            if (decoded is Map && decoded['themeMode'] is String) {
+              final m = (decoded['themeMode'] as String).trim();
+              if (m.isNotEmpty) return m;
+            }
+          } catch (_) {}
+        }
+        return 'dark';
+      }(),
       fontFamily: () {
         final f = (prefs.getString(_fontFamilyKey) ?? 'Cairo').trim();
         return (f.isEmpty || f == 'Arial') ? 'Cairo' : f;
@@ -2412,6 +2441,7 @@ class NotificationService {
     await prefs.setDouble(_customAlignXKey, safeConfig.customAlignmentX);
     await prefs.setDouble(_customAlignYKey, safeConfig.customAlignmentY);
     await prefs.setBool(_useCustomAlignKey, safeConfig.useCustomAlignment);
+    await prefs.setString('appThemeMode', safeConfig.themeMode);
     await prefs.setString(_fontFamilyKey, safeConfig.fontFamily);
     await prefs.setString(_alertFontFamilyKey, safeConfig.alertFontFamily);
     await prefs.setDouble(_appFontScaleKey, safeConfig.safeFontScale);
@@ -2444,12 +2474,11 @@ class NotificationService {
     await prefs.setInt(_wirdSnoozeMinutesKey, safeConfig.wirdSnoozeMinutes);
     await prefs.setInt('intervalMinutes', safeConfig.intervalMinutes);
 
-    await hideBlackOverlayCompletely();
     _settingsStreamController.add(safeConfig);
     for (final listener in List.of(_settingsListeners)) {
       listener(safeConfig);
     }
-    await rescheduleAll();
+    scheduleRescheduleDebounced();
   }
 
   static Future<void> saveAppearanceConfig(AzkariSettingsConfig config) =>
@@ -3269,7 +3298,7 @@ class NotificationService {
           } catch (_) {}
         }
 
-        if (!periodicScheduled) {
+        if (!periodicScheduled && !_isAndroid) {
           final tz.TZDateTime nowTz = tz.TZDateTime.now(tz.local);
           const AndroidNotificationDetails periodicDetails =
               AndroidNotificationDetails(
