@@ -13,8 +13,6 @@ import 'ruqyah_adhkar.dart' as ruqyah_data;
 import 'sleep_adhkar.dart' as sleep_data;
 import 'travel_adhkar.dart' as travel_data;
 
-
-/// نموذج موحد لعناصر ملفات الأذكار الثابتة.
 class AdhkarEntry {
   final String id;
   final String category;
@@ -29,7 +27,7 @@ class AdhkarEntry {
     required this.category,
     required this.text,
     required this.count,
-    required this.reward,
+    this.reward = '',
     this.audioUrl = '',
     this.isCustom = false,
   });
