@@ -74,23 +74,46 @@ class _SurahInfo {
 class _QuranReciter {
   final String id;
   final String name;
-  final String everyAyahFolder;
+  final String? everyAyahFolder;
   final String mp3QuranBaseUrl;
+  final String riwayahLabel;
+  final Set<int>? availableSurahs;
+  final Map<int, String> fileOverrides;
 
   const _QuranReciter({
     required this.id,
     required this.name,
-    required this.everyAyahFolder,
+    this.everyAyahFolder,
     required this.mp3QuranBaseUrl,
+    this.riwayahLabel = 'حفص عن عاصم',
+    this.availableSurahs,
+    this.fileOverrides = const <int, String>{},
   });
 
-  String ayahUrl(int surah, int ayah) {
+  bool get supportsAyah =>
+      everyAyahFolder != null && everyAyahFolder!.isNotEmpty;
+
+  bool get isComplete =>
+      availableSurahs == null || availableSurahs!.length >= 114;
+
+  int get surahCount => availableSurahs?.length ?? 114;
+
+  bool supportsSurah(int surah) =>
+      availableSurahs == null || availableSurahs!.contains(surah);
+
+  String? ayahUrl(int surah, int ayah) {
+    final folder = everyAyahFolder;
+    if (folder == null || folder.isEmpty) return null;
     final s = surah.toString().padLeft(3, '0');
     final a = ayah.toString().padLeft(3, '0');
-    return 'https://everyayah.com/data/$everyAyahFolder/$s$a.mp3';
+    return 'https://everyayah.com/data/$folder/$s$a.mp3';
   }
 
   String surahUrl(int surah) {
+    final override = fileOverrides[surah];
+    if (override != null && override.isNotEmpty) {
+      return '$mp3QuranBaseUrl$override';
+    }
     final s = surah.toString().padLeft(3, '0');
     return '$mp3QuranBaseUrl$s.mp3';
   }
@@ -207,7 +230,7 @@ class _QuranScreenState extends State<QuranScreen> {
   static const String _prefLifetimePagesRead = 'quran_lifetime_pages_read_v1';
   static const String _prefReciterId = 'quran_selected_reciter_v1';
 
-  // 9 قراء موثوقين (everyayah.com للآيات و mp3quran.net للسور)
+  // 18 قارئاً موثوقين (9 أساسيين يدعمون الآيات والسور + 9 قراء إضافيين بروابط محققة)
   static const List<_QuranReciter> _reciters = <_QuranReciter>[
     _QuranReciter(
       id: 'alafasy',
@@ -262,6 +285,211 @@ class _QuranScreenState extends State<QuranScreen> {
       name: 'أبو بكر الشاطري',
       everyAyahFolder: 'Abu_Bakr_Ash-Shaatree_128kbps',
       mp3QuranBaseUrl: 'https://server11.mp3quran.net/shatri/',
+    ),
+    _QuranReciter(
+      id: 'nasser_qatami',
+      name: 'ناصر القطامي',
+      everyAyahFolder: 'Nasser_Alqatami_128kbps',
+      mp3QuranBaseUrl:
+          'https://media.way2quran.com/naser-al-katamy/hafs-an-asim/',
+    ),
+    _QuranReciter(
+      id: 'ahmed_ajmi',
+      name: 'أحمد بن علي العجمي',
+      everyAyahFolder: 'Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net',
+      mp3QuranBaseUrl:
+          'https://media.way2quran.com/ahmed-al-agamy/hafs-an-asim/',
+    ),
+    _QuranReciter(
+      id: 'islam_sobhi',
+      name: 'إسلام صبحي',
+      mp3QuranBaseUrl:
+          'https://media.way2quran.com/islam-sobhi/hafs-an-asim/',
+      fileOverrides: <int, String>{
+        1: '1.mp3',
+        2: '2.mp3',
+        3: '3.mp3',
+        5: '5.mp3',
+        6: '6.mp3',
+        8: '8.mp3',
+        10: '10.mp3',
+        11: '11.mp3',
+        12: '12.mp3',
+        13: '13.mp3',
+        14: '14.mp3',
+        15: '15.mp3',
+        16: '16.mp3',
+        17: '17.mp3',
+        18: '18.mp3',
+        19: '19.mp3',
+        20: '20.mp3',
+        21: '21.mp3',
+        22: '22.mp3',
+        23: '23.mp3',
+        24: '24.mp3',
+        25: '25.mp3',
+        27: '27.mp3',
+        28: '28.mp3',
+        29: '29.mp3',
+        30: '30.mp3',
+        33: '33.mp3',
+        34: '34.mp3',
+        35: '35.mp3',
+        36: '36.mp3',
+        38: '38.mp3',
+        41: '41.mp3',
+        42: '42.mp3',
+        43: '43.mp3',
+        46: '46.mp3',
+        47: '47.mp3',
+        48: '48.mp3',
+        49: '49.mp3',
+        51: '51.mp3',
+        52: '52.mp3',
+        54: '54.mp3',
+        55: '55.mp3',
+        56: '56.mp3',
+        57: '57.mp3',
+        58: '58.mp3',
+        60: '60.mp3',
+        61: '61.mp3',
+        62: '62.mp3',
+        63: '63.mp3',
+        64: '64.mp3',
+        69: '69.mp3',
+        70: '70.mp3',
+        71: '71.mp3',
+        73: '73.mp3',
+        74: '74.mp3',
+        75: '75.mp3',
+        76: '76.mp3',
+        77: '77.mp3',
+        78: '78.mp3',
+        80: '80.mp3',
+        81: '81.mp3',
+        82: '82.mp3',
+        83: '83.mp3',
+        84: '84.mp3',
+        86: '86.mp3',
+        87: '87.mp3',
+        89: '89.mp3',
+        90: '90.mp3',
+        91: '91.mp3',
+        92: '92.mp3',
+        93: '93.mp3',
+        94: '94.mp3',
+        95: '95.mp3',
+        96: '96.mp3',
+        97: '97.mp3',
+        98: '98.mp3',
+        99: '99.mp3',
+      },
+    ),
+    _QuranReciter(
+      id: 'tariq_muhammad',
+      name: 'طارق محمد المصري',
+      mp3QuranBaseUrl:
+          'https://media.way2quran.com/tariq-mohamed-al-masri/hafs-an-asim/',
+    ),
+    _QuranReciter(
+      id: 'muhammad_suhaim',
+      name: 'محمد أحمد سحيم',
+      riwayahLabel: 'قالون عن نافع',
+      mp3QuranBaseUrl:
+          'https://media.way2quran.com/muhammad-ahmed-shym/qalun-an-nafi/',
+    ),
+    _QuranReciter(
+      id: 'hazza_balushi',
+      name: 'هزاع البلوشي',
+      mp3QuranBaseUrl:
+          'https://media.way2quran.com/hazaa-al-balushi/hafs-an-asim/',
+      availableSurahs: <int>{
+        1, 3, 6, 7, 8, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+        25, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44,
+        45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 59, 61, 63, 67, 68,
+        69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86,
+        87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103,
+        104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
+      },
+      fileOverrides: <int, String>{
+        3: '003-001.mp3',
+        10: '010-001.mp3',
+        16: '016-001.mp3',
+        20: '20.mp3',
+        22: '22.mp3',
+        23: '023-001.mp3',
+        24: '024-001.mp3',
+        32: '32.mp3',
+        33: '033-001.mp3',
+        35: '35.mp3',
+        59: '059-001.mp3',
+        63: '63.mp3',
+      },
+    ),
+    _QuranReciter(
+      id: 'abdulrahman_musaad',
+      name: 'عبدالرحمن مسعد',
+      mp3QuranBaseUrl:
+          'https://media.way2quran.com/abdul-rahman-musaad/hafs-an-asim/',
+      availableSurahs: <int>{
+        2, 3, 5, 7, 10, 11, 13, 14, 15, 16, 17, 19, 21, 23, 24, 25, 27, 29, 30,
+        32, 39, 49, 67, 73, 78, 87, 88, 93, 94, 95, 100, 101, 107, 112, 113,
+        114,
+      },
+      fileOverrides: <int, String>{
+        2: '002-001.mp3',
+        3: '003-001.mp3',
+        5: '005-001.mp3',
+        7: '007-001.mp3',
+        10: '010-001.mp3',
+        13: '013-001.mp3',
+        14: '014-001.mp3',
+        16: '016-001.mp3',
+        19: '019-001.mp3',
+        21: '021-001.mp3',
+        23: '023-001.mp3',
+        24: '024-001.mp3',
+        27: '027-001.mp3',
+        29: '029-001.mp3',
+        30: '030-001.mp3',
+        39: '039-001.mp3',
+      },
+    ),
+    _QuranReciter(
+      id: 'abdulaziz_suhaim',
+      name: 'عبدالعزيز سحيم',
+      riwayahLabel: 'ورش عن نافع',
+      mp3QuranBaseUrl:
+          'https://media.way2quran.com/abdul-aziz-shym/warsh-an-nafi/',
+      availableSurahs: <int>{
+        1, 2, 3, 7, 11, 12, 18, 19, 20, 21, 24, 25, 31, 33, 36, 39, 43, 49, 50,
+        51, 53, 55, 56, 57, 66, 67, 68, 72, 75, 76, 87, 89, 100, 112,
+      },
+      fileOverrides: <int, String>{
+        2: '002-001.mp3',
+        3: '003-001.mp3',
+        7: '007-001.mp3',
+        11: '011-001.mp3',
+        12: '012-001.mp3',
+        20: '020-001.mp3',
+        21: '021-001.mp3',
+        24: '024-001.mp3',
+        25: '025-001.mp3',
+        33: '033-001.mp3',
+        36: '036-001.mp3',
+        39: '039-001.mp3',
+        43: '043-001.mp3',
+        53: '053-001.mp3',
+        57: '057-001.mp3',
+        68: '068-001.mp3',
+      },
+    ),
+    _QuranReciter(
+      id: 'bilal_darbali',
+      name: 'بلال دربالي',
+      riwayahLabel: 'ورش عن نافع',
+      mp3QuranBaseUrl: 'https://archive.org/download/bilal-darbali_wersh/',
+      availableSurahs: <int>{2, 12, 27, 31, 36, 37, 50, 55, 76, 88},
     ),
   ];
 
@@ -776,7 +1004,30 @@ class _QuranScreenState extends State<QuranScreen> {
 
     try {
       await _ayahPlayer.stop();
-      final url = _currentReciter.ayahUrl(ayah.surahNumber, ayah.numberInSurah);
+      final selectedReciter = _currentReciter;
+      final ayahReciter = selectedReciter.supportsAyah
+          ? selectedReciter
+          : _reciters.first;
+      final url = ayahReciter.ayahUrl(ayah.surahNumber, ayah.numberInSurah);
+      if (url == null) {
+        await _stopAyahPlayback();
+        return;
+      }
+      if (!selectedReciter.supportsAyah && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 2),
+            content: Text(
+              'القارئ ${selectedReciter.name} يدعم السور الكاملة فقط — تم تشغيل الآية بصوت ${ayahReciter.name}',
+              style: AppTheme.resolveFontStyle(
+                widget.fontFamily,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        );
+      }
       await _ayahPlayer
           .play(UrlSource(url))
           .timeout(const Duration(seconds: 10));
@@ -848,6 +1099,25 @@ class _QuranScreenState extends State<QuranScreen> {
     final reciter = _currentReciter;
     final surah = _surahByNumber(surahNumber);
 
+    if (!reciter.supportsSurah(surahNumber)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 3),
+            content: Text(
+              'سورة ${surah.name} غير متوفرة حالياً بصوت ${reciter.name} (المتوفر: ${_toArabicDigits(reciter.surahCount)} سورة). اختر قارئاً آخر.',
+              style: AppTheme.resolveFontStyle(
+                widget.fontFamily,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     if (_playingSurahNumber == surahNumber) {
       await NotificationService.pauseOrResumeAudioTrack();
       return;
@@ -916,6 +1186,7 @@ class _QuranScreenState extends State<QuranScreen> {
     final textColor = isDark ? const Color(0xFFE8EEF4) : const Color(0xFF222B27);
     final subColor = isDark ? const Color(0xFF91A0B2) : const Color(0xFF5F6E67);
 
+    bool sheetOpen = true;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1051,13 +1322,26 @@ class _QuranScreenState extends State<QuranScreen> {
                       itemBuilder: (_, idx) {
                         final r = _reciters[idx];
                         final selected = r.id == _selectedReciterId;
+                        final hasCurrentSurah =
+                            r.supportsSurah(currentSurah.number);
+                        final String scopeLabel = r.isComplete
+                            ? (r.supportsAyah
+                                ? 'مصحف كامل (١١٤) • سور وآية بآية'
+                                : 'مصحف كامل (١١٤) • سور كاملة')
+                            : '${_toArabicDigits(r.surahCount)} سورة متوفرة • سور فقط';
+                        final String riwayahSuffix =
+                            r.riwayahLabel != 'حفص عن عاصم'
+                                ? ' • ${r.riwayahLabel}'
+                                : '';
+                        final String availabilitySuffix =
+                            hasCurrentSurah ? '' : ' • غير متاح لهذه السورة';
                         return ListTile(
                           dense: true,
                           leading: CircleAvatar(
                             backgroundColor: primary.withOpacity(selected ? 0.22 : 0.10),
                             child: Icon(
                               Icons.record_voice_over_rounded,
-                              color: primary,
+                              color: hasCurrentSurah ? primary : subColor,
                               size: 19,
                             ),
                           ),
@@ -1067,15 +1351,19 @@ class _QuranScreenState extends State<QuranScreen> {
                               widget.fontFamily,
                               fontWeight: selected ? FontWeight.bold : FontWeight.w600,
                               fontSize: 14,
-                              color: selected ? primary : textColor,
+                              color: selected
+                                  ? primary
+                                  : (hasCurrentSurah ? textColor : subColor),
                             ),
                           ),
                           subtitle: Text(
-                            'يدعم السور الكاملة والآيات',
+                            '$scopeLabel$riwayahSuffix$availabilitySuffix',
                             style: AppTheme.resolveFontStyle(
                               widget.fontFamily,
                               fontSize: 11,
-                              color: subColor,
+                              color: hasCurrentSurah
+                                  ? subColor
+                                  : Colors.orange.shade700,
                             ),
                           ),
                           trailing: selected
@@ -1083,7 +1371,9 @@ class _QuranScreenState extends State<QuranScreen> {
                               : null,
                           onTap: () async {
                             setState(() => _selectedReciterId = r.id);
-                            setSheetState(() {});
+                            if (sheetOpen && sheetCtx.mounted) {
+                              setSheetState(() {});
+                            }
                             await _prefs?.setString(_prefReciterId, r.id);
                             if (_playingAyah != null) {
                               unawaited(_playAyah(_playingAyah!));
@@ -1103,7 +1393,9 @@ class _QuranScreenState extends State<QuranScreen> {
           },
         ),
       ),
-    );
+    ).whenComplete(() {
+      sheetOpen = false;
+    });
   }
 
   void _schedulePageReadDwell(int page) {
