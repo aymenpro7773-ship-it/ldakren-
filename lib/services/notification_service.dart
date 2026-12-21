@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
@@ -962,11 +963,10 @@ class NotificationService {
 
   static void scheduleRescheduleDebounced({
     Duration delay = const Duration(milliseconds: 450),
-    bool force = false,
   }) {
     _rescheduleDebounceTimer?.cancel();
     _rescheduleDebounceTimer = Timer(delay, () {
-      unawaited(rescheduleAll(force: force));
+      unawaited(rescheduleAll());
     });
   }
 
@@ -984,6 +984,16 @@ class NotificationService {
   static const String _adhkarDataAssetPath = 'assets/data/adhkar.json';
   static const String _myNotificationsCursorKey =
       'azkari_my_notifications_cycle_cursor_v1';
+  static const String _myNotificationsBagKey =
+      'azkari_my_notifications_shuffle_bag_v1';
+  static const String _myNotificationsBagSigKey =
+      'azkari_my_notifications_pool_sig_v1';
+  static const String _myNotificationsLastTextKey =
+      'azkari_my_notifications_last_text_v1';
+  static const String _nativePeriodicPoolKey = 'azkari_periodic_pool_v1';
+  static const String _nativePeriodicPoolSigKey = 'azkari_periodic_pool_sig_v1';
+  static const String _nativePeriodicIndexKey =
+      'azkari_periodic_index_native_v1';
   static const String _tabCustomEntriesKey = 'azkari_custom_adhkar_entries_v1';
   static const String _tabReplacedEntriesKey =
       'azkari_replaced_adhkar_entries_v1';
@@ -1247,14 +1257,41 @@ class NotificationService {
     return items;
   }
 
-  static Future<String> getNextMyNotificationDhikr() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
+  static const String _defaultFallbackMyDhikr =
+      'سبحان الله وبحمده، سبحان الله العظيم';
+
+  static String _computePoolSignature(List<String> pool) {
+    final List<String> sorted = List<String>.from(pool)..sort();
+    return sorted.join('\u0001');
+  }
+
+  static List<String> _buildShuffledBag(
+    List<String> source, {
+    String? avoidFirst,
+  }) {
+    final List<String> bag = List<String>.from(source);
+    final math.Random rng = math.Random();
+    bag.shuffle(rng);
+    if (avoidFirst != null && bag.length > 1 && bag.first == avoidFirst) {
+      final int swapIdx = 1 + rng.nextInt(bag.length - 1);
+      final String tmp = bag[0];
+      bag[0] = bag[swapIdx];
+      bag[swapIdx] = tmp;
+    }
+    return bag;
+  }
+
+  static List<String> _loadMyAdhkarOnlyPool(
+    SharedPreferences prefs, {
+    int maxLength = 0,
+  }) {
     final List<String> pool = [];
     final Set<String> seen = {};
 
     void addText(String raw) {
       final String cleaned = raw.trim();
       if (cleaned.isEmpty) return;
+      if (maxLength > 0 && cleaned.length > maxLength) return;
       if (seen.add(cleaned)) {
         pool.add(cleaned);
       }
@@ -1288,32 +1325,94 @@ class NotificationService {
           for (final entry in decoded['my_notifications'] as List) {
             if (entry is Map) {
               addText((entry['text'] ?? '').toString());
+            } else if (entry is String) {
+              addText(entry);
             }
           }
         }
       } catch (_) {}
     }
 
+    return pool;
+  }
+
+  static List<String> _decodeStringListPref(SharedPreferences prefs, String key) {
+    final String? raw = prefs.getString(key);
+    if (raw == null || raw.isEmpty) return <String>[];
+    try {
+      final decoded = json.decode(raw);
+      if (decoded is List) {
+        return decoded
+            .map((e) => e?.toString().trim() ?? '')
+            .where((e) => e.isNotEmpty)
+            .toList();
+      }
+    } catch (_) {}
+    return <String>[];
+  }
+
+  static Future<String> getNextMyNotificationDhikr() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final List<String> pool = _loadMyAdhkarOnlyPool(prefs);
     if (pool.isEmpty) {
-      final fromData = await _loadAdhkarFromDataFile();
-      for (final item in fromData) {
-        addText(item);
+      return _defaultFallbackMyDhikr;
+    }
+
+    final Set<String> poolSet = pool.toSet();
+    final String sig = _computePoolSignature(pool);
+    final String? savedSig = prefs.getString(_myNotificationsBagSigKey);
+    final String? lastText = prefs.getString(_myNotificationsLastTextKey);
+
+    List<String> bag = _decodeStringListPref(prefs, _myNotificationsBagKey)
+        .where(poolSet.contains)
+        .toList();
+
+    if (savedSig != sig) {
+      if (bag.isEmpty) {
+        bag = _buildShuffledBag(pool, avoidFirst: lastText);
+      } else {
+        final Set<String> bagSet = bag.toSet();
+        final math.Random rng = math.Random();
+        final List<String> missingFromBag =
+            pool.where((t) => !bagSet.contains(t)).toList();
+        if (savedSig != null) {
+          // أضيفت أذكار يدوية جديدة أو عُدّلت: ندمج العناصر الجديدة عشوائياً ضمن الدورة الحالية
+          final List<String> previouslyKnown = savedSig.split('\u0001');
+          final Set<String> prevSet = previouslyKnown.toSet();
+          final List<String> brandNew =
+              missingFromBag.where((t) => !prevSet.contains(t)).toList();
+          for (final item in brandNew) {
+            final int pos = bag.isEmpty ? 0 : rng.nextInt(bag.length + 1);
+            bag.insert(pos, item);
+          }
+        }
       }
     }
 
-    if (pool.isEmpty) {
-      return 'سبحان الله وبحمده، سبحان الله العظيم';
+    if (bag.isEmpty) {
+      bag = _buildShuffledBag(pool, avoidFirst: lastText);
     }
 
-    final int savedCursor =
-        prefs.getInt(_myNotificationsCursorKey) ?? _myNotificationsCursor;
-    final int currentIdx =
-        ((savedCursor % pool.length) + pool.length) % pool.length;
-    final String chosen = pool[currentIdx];
-    final int nextIdx = (currentIdx + 1) % pool.length;
-    _myNotificationsCursor = nextIdx;
-    await prefs.setInt(_myNotificationsCursorKey, nextIdx);
+    final String chosen = bag.removeAt(0);
+    await prefs.setString(_myNotificationsBagKey, json.encode(bag));
+    await prefs.setString(_myNotificationsBagSigKey, sig);
+    await prefs.setString(_myNotificationsLastTextKey, chosen);
+    final int nextCursor = pool.indexOf(chosen);
+    if (nextCursor >= 0) {
+      _myNotificationsCursor = nextCursor;
+      await prefs.setInt(_myNotificationsCursorKey, nextCursor);
+    }
     return chosen;
+  }
+
+  static Future<void> syncMyAdhkarPeriodicPoolNow({
+    bool rescheduleAlarms = false,
+  }) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await _syncNativePeriodicPool(prefs);
+    if (rescheduleAlarms) {
+      scheduleRescheduleDebounced();
+    }
   }
 
   static void _scheduleAutoDismissAfterConfiguredDuration() {
@@ -1684,6 +1783,7 @@ class NotificationService {
       }
     } catch (_) {}
   }
+
   static const String _periodChannelId = 'azkari_period_channel_v2';
   static const String _wirdChannelId = 'azkari_wird_channel_v2';
   static const String _periodicChannelId = 'azkari_periodic_channel_v2';
@@ -2033,6 +2133,7 @@ class NotificationService {
         );
       }
 
+      // معالجة النقر على إشعار (مثل ورد القرآن) عند تشغيل التطبيق من حالة الإغلاق التام
       try {
         final launchDetails = await _plugin.getNotificationAppLaunchDetails();
         if (launchDetails?.didNotificationLaunchApp == true &&
@@ -2122,8 +2223,7 @@ class NotificationService {
       final String clean = rawPayload
           .replaceFirst('dismiss_route:', '')
           .replaceFirst('route:', '');
-      final parsed =
-          _parseQuranRoute(clean.startsWith('/quran') ? clean : '/quran');
+      final parsed = _parseQuranRoute(clean.startsWith('/quran') ? clean : '/quran');
       if (parsed.page != null) {
         _pendingQuranPage = parsed.page;
       }
@@ -2198,7 +2298,7 @@ class NotificationService {
     }
   }
 
-  static Future<void> triggerPeriodicDhikrAlert() async {
+  static Future<String> triggerPeriodicDhikrAlert() async {
     _reappearTimer?.cancel();
     _reappearTimer = null;
     await hideBlackOverlayCompletely();
@@ -2230,6 +2330,7 @@ class NotificationService {
       listener(alert);
     }
     _scheduleAutoDismissAfterConfiguredDuration();
+    return nextDhikr;
   }
 
   static Future<void> triggerWirdReminderAlert({
@@ -2311,18 +2412,14 @@ class NotificationService {
     final String sizeStr =
         prefs.getString(_cardSizeKey) ?? OverlayCardSize.standard.name;
 
-    final rawScalePref =
-        _safeDouble(prefs.get(_cardScaleKey), 0.72, 0.1, 100.0);
+    final rawScalePref = _safeDouble(prefs.get(_cardScaleKey), 0.72, 0.1, 100.0);
     final double normalizedRawScale = rawScalePref > 1.02
-        ? (0.55 +
-                ((rawScalePref.clamp(0.82, 1.28) - 0.82) / (1.28 - 0.82)) *
-                    0.45)
+        ? (0.55 + ((rawScalePref.clamp(0.82, 1.28) - 0.82) / (1.28 - 0.82)) * 0.45)
             .clamp(0.55, 1.0)
         : rawScalePref.clamp(0.55, 1.0);
 
     Map<String, dynamic>? settingsTabMap;
-    final String? settingsTabRaw =
-        prefs.getString('azkari_settings_tab_state_v1');
+    final String? settingsTabRaw = prefs.getString('azkari_settings_tab_state_v1');
     if (settingsTabRaw != null && settingsTabRaw.isNotEmpty) {
       try {
         final decoded = json.decode(settingsTabRaw);
@@ -2504,7 +2601,7 @@ class NotificationService {
     for (final listener in List.of(_settingsListeners)) {
       listener(safeConfig);
     }
-    scheduleRescheduleDebounced(force: true);
+    scheduleRescheduleDebounced();
   }
 
   static Future<void> saveAppearanceConfig(AzkariSettingsConfig config) =>
@@ -2774,14 +2871,14 @@ class NotificationService {
   static Future<void> laterWirdReminder({int minutes = 60}) async {
     await snoozeWirdReminder(minutes: minutes);
   }
+
   static Future<void> showPeriodicDhikrAlertNow({
     bool showSystemNotif = true,
   }) async {
     if (!_initialized) await init();
-    await triggerPeriodicDhikrAlert();
+    final String rotatedDhikr = await triggerPeriodicDhikrAlert();
 
     if (showSystemNotif) {
-      final String rotatedDhikr = await getNextMyNotificationDhikr();
       const AndroidNotificationDetails details = AndroidNotificationDetails(
         _periodicChannelId,
         'الاشعارات',
@@ -2865,7 +2962,7 @@ class NotificationService {
         actions: <AndroidNotificationAction>[
           AndroidNotificationAction(
             _actionDismissCircle,
-            'إلغاء',
+            'إغلاق',
             showsUserInterface: false,
             cancelNotification: true,
           ),
@@ -2920,7 +3017,7 @@ class NotificationService {
         actions: <AndroidNotificationAction>[
           AndroidNotificationAction(
             _actionDismissCircle,
-            'إلغاء',
+            'إغلاق',
             showsUserInterface: false,
             cancelNotification: true,
           ),
@@ -2955,9 +3052,8 @@ class NotificationService {
     String routeTarget = '/my_adhkar',
   }) async {
     if (!_initialized) await init();
-    await triggerPeriodicDhikrAlert();
+    final String rotatedDhikr = await triggerPeriodicDhikrAlert();
 
-    final String rotatedDhikr = await getNextMyNotificationDhikr();
     const AndroidNotificationDetails details = AndroidNotificationDetails(
       _periodicChannelId,
       'الاشعارات',
@@ -3048,39 +3144,66 @@ class NotificationService {
     return scheduled;
   }
 
-  static Future<List<String>> _buildPeriodicPoolForNative(
-    SharedPreferences prefs,
-  ) async {
-    final List<String> pool = [];
-    final Set<String> seen = {};
-    void addItem(String raw) {
-      final clean = raw.trim();
-      if (clean.isEmpty || clean.length > 260) return;
-      if (seen.add(clean)) pool.add(clean);
+  static Future<void> _syncNativePeriodicPool(SharedPreferences prefs) async {
+    final List<String> rawPool = _loadMyAdhkarOnlyPool(prefs, maxLength: 420);
+    final List<String> pool =
+        rawPool.isEmpty ? <String>[_defaultFallbackMyDhikr] : rawPool;
+    final Set<String> poolSet = pool.toSet();
+    final String sig = _computePoolSignature(pool);
+    final String? savedSig = prefs.getString(_nativePeriodicPoolSigKey);
+    final List<String> storedPool =
+        _decodeStringListPref(prefs, _nativePeriodicPoolKey);
+    final int savedIdx = prefs.getInt(_nativePeriodicIndexKey) ?? 0;
+
+    final bool storedValid =
+        storedPool.isNotEmpty && storedPool.every(poolSet.contains);
+
+    if (savedSig == sig && storedValid && storedPool.length == pool.length) {
+      // إذا اكتملت الدورة السابقة (أو عادت للبداية) نعيد خلطها عشوائياً لدورة جديدة بدون تكرار الأخير أولاً
+      if (savedIdx <= 0 && storedPool.length > 1) {
+        final String lastShown = storedPool.last;
+        final List<String> reshuffled =
+            _buildShuffledBag(pool, avoidFirst: lastShown);
+        await prefs.setString(_nativePeriodicPoolKey, json.encode(reshuffled));
+        await prefs.setInt(_nativePeriodicIndexKey, 0);
+      }
+      return;
     }
 
-    for (final item in myNotificationAdhkarList) {
-      addItem(item.text);
+    // بناء دورة عشوائية تحافظ على ما لم يُعرض بعد وتدمج الأذكار اليدوية الجديدة فوراً
+    List<String> nextNativeOrder;
+    if (storedPool.isNotEmpty) {
+      final int safeIdx =
+          savedIdx.clamp(0, storedPool.length).toInt();
+      final List<String> alreadyShown = storedPool
+          .take(safeIdx)
+          .where(poolSet.contains)
+          .toSet()
+          .toList();
+      final Set<String> alreadyShownSet = alreadyShown.toSet();
+      final List<String> remainingAndNew =
+          pool.where((item) => !alreadyShownSet.contains(item)).toList();
+
+      if (remainingAndNew.isEmpty) {
+        nextNativeOrder = _buildShuffledBag(
+          pool,
+          avoidFirst: alreadyShown.isNotEmpty ? alreadyShown.last : null,
+        );
+      } else {
+        final List<String> shuffledRemaining = _buildShuffledBag(
+          remainingAndNew,
+          avoidFirst: alreadyShown.isNotEmpty ? alreadyShown.last : null,
+        );
+        final List<String> shuffledShown = _buildShuffledBag(alreadyShown);
+        nextNativeOrder = <String>[...shuffledRemaining, ...shuffledShown];
+      }
+    } else {
+      nextNativeOrder = _buildShuffledBag(pool);
     }
-    final String? customRaw = prefs.getString(_tabCustomEntriesKey);
-    if (customRaw != null && customRaw.isNotEmpty) {
-      try {
-        final decoded = json.decode(customRaw);
-        if (decoded is Map && decoded['my_notifications'] is List) {
-          for (final entry in decoded['my_notifications'] as List) {
-            if (entry is Map) {
-              addItem((entry['text'] ?? '').toString());
-            }
-          }
-        }
-      } catch (_) {}
-    }
-    final fromJson = await _loadAdhkarFromDataFile();
-    for (final item in fromJson) {
-      if (pool.length >= 120) break;
-      addItem(item);
-    }
-    return pool;
+
+    await prefs.setString(_nativePeriodicPoolKey, json.encode(nextNativeOrder));
+    await prefs.setString(_nativePeriodicPoolSigKey, sig);
+    await prefs.setInt(_nativePeriodicIndexKey, 0);
   }
 
   static int _resolveAccentInt(String colorName) {
@@ -3138,7 +3261,7 @@ class NotificationService {
     return <String, dynamic>{};
   }
 
-  static Future<void> rescheduleAll({bool force = false}) async {
+  static Future<void> rescheduleAll() async {
     if (_isRescheduling) return;
     _isRescheduling = true;
     try {
@@ -3202,12 +3325,7 @@ class NotificationService {
         'azkari_notifications_enabled_v1',
         periodicMasterEnabled,
       );
-      final List<String> periodicPool =
-          await _buildPeriodicPoolForNative(sharedPrefs);
-      await sharedPrefs.setString(
-        'azkari_periodic_pool_v1',
-        json.encode(periodicPool),
-      );
+      await _syncNativePeriodicPool(sharedPrefs);
 
       final String colorName =
           (tabOptions['colorName'] ?? cfg.colorName).toString();
@@ -3259,89 +3377,10 @@ class NotificationService {
       final int durationSecs =
           _safeInt(tabOptions['wirdDisplaySeconds'], 12, 4, 300);
 
-      final int intervalMins =
-          _safeInt(tabOptions['intervalMinutes'], cfg.intervalMinutes, 5, 180);
-      final String morningAudio = _resolveAudioAssetOrUrlForSection(
-        sharedPrefs,
-        'morning',
-        'audio/morning_adhkar.mp3',
-      );
-      final String eveningAudio = _resolveAudioAssetOrUrlForSection(
-        sharedPrefs,
-        'evening',
-        'audio/evening_adhkar.mp3',
-      );
-      final String fridayAudio = _resolveAudioAssetOrUrlForSection(
-        sharedPrefs,
-        'friday_kahf',
-        'audio/kahf_dibrov.mp3',
-      );
-      final bool quranWirdEnabled =
-          sharedPrefs.getBool('quran_wird_reminder_enabled_v1') ?? false;
-      final int qwHour =
-          sharedPrefs.getInt('quran_wird_reminder_hour_v1') ?? 21;
-      final int qwMinute =
-          sharedPrefs.getInt('quran_wird_reminder_minute_v1') ?? 0;
-      final String qwGoal =
-          sharedPrefs.getString('quran_wird_reminder_goal_v1') ?? 'صفحة يومياً';
-      final int qwPage =
-          sharedPrefs.getInt('quran_bookmark_page_v1') ??
-          sharedPrefs.getInt('quran_last_page_v1') ??
-          1;
-
-      final String schedSig = [
-        cfg.generalNotifications,
-        cfg.backgroundWorkEnabled,
-        cfg.periodicNotifications,
-        intervalMins,
-        periodicPool.length,
-        cfg.morningNotifications,
-        cfg.morningHour,
-        cfg.morningMinute,
-        morningAudio,
-        cfg.eveningNotifications,
-        cfg.eveningHour,
-        cfg.eveningMinute,
-        eveningAudio,
-        fridayAudio,
-        cfg.wirdNotifications,
-        cfg.wirdHour,
-        cfg.wirdMinute,
-        savedSelection,
-        customTarget,
-        snoozeMins,
-        quranWirdEnabled,
-        qwHour,
-        qwMinute,
-        qwGoal,
-        qwPage,
-        colorName,
-        templateColorInt,
-        textColorInt,
-        iconColorInt,
-        sideAlignment,
-        resolvedAlertFont,
-        placement,
-        shapeIndex,
-        iconShapeName,
-        decoration,
-        progressiveHighlight,
-        highlightColorInt,
-        highlightSpeedMs,
-        borderLineStyle,
-        balancedScale.toStringAsFixed(2),
-        durationSecs,
-      ].join('|');
-
       await _syncPersistentLauncherNotification(
         generalEnabled: cfg.generalNotifications,
         backgroundEnabled: cfg.backgroundWorkEnabled,
       );
-
-      const String schedSigKey = 'azkari_notif_sched_sig_v2';
-      if (!force && sharedPrefs.getString(schedSigKey) == schedSig) {
-        return;
-      }
 
       await _plugin.cancel(_morningId);
       await _plugin.cancel(_eveningId);
@@ -3370,12 +3409,11 @@ class NotificationService {
         await _plugin.cancel(_periodicBaseId + i);
       }
 
-      if (!cfg.generalNotifications) {
-        await sharedPrefs.setString(schedSigKey, schedSig);
-        return;
-      }
+      if (!cfg.generalNotifications) return;
 
       if (cfg.periodicNotifications) {
+        final int intervalMins =
+            _safeInt(tabOptions['intervalMinutes'], cfg.intervalMinutes, 5, 180);
         bool periodicScheduled = false;
         if (_isAndroid) {
           try {
@@ -3442,6 +3480,11 @@ class NotificationService {
       if (cfg.morningNotifications) {
         const String morningText =
             'حان وقت أذكار الصباح — اضغط لقراءة أذكار الصباح أو الاستماع لها';
+        final String morningAudio = _resolveAudioAssetOrUrlForSection(
+          sharedPrefs,
+          'morning',
+          'audio/morning_adhkar.mp3',
+        );
         final tz.TZDateTime morningTime =
             _nextInstanceOfTime(cfg.morningHour, cfg.morningMinute);
         bool circleScheduled = false;
@@ -3491,7 +3534,7 @@ class NotificationService {
           actions: <AndroidNotificationAction>[
             AndroidNotificationAction(
               _actionDismissCircle,
-              'إلغاء',
+              'إغلاق',
               showsUserInterface: false,
               cancelNotification: true,
             ),
@@ -3513,6 +3556,11 @@ class NotificationService {
       if (cfg.eveningNotifications) {
         const String eveningText =
             'حان وقت أذكار المساء — اضغط لقراءة أذكار المساء أو الاستماع لها';
+        final String eveningAudio = _resolveAudioAssetOrUrlForSection(
+          sharedPrefs,
+          'evening',
+          'audio/evening_adhkar.mp3',
+        );
         final tz.TZDateTime eveningTime =
             _nextInstanceOfTime(cfg.eveningHour, cfg.eveningMinute);
         bool circleScheduled = false;
@@ -3562,7 +3610,7 @@ class NotificationService {
           actions: <AndroidNotificationAction>[
             AndroidNotificationAction(
               _actionDismissCircle,
-              'إلغاء',
+              'إغلاق',
               showsUserInterface: false,
               cancelNotification: true,
             ),
@@ -3583,6 +3631,11 @@ class NotificationService {
 
       final tz.TZDateTime fridayTime =
           _nextInstanceOfWeekdayTime(DateTime.friday, 8, 0);
+      final String fridayAudio = _resolveAudioAssetOrUrlForSection(
+        sharedPrefs,
+        'friday_kahf',
+        'audio/kahf_dibrov.mp3',
+      );
       bool fridayCircleScheduled = false;
       if (_isAndroid) {
         try {
@@ -3633,7 +3686,7 @@ class NotificationService {
           actions: <AndroidNotificationAction>[
             AndroidNotificationAction(
               _actionDismissCircle,
-              'إلغاء',
+              'إغلاق',
               showsUserInterface: false,
               cancelNotification: true,
             ),
@@ -3651,8 +3704,14 @@ class NotificationService {
       }
 
       if (cfg.wirdNotifications) {
-        final configuredText = savedSelection;
-        final target = customTarget;
+        final configuredText =
+            (tabOptions['selectedWirdText'] ?? '').toString().trim();
+        final target = _safeInt(
+          tabOptions['wirdTargetCount'],
+          cfg.wirdTargetCount,
+          1,
+          10000,
+        );
         final existingState = await ensureWirdCountdownInitialized();
         final selectedText =
             configuredText.isNotEmpty ? configuredText : existingState.text;
@@ -3731,16 +3790,7 @@ class NotificationService {
             channelDescription: 'اشعارات الورد اليومي',
             importance: Importance.high,
             priority: Priority.high,
-            ongoing: true,
-            autoCancel: false,
-            actions: <AndroidNotificationAction>[
-              AndroidNotificationAction(
-                _actionDismissCircle,
-                'إلغاء',
-                showsUserInterface: false,
-                cancelNotification: true,
-              ),
-            ],
+            autoCancel: true,
           );
           await _zonedScheduleSafe(
             id: _wirdScheduledId,
@@ -3753,8 +3803,19 @@ class NotificationService {
           );
         }
       }
-
+      final bool quranWirdEnabled =
+          sharedPrefs.getBool('quran_wird_reminder_enabled_v1') ?? false;
       if (quranWirdEnabled) {
+        final int qwHour =
+            sharedPrefs.getInt('quran_wird_reminder_hour_v1') ?? 21;
+        final int qwMinute =
+            sharedPrefs.getInt('quran_wird_reminder_minute_v1') ?? 0;
+        final String qwGoal =
+            sharedPrefs.getString('quran_wird_reminder_goal_v1') ?? 'صفحة يومياً';
+        final int qwPage =
+            sharedPrefs.getInt('quran_bookmark_page_v1') ??
+            sharedPrefs.getInt('quran_last_page_v1') ??
+            1;
         await scheduleQuranWirdReminder(
           enabled: true,
           hour: qwHour,
@@ -3763,8 +3824,6 @@ class NotificationService {
           page: qwPage,
         );
       }
-
-      await sharedPrefs.setString(schedSigKey, schedSig);
     } finally {
       _isRescheduling = false;
     }
@@ -3836,8 +3895,7 @@ class NotificationService {
       playSound: true,
       enableVibration: true,
       enableLights: true,
-      ongoing: true,
-      autoCancel: false,
+      autoCancel: true,
       styleInformation: BigTextStyleInformation(
         bigBody,
         contentTitle: isSnoozed
@@ -3855,12 +3913,6 @@ class NotificationService {
         AndroidNotificationAction(
           _actionQuranWirdSnooze1h,
           'لاحقاً (ساعة)',
-          showsUserInterface: false,
-          cancelNotification: true,
-        ),
-        AndroidNotificationAction(
-          _actionDismissCircle,
-          'إلغاء',
           showsUserInterface: false,
           cancelNotification: true,
         ),
@@ -3935,6 +3987,7 @@ class NotificationService {
     }
     if (!enabled) return;
 
+    // أولوية قصوى لإشعار التطبيق العائم الأصلي بنفس ألوان وتصميم وزخرفة وخط بقية إشعارات التطبيق!
     if (_isAndroid) {
       try {
         final prefs = await SharedPreferences.getInstance();
