@@ -214,6 +214,7 @@ class _QuranScreenState extends State<QuranScreen> {
   static const String _prefBookmarkAyah = 'quran_bookmark_ayah_v1';
   static const String _prefBookmarkShape = 'quran_bookmark_shape_v1';
   static const String _prefFontSize = 'quran_font_size_v1';
+  static const String _prefUthmanicFont = 'quran_uthmanic_font_enabled_v1';
   static const String _prefEyeDim = 'quran_eye_comfort_dim_v1';
   static const String _prefTafsirSource = 'quran_tafsir_source_v1';
   static const String _prefHighlights = 'quran_ayah_highlights_v1';
@@ -668,6 +669,8 @@ class _QuranScreenState extends State<QuranScreen> {
   _BookmarkShape _bookmarkShape = _BookmarkShape.tassel;
   _TafsirSource _tafsirSource = _TafsirSource.muyassar;
   double _fontSize = 23.0;
+  bool _useUthmanicFont = false;
+  static const String _uthmanicFontFamily = 'KFGQPCUthmanicHafs';
   double _eyeDimLevel = 0.08;
   bool _showChrome = true;
   bool _prefsLoaded = false;
@@ -846,6 +849,7 @@ class _QuranScreenState extends State<QuranScreen> {
     final tafsirIdx = (prefs.getInt(_prefTafsirSource) ?? _TafsirSource.muyassar.index)
         .clamp(0, _TafsirSource.values.length - 1);
     final savedFontSize = (prefs.getDouble(_prefFontSize) ?? 23.0).clamp(17.0, 40.0);
+    final savedUthmanicFont = prefs.getBool(_prefUthmanicFont) ?? false;
     final savedEyeDim = (prefs.getDouble(_prefEyeDim) ?? 0.08).clamp(0.0, 0.52);
     final savedReciter = prefs.getString(_prefReciterId) ?? 'alafasy';
 
@@ -903,6 +907,7 @@ class _QuranScreenState extends State<QuranScreen> {
       _bookmarkShape = _BookmarkShape.values[shapeIdx];
       _tafsirSource = _TafsirSource.values[tafsirIdx];
       _fontSize = savedFontSize;
+      _useUthmanicFont = savedUthmanicFont;
       _eyeDimLevel = savedEyeDim;
       _selectedReciterId = _reciters.any((r) => r.id == savedReciter)
           ? savedReciter
@@ -2700,6 +2705,42 @@ class _QuranScreenState extends State<QuranScreen> {
                             padding: const EdgeInsets.all(16),
                             children: [
                               Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: cardBg,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: primary.withOpacity(0.22)),
+                                ),
+                                child: SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  value: _useUthmanicFont,
+                                  activeColor: primary,
+                                  title: Text(
+                                    'خط المصحف العثماني',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13.5,
+                                      color: textColor,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    'خط مصحف المدينة العثماني — عند تثبيت ملف الخط في assets/fonts',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 11.5,
+                                      color: subColor,
+                                    ),
+                                  ),
+                                  onChanged: (value) {
+                                    setState(() => _useUthmanicFont = value);
+                                    setSheetState(() {});
+                                    _prefs?.setBool(_prefUthmanicFont, value);
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Container(
                                 padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
                                   color: cardBg,
@@ -3248,12 +3289,20 @@ class _QuranScreenState extends State<QuranScreen> {
                                           child: Text(
                                             _bismillahDisplay,
                                             textAlign: TextAlign.center,
-                                            style: GoogleFonts.amiri(
-                                              fontSize: (_fontSize * 0.96).clamp(18.0, 34.0),
-                                              fontWeight: FontWeight.w600,
-                                              color: _mushafInk,
-                                              height: 1.5,
-                                            ),
+                                            style: _useUthmanicFont
+                                                  ? TextStyle(
+                                                      fontFamily: _uthmanicFontFamily,
+                                                      fontSize: (_fontSize * 0.96).clamp(18.0, 34.0),
+                                                      fontWeight: FontWeight.w600,
+                                                      color: _mushafInk,
+                                                      height: 1.5,
+                                                    )
+                                                  : GoogleFonts.amiri(
+                                                      fontSize: (_fontSize * 0.96).clamp(18.0, 34.0),
+                                                      fontWeight: FontWeight.w600,
+                                                      color: _mushafInk,
+                                                      height: 1.5,
+                                                    ),
                                           ),
                                         ),
                                     ],
@@ -3265,11 +3314,18 @@ class _QuranScreenState extends State<QuranScreen> {
                                             : TextAlign.justify,
                                         textDirection: TextDirection.rtl,
                                         text: TextSpan(
-                                          style: GoogleFonts.amiri(
-                                            fontSize: _fontSize,
-                                            height: 1.98,
-                                            color: _mushafInk,
-                                          ),
+                                          style: _useUthmanicFont
+                                              ? TextStyle(
+                                                  fontFamily: _uthmanicFontFamily,
+                                                  fontSize: _fontSize,
+                                                  height: 1.98,
+                                                  color: _mushafInk,
+                                                )
+                                              : GoogleFonts.amiri(
+                                                  fontSize: _fontSize,
+                                                  height: 1.98,
+                                                  color: _mushafInk,
+                                                ),
                                           children: _buildAyahSpans(group, primary),
                                         ),
                                       ),
@@ -3327,9 +3383,21 @@ class _QuranScreenState extends State<QuranScreen> {
         bg = primary.withOpacity(0.14);
       }
 
+      final ayahWordSpans = <InlineSpan>[];
+      for (final word in cleanText.split(RegExp(r'\s+'))) {
+        final normalizedWord = _stripTashkeel(word);
+        ayahWordSpans.add(
+          TextSpan(
+            text: '$word ',
+            style: normalizedWord.startsWith('رب')
+                ? const TextStyle(color: Color(0xFFC94B45))
+                : null,
+          ),
+        );
+      }
       spans.add(
         TextSpan(
-          text: '$cleanText ',
+          children: ayahWordSpans,
           style: bg != null ? TextStyle(backgroundColor: bg) : null,
           recognizer: _tapRecognizerFor(ayah),
         ),
