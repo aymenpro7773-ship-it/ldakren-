@@ -2693,7 +2693,7 @@ Future<bool> _hasInternetConnection() async {
     try {
       await launchListen(
         locale: preferredLocale,
-        forceOnDevice: _recitePreferOffline,
+        forceOnDevice: false,
       );
       _speechIsTransitioning = false;
     } catch (_) {
@@ -4117,44 +4117,18 @@ Future<bool> _hasInternetConnection() async {
                               unawaited(_persistRecitePrefs());
                             },
                           ),
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            activeColor: teal,
-                            title: Text(
-                              'تجربة التعرّف المحلي بدون نت (إن وُجدت الحزمة)',
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              _localAsrDownloaded
+                                  ? 'النموذج القرآني المحلي مُحمّل وجاهز للعمل بدون نت ✓'
+                                  : 'للتسميع بدون نت، اضغط زر «تفعيل التسميع بدون نت» في أعلى هذه النافذة.',
                               style: AppTheme.resolveFontStyle(
                                 widget.fontFamily,
-                                fontSize: 12.5,
-                                color: ink,
+                                fontSize: 11.2,
+                                color: _localAsrDownloaded ? teal : sub,
                               ),
                             ),
-                            value: _recitePreferOffline,
-                            onChanged: (v) {
-                              setState(() => _recitePreferOffline = v);
-                              setSheetState(() {});
-                              unawaited(_persistRecitePrefs());
-                            },
-                          ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  _speechOfflineStatusMsg ??
-                                      'يعمل الاستماع تلقائياً بأفضل وضع متاح على هاتفك.',
-                                  style: AppTheme.resolveFontStyle(
-                                    widget.fontFamily,
-                                    fontSize: 11,
-                                    color: sub,
-                                  ),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: _speechCheckingLocales
-                                    ? null
-                                    : () => unawaited(_checkDeviceArabicSpeech(setSheetState)),
-                                child: const Text('فحص'),
-                              ),
-                            ],
                           ),
                         ],
                       ],
