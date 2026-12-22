@@ -177,6 +177,14 @@ class _QuranSearchResult {
   });
 }
 
+enum _MushafStyle {
+  classic('المصحف الملوّن'),
+  madinah('مصحف المدينة');
+
+  final String label;
+  const _MushafStyle(this.label);
+}
+
 enum _BookmarkShape {
   ribbon('شريط حريري'),
   tassel('شرابة'),
@@ -213,8 +221,8 @@ class _QuranScreenState extends State<QuranScreen> {
   static const String _prefBookmarkPage = 'quran_bookmark_page_v1';
   static const String _prefBookmarkAyah = 'quran_bookmark_ayah_v1';
   static const String _prefBookmarkShape = 'quran_bookmark_shape_v1';
+  static const String _prefMushafStyle = 'quran_mushaf_style_v1';
   static const String _prefFontSize = 'quran_font_size_v1';
-  static const String _prefUthmanicFont = 'quran_uthmanic_font_enabled_v1';
   static const String _prefEyeDim = 'quran_eye_comfort_dim_v1';
   static const String _prefTafsirSource = 'quran_tafsir_source_v1';
   static const String _prefHighlights = 'quran_ayah_highlights_v1';
@@ -231,7 +239,8 @@ class _QuranScreenState extends State<QuranScreen> {
   static const String _prefLifetimePagesRead = 'quran_lifetime_pages_read_v1';
   static const String _prefReciterId = 'quran_selected_reciter_v1';
 
-  // 18 قارئاً موثوقين (9 أساسيين يدعمون الآيات والسور + 9 قراء إضافيين بروابط محققة)
+  static const String _madinahFontFamily = 'KFGQPCUthmanicHafs';
+
   static const List<_QuranReciter> _reciters = <_QuranReciter>[
     _QuranReciter(
       id: 'alafasy',
@@ -500,6 +509,13 @@ class _QuranScreenState extends State<QuranScreen> {
   static const Color _mushafPaper = Color(0xFFFAF6EE);
   static const Color _mushafInk = Color(0xFF1F2220);
 
+  // ألوان مصحف المدينة الأبيض الأصيل
+  static const Color _madinahPaper = Color(0xFFFFFFFF);
+  static const Color _madinahInk = Color(0xFF111111);
+  static const Color _madinahFrameDark = Color(0xFF7A532E);
+  static const Color _madinahFrameGold = Color(0xFFC49A4C);
+  static const Color _madinahSacredRed = Color(0xFFB32020);
+
   static const List<int> _juzStartPages = <int>[
     1, 22, 42, 62, 82, 102, 121, 142, 162, 182,
     201, 222, 242, 262, 282, 302, 322, 342, 362, 382,
@@ -640,7 +656,6 @@ class _QuranScreenState extends State<QuranScreen> {
   final Set<int> _pagesReadSet = <int>{};
   final Map<int, Offset> _activePointers = <int, Offset>{};
 
-  // صوت الآيات والسور
   final AudioPlayer _ayahPlayer = AudioPlayer();
   StreamSubscription<void>? _ayahCompleteSub;
   StreamSubscription<ExternalAudioSession?>? _surahAudioSub;
@@ -666,11 +681,10 @@ class _QuranScreenState extends State<QuranScreen> {
   int? _bookmarkPage;
   String? _bookmarkAyahKey;
   _QuranAyah? _selectedAyah;
+  _MushafStyle _mushafStyle = _MushafStyle.classic;
   _BookmarkShape _bookmarkShape = _BookmarkShape.tassel;
   _TafsirSource _tafsirSource = _TafsirSource.muyassar;
   double _fontSize = 23.0;
-  bool _useUthmanicFont = false;
-  static const String _uthmanicFontFamily = 'KFGQPCUthmanicHafs';
   double _eyeDimLevel = 0.08;
   bool _showChrome = true;
   bool _prefsLoaded = false;
@@ -679,6 +693,41 @@ class _QuranScreenState extends State<QuranScreen> {
   bool _wirdEnabled = false;
   TimeOfDay _wirdTime = const TimeOfDay(hour: 7, minute: 30);
   String _wirdGoal = 'صفحتان يومياً';
+
+  bool get _isMadinah => _mushafStyle == _MushafStyle.madinah;
+  Color get _activePaperColor => _isMadinah ? _madinahPaper : _mushafPaper;
+  Color get _activeInkColor => _isMadinah ? _madinahInk : _mushafInk;
+
+  TextStyle _mushafTextStyle({
+    required double size,
+    Color? color,
+    double? height,
+    FontWeight? fontWeight,
+  }) {
+    if (_isMadinah) {
+      return TextStyle(
+        fontFamily: _madinahFontFamily,
+        fontSize: size * 1.05,
+        height: height ?? 1.88,
+        color: color ?? _madinahInk,
+        fontWeight: fontWeight ?? FontWeight.normal,
+      );
+    }
+    return GoogleFonts.amiri(
+      fontSize: size,
+      height: height ?? 1.98,
+      color: color ?? _mushafInk,
+      fontWeight: fontWeight,
+    );
+  }
+
+  static bool _isSacredNameWord(String rawWord) {
+    final clean = _stripTashkeel(rawWord).replaceAll(RegExp(r'[^\u0621-\u064A]'), '');
+    if (clean.isEmpty) return false;
+    return RegExp(
+      r'^(الله|لله|بالله|والله|تالله|فالله|ءالله|االله|رب|ربي|ربك|ربه|ربها|ربهم|ربكم|ربنا|ربهما|ربهن|ربكن)$',
+    ).hasMatch(clean);
+  }
 
   _QuranReciter get _currentReciter {
     for (final r in _reciters) {
@@ -763,6 +812,25 @@ class _QuranScreenState extends State<QuranScreen> {
     return hsl.withSaturation(calmerSat).withLightness(calmerLight).toColor();
   }
 
+  Future<void> _setMushafStyle(_MushafStyle style) async {
+    if (_mushafStyle == style) return;
+    setState(() => _mushafStyle = style);
+    await _prefs?.setInt(_prefMushafStyle, style.index);
+    HapticFeedback.selectionClick();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+        content: Text(
+          'تم التبديل إلى: ${style.label}',
+          style: AppTheme.resolveFontStyle(widget.fontFamily, color: Colors.white),
+        ),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -844,12 +912,13 @@ class _QuranScreenState extends State<QuranScreen> {
     final savedPage = (prefs.getInt(_prefLastPage) ?? 1).clamp(1, _totalPages);
     final bmPage = prefs.getInt(_prefBookmarkPage);
     final bmAyah = prefs.getString(_prefBookmarkAyah);
+    final styleIdx = (prefs.getInt(_prefMushafStyle) ?? 0)
+        .clamp(0, _MushafStyle.values.length - 1);
     final shapeIdx = (prefs.getInt(_prefBookmarkShape) ?? 1)
         .clamp(0, _BookmarkShape.values.length - 1);
     final tafsirIdx = (prefs.getInt(_prefTafsirSource) ?? _TafsirSource.muyassar.index)
         .clamp(0, _TafsirSource.values.length - 1);
     final savedFontSize = (prefs.getDouble(_prefFontSize) ?? 23.0).clamp(17.0, 40.0);
-    final savedUthmanicFont = prefs.getBool(_prefUthmanicFont) ?? false;
     final savedEyeDim = (prefs.getDouble(_prefEyeDim) ?? 0.08).clamp(0.0, 0.52);
     final savedReciter = prefs.getString(_prefReciterId) ?? 'alafasy';
 
@@ -904,10 +973,10 @@ class _QuranScreenState extends State<QuranScreen> {
       _currentPage = initialPage;
       _bookmarkPage = bmPage;
       _bookmarkAyahKey = bmAyah;
+      _mushafStyle = _MushafStyle.values[styleIdx];
       _bookmarkShape = _BookmarkShape.values[shapeIdx];
       _tafsirSource = _TafsirSource.values[tafsirIdx];
       _fontSize = savedFontSize;
-      _useUthmanicFont = savedUthmanicFont;
       _eyeDimLevel = savedEyeDim;
       _selectedReciterId = _reciters.any((r) => r.id == savedReciter)
           ? savedReciter
@@ -1583,7 +1652,7 @@ class _QuranScreenState extends State<QuranScreen> {
           final list = jsonDecode(cached);
           if (list is List && list.isNotEmpty) {
             final parsed = list
-                .whereType()
+                .whereType<Map>()
                 .map((m) => _QuranAyah.fromJson(Map<String, dynamic>.from(m)))
                 .toList();
             if (parsed.isNotEmpty) {
@@ -1876,8 +1945,7 @@ class _QuranScreenState extends State<QuranScreen> {
       },
     );
   }
-
-  void _openAyahDetailsSheet(_QuranAyah ayah, Color primary) {
+   void _openAyahDetailsSheet(_QuranAyah ayah, Color primary) {
     final surahInfo = _surahByNumber(ayah.surahNumber);
     final cleanText = _cleanAyahText(ayah);
     _TafsirSource activeSource = _tafsirSource;
@@ -1981,17 +2049,19 @@ class _QuranScreenState extends State<QuranScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
-                        color: _mushafPaper,
+                        color: _activePaperColor,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: primary.withOpacity(0.28)),
+                        border: Border.all(
+                          color: (_isMadinah ? _madinahFrameGold : primary).withOpacity(0.35),
+                        ),
                       ),
                       child: Text(
                         '$cleanText ﴿${_toArabicDigits(ayah.numberInSurah)}﴾',
                         textAlign: TextAlign.center,
-                        style: GoogleFonts.amiri(
-                          fontSize: 20.5,
+                        style: _mushafTextStyle(
+                          size: 20.5,
                           height: 1.85,
-                          color: _mushafInk,
+                          color: _activeInkColor,
                         ),
                       ),
                     ),
@@ -2447,15 +2517,19 @@ class _QuranScreenState extends State<QuranScreen> {
                                             painter: _AyahMarkerPainter(
                                               color: primary,
                                               numberText: _toArabicDigits(s.number),
+                                              isMadinah: _isMadinah,
                                             ),
                                           ),
                                         ),
                                         title: Text(
                                           'سورة ${s.name}',
-                                          style: GoogleFonts.amiri(
-                                            fontSize: 19,
-                                            fontWeight: FontWeight.bold,
+                                          style: _mushafTextStyle(
+                                            size: 19,
+                                            fontWeight: _isMadinah
+                                                ? FontWeight.normal
+                                                : FontWeight.bold,
                                             color: textColor,
+                                            height: 1.3,
                                           ),
                                         ),
                                         subtitle: Text(
@@ -2466,24 +2540,41 @@ class _QuranScreenState extends State<QuranScreen> {
                                             color: subColor,
                                           ),
                                         ),
-                                        trailing: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: primary.withOpacity(0.1),
-                                            borderRadius: BorderRadius.circular(10),
-                                          ),
-                                          child: Text(
-                                            'ص ${_toArabicDigits(s.startPage)}',
-                                            style: AppTheme.resolveFontStyle(
-                                              widget.fontFamily,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 12,
-                                              color: primary,
+                                        trailing: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              tooltip: 'استماع للسورة كاملة',
+                                              icon: Icon(
+                                                Icons.headphones_rounded,
+                                                size: 19,
+                                                color: primary,
+                                              ),
+                                              onPressed: () {
+                                                Navigator.pop(sheetCtx);
+                                                unawaited(_playSurahInBackground(s.number));
+                                              },
                                             ),
-                                          ),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 4,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: primary.withOpacity(0.1),
+                                                borderRadius: BorderRadius.circular(10),
+                                              ),
+                                              child: Text(
+                                                'ص ${_toArabicDigits(s.startPage)}',
+                                                style: AppTheme.resolveFontStyle(
+                                                  widget.fontFamily,
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 12,
+                                                  color: primary,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                         onTap: () {
                                           Navigator.pop(sheetCtx);
@@ -2647,8 +2738,8 @@ class _QuranScreenState extends State<QuranScreen> {
                                               r.text,
                                               maxLines: 3,
                                               overflow: TextOverflow.ellipsis,
-                                              style: GoogleFonts.amiri(
-                                                fontSize: 17.5,
+                                              style: _mushafTextStyle(
+                                                size: 17.5,
                                                 height: 1.7,
                                                 color: textColor,
                                               ),
@@ -2705,41 +2796,132 @@ class _QuranScreenState extends State<QuranScreen> {
                             padding: const EdgeInsets.all(16),
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
                                   color: cardBg,
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(color: primary.withOpacity(0.22)),
                                 ),
-                                child: SwitchListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  value: _useUthmanicFont,
-                                  activeColor: primary,
-                                  title: Text(
-                                    'خط المصحف العثماني',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13.5,
-                                      color: textColor,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(Icons.menu_book_rounded, color: primary),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'اختيار شكل المصحف الشريف',
+                                          style: AppTheme.resolveFontStyle(
+                                            widget.fontFamily,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13.5,
+                                            color: textColor,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                  subtitle: Text(
-                                    'خط مصحف المدينة العثماني — عند تثبيت ملف الخط في assets/fonts',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 11.5,
-                                      color: subColor,
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: _MushafStyle.values.map((style) {
+                                        final selected = _mushafStyle == style;
+                                        return Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                                            child: InkWell(
+                                              borderRadius: BorderRadius.circular(14),
+                                              onTap: () {
+                                                unawaited(_setMushafStyle(style));
+                                                setSheetState(() {});
+                                              },
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 12,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: selected
+                                                      ? (style == _MushafStyle.madinah
+                                                          ? _madinahFrameDark
+                                                          : primary)
+                                                      : sheetBg,
+                                                  borderRadius: BorderRadius.circular(14),
+                                                  border: Border.all(
+                                                    color: selected
+                                                        ? (style == _MushafStyle.madinah
+                                                            ? _madinahFrameGold
+                                                            : primary)
+                                                        : primary.withOpacity(0.22),
+                                                    width: selected ? 2.0 : 1.0,
+                                                  ),
+                                                ),
+                                                child: Column(
+                                                  children: [
+                                                    Container(
+                                                      width: 36,
+                                                      height: 24,
+                                                      decoration: BoxDecoration(
+                                                        color: style == _MushafStyle.madinah
+                                                            ? _madinahPaper
+                                                            : _mushafPaper,
+                                                        borderRadius: BorderRadius.circular(6),
+                                                        border: Border.all(
+                                                          color: style == _MushafStyle.madinah
+                                                              ? _madinahFrameGold
+                                                              : primary,
+                                                          width: 1.4,
+                                                        ),
+                                                      ),
+                                                      alignment: Alignment.center,
+                                                      child: Text(
+                                                        'بسم',
+                                                        style: style == _MushafStyle.madinah
+                                                            ? const TextStyle(
+                                                                fontFamily: _madinahFontFamily,
+                                                                fontSize: 11,
+                                                                color: _madinahInk,
+                                                              )
+                                                            : GoogleFonts.amiri(
+                                                                fontSize: 11,
+                                                                color: _mushafInk,
+                                                              ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 6),
+                                                    Text(
+                                                      style.label,
+                                                      textAlign: TextAlign.center,
+                                                      style: AppTheme.resolveFontStyle(
+                                                        widget.fontFamily,
+                                                        fontSize: 12.5,
+                                                        fontWeight: FontWeight.bold,
+                                                        color: selected ? Colors.white : textColor,
+                                                      ),
+                                                    ),
+                                                    Text(
+                                                      style == _MushafStyle.madinah
+                                                          ? 'خلفية بيضاء • خط المدينة'
+                                                          : 'عاجي • ألوان السمة',
+                                                      textAlign: TextAlign.center,
+                                                      style: AppTheme.resolveFontStyle(
+                                                        widget.fontFamily,
+                                                        fontSize: 10,
+                                                        color: selected
+                                                            ? Colors.white.withOpacity(0.88)
+                                                            : subColor,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      }).toList(),
                                     ),
-                                  ),
-                                  onChanged: (value) {
-                                    setState(() => _useUthmanicFont = value);
-                                    setSheetState(() {});
-                                    _prefs?.setBool(_prefUthmanicFont, value);
-                                  },
+                                  ],
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 14),
                               Container(
                                 padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
@@ -3086,35 +3268,41 @@ class _QuranScreenState extends State<QuranScreen> {
     final surahInfo = _surahForPage(page, ayahs);
     final juz = _juzForPage(page);
     final isBookmarkedHere = _bookmarkPage == page;
-    final goldAccent =
-        Color.lerp(primary, const Color(0xFFB59449), 0.52) ?? const Color(0xFFB59449);
+    final paperColor = _activePaperColor;
+    final inkColor = _activeInkColor;
+    final frameOuter = _isMadinah ? _madinahFrameDark : primary;
+    final frameInner = _isMadinah
+        ? _madinahFrameGold
+        : (Color.lerp(primary, const Color(0xFFB59449), 0.52) ??
+            const Color(0xFFB59449));
+    final bookmarkColor = _isMadinah ? _madinahFrameDark : primary;
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: () => setState(() => _showChrome = !_showChrome),
       child: Container(
-        color: _mushafPaper,
+        color: paperColor,
         child: Stack(
           children: [
             Positioned.fill(
               child: Container(
                 margin: const EdgeInsets.fromLTRB(6, 4, 6, 6),
                 decoration: BoxDecoration(
-                  color: _mushafPaper,
-                  borderRadius: BorderRadius.circular(10),
+                  color: paperColor,
+                  borderRadius: BorderRadius.circular(_isMadinah ? 6 : 10),
                   border: Border.all(
-                    color: primary.withOpacity(0.42),
-                    width: 1.5,
+                    color: frameOuter.withOpacity(_isMadinah ? 0.78 : 0.42),
+                    width: _isMadinah ? 1.8 : 1.5,
                   ),
                 ),
                 child: Container(
                   margin: const EdgeInsets.all(2.5),
                   decoration: BoxDecoration(
-                    color: _mushafPaper,
-                    borderRadius: BorderRadius.circular(8),
+                    color: paperColor,
+                    borderRadius: BorderRadius.circular(_isMadinah ? 4 : 8),
                     border: Border.all(
-                      color: goldAccent.withOpacity(0.42),
-                      width: 0.9,
+                      color: frameInner.withOpacity(_isMadinah ? 0.75 : 0.42),
+                      width: _isMadinah ? 1.1 : 0.9,
                     ),
                   ),
                   child: Column(
@@ -3131,7 +3319,7 @@ class _QuranScreenState extends State<QuranScreen> {
                                 style: GoogleFonts.amiri(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.bold,
-                                  color: primary,
+                                  color: frameOuter,
                                 ),
                               ),
                             ),
@@ -3145,12 +3333,12 @@ class _QuranScreenState extends State<QuranScreen> {
                                 decoration: BoxDecoration(
                                   color: _pagesReadSet.contains(page)
                                       ? const Color(0xFFB55D66).withOpacity(0.14)
-                                      : primary.withOpacity(0.08),
+                                      : frameOuter.withOpacity(0.08),
                                   borderRadius: BorderRadius.circular(99),
                                   border: Border.all(
                                     color: _pagesReadSet.contains(page)
                                         ? const Color(0xFFB55D66).withOpacity(0.55)
-                                        : primary.withOpacity(0.28),
+                                        : frameInner.withOpacity(0.45),
                                   ),
                                 ),
                                 child: Row(
@@ -3169,7 +3357,7 @@ class _QuranScreenState extends State<QuranScreen> {
                                       style: GoogleFonts.amiri(
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.bold,
-                                        color: _mushafInk,
+                                        color: inkColor,
                                       ),
                                     ),
                                   ],
@@ -3183,7 +3371,7 @@ class _QuranScreenState extends State<QuranScreen> {
                                 style: GoogleFonts.amiri(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.bold,
-                                  color: primary,
+                                  color: frameOuter,
                                 ),
                               ),
                             ),
@@ -3195,7 +3383,7 @@ class _QuranScreenState extends State<QuranScreen> {
                         thickness: 0.9,
                         indent: 10,
                         endIndent: 10,
-                        color: primary.withOpacity(0.28),
+                        color: frameInner.withOpacity(0.45),
                       ),
                       Expanded(
                         child: Builder(
@@ -3279,8 +3467,8 @@ class _QuranScreenState extends State<QuranScreen> {
                                     if (group.first.numberInSurah == 1) ...[
                                       _buildSurahBanner(
                                         _surahByNumber(group.first.surahNumber),
-                                        primary,
-                                        goldAccent,
+                                        frameOuter,
+                                        frameInner,
                                       ),
                                       if (group.first.surahNumber != 1 &&
                                           group.first.surahNumber != 9)
@@ -3289,20 +3477,14 @@ class _QuranScreenState extends State<QuranScreen> {
                                           child: Text(
                                             _bismillahDisplay,
                                             textAlign: TextAlign.center,
-                                            style: _useUthmanicFont
-                                                  ? TextStyle(
-                                                      fontFamily: _uthmanicFontFamily,
-                                                      fontSize: (_fontSize * 0.96).clamp(18.0, 34.0),
-                                                      fontWeight: FontWeight.w600,
-                                                      color: _mushafInk,
-                                                      height: 1.5,
-                                                    )
-                                                  : GoogleFonts.amiri(
-                                                      fontSize: (_fontSize * 0.96).clamp(18.0, 34.0),
-                                                      fontWeight: FontWeight.w600,
-                                                      color: _mushafInk,
-                                                      height: 1.5,
-                                                    ),
+                                            style: _mushafTextStyle(
+                                              size: (_fontSize * 0.96).clamp(18.0, 34.0),
+                                              fontWeight: _isMadinah
+                                                  ? FontWeight.normal
+                                                  : FontWeight.w600,
+                                              color: inkColor,
+                                              height: 1.5,
+                                            ),
                                           ),
                                         ),
                                     ],
@@ -3314,18 +3496,10 @@ class _QuranScreenState extends State<QuranScreen> {
                                             : TextAlign.justify,
                                         textDirection: TextDirection.rtl,
                                         text: TextSpan(
-                                          style: _useUthmanicFont
-                                              ? TextStyle(
-                                                  fontFamily: _uthmanicFontFamily,
-                                                  fontSize: _fontSize,
-                                                  height: 1.98,
-                                                  color: _mushafInk,
-                                                )
-                                              : GoogleFonts.amiri(
-                                                  fontSize: _fontSize,
-                                                  height: 1.98,
-                                                  color: _mushafInk,
-                                                ),
+                                          style: _mushafTextStyle(
+                                            size: _fontSize,
+                                            color: inkColor,
+                                          ),
                                           children: _buildAyahSpans(group, primary),
                                         ),
                                       ),
@@ -3352,7 +3526,7 @@ class _QuranScreenState extends State<QuranScreen> {
                   child: _AnimatedHangingBookmark3D(
                     key: ValueKey('bm_drop_${page}_${_bookmarkShape.index}_${_bookmarkAyahKey ?? ''}'),
                     shape: _bookmarkShape,
-                    primary: primary,
+                    primary: bookmarkColor,
                     restHeight: (MediaQuery.of(context).size.height * 0.34).clamp(165.0, 290.0),
                   ),
                 ),
@@ -3380,28 +3554,57 @@ class _QuranScreenState extends State<QuranScreen> {
       } else if (savedColorVal != null) {
         bg = Color(savedColorVal);
       } else if (isBookmarkedAyah) {
-        bg = primary.withOpacity(0.14);
+        bg = (_isMadinah ? _madinahFrameGold : primary).withOpacity(0.16);
       }
 
-      final ayahWordSpans = <InlineSpan>[];
-      for (final word in cleanText.split(RegExp(r'\s+'))) {
-        final normalizedWord = _stripTashkeel(word);
-        ayahWordSpans.add(
+      if (_isMadinah) {
+        final buf = StringBuffer();
+        for (final m in RegExp(r'\S+\s*').allMatches('$cleanText ')) {
+          final chunk = m.group(0) ?? '';
+          if (_isSacredNameWord(chunk)) {
+            if (buf.isNotEmpty) {
+              spans.add(
+                TextSpan(
+                  text: buf.toString(),
+                  style: bg != null ? TextStyle(backgroundColor: bg) : null,
+                  recognizer: _tapRecognizerFor(ayah),
+                ),
+              );
+              buf.clear();
+            }
+            spans.add(
+              TextSpan(
+                text: chunk,
+                style: TextStyle(
+                  color: _madinahSacredRed,
+                  backgroundColor: bg,
+                ),
+                recognizer: _tapRecognizerFor(ayah),
+              ),
+            );
+          } else {
+            buf.write(chunk);
+          }
+        }
+        if (buf.isNotEmpty) {
+          spans.add(
+            TextSpan(
+              text: buf.toString(),
+              style: bg != null ? TextStyle(backgroundColor: bg) : null,
+              recognizer: _tapRecognizerFor(ayah),
+            ),
+          );
+        }
+      } else {
+        spans.add(
           TextSpan(
-            text: '$word ',
-            style: normalizedWord.startsWith('رب')
-                ? const TextStyle(color: Color(0xFFC94B45))
-                : null,
+            text: '$cleanText ',
+            style: bg != null ? TextStyle(backgroundColor: bg) : null,
+            recognizer: _tapRecognizerFor(ayah),
           ),
         );
       }
-      spans.add(
-        TextSpan(
-          children: ayahWordSpans,
-          style: bg != null ? TextStyle(backgroundColor: bg) : null,
-          recognizer: _tapRecognizerFor(ayah),
-        ),
-      );
+
       final markerSize = (_fontSize * 1.24).clamp(26.0, 46.0);
       spans.add(
         WidgetSpan(
@@ -3418,6 +3621,7 @@ class _QuranScreenState extends State<QuranScreen> {
                   painter: _AyahMarkerPainter(
                     color: isPlayingThis ? const Color(0xFFB45309) : primary,
                     numberText: _toArabicDigits(ayah.numberInSurah),
+                    isMadinah: _isMadinah,
                   ),
                 ),
               ),
@@ -3430,14 +3634,15 @@ class _QuranScreenState extends State<QuranScreen> {
     return spans;
   }
 
-  Widget _buildSurahBanner(_SurahInfo surah, Color primary, Color goldAccent) {
+  Widget _buildSurahBanner(_SurahInfo surah, Color frameOuter, Color frameInner) {
     return Container(
       height: 46,
       margin: const EdgeInsets.symmetric(vertical: 4),
       child: CustomPaint(
         painter: _SurahHeaderBannerPainter(
-          primary: primary,
-          accent: goldAccent,
+          primary: frameOuter,
+          accent: frameInner,
+          paperColor: _activePaperColor,
         ),
         child: Center(
           child: Padding(
@@ -3446,11 +3651,17 @@ class _QuranScreenState extends State<QuranScreen> {
               fit: BoxFit.scaleDown,
               child: Text(
                 'سُورَةُ ${surah.name}',
-                style: GoogleFonts.amiri(
-                  fontSize: 21,
-                  fontWeight: FontWeight.bold,
-                  color: primary,
-                ),
+                style: _isMadinah
+                    ? TextStyle(
+                        fontFamily: _madinahFontFamily,
+                        fontSize: 22,
+                        color: frameOuter,
+                      )
+                    : GoogleFonts.amiri(
+                        fontSize: 21,
+                        fontWeight: FontWeight.bold,
+                        color: frameOuter,
+                      ),
               ),
             ),
           ),
@@ -3668,6 +3879,7 @@ class _QuranScreenState extends State<QuranScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final primary = _calmThemeAccent(theme.colorScheme.primary);
+    final barColor = _isMadinah ? _madinahFrameDark : primary;
     final currentAyahs = _pageMemoryCache[_currentPage];
     final currentSurah = _surahForPage(_currentPage, currentAyahs);
     final isBookmarkedHere = _bookmarkPage == _currentPage;
@@ -3676,7 +3888,7 @@ class _QuranScreenState extends State<QuranScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _mushafPaper,
+        backgroundColor: _activePaperColor,
         body: SafeArea(
           child: Listener(
             onPointerDown: (e) {
@@ -3763,7 +3975,7 @@ class _QuranScreenState extends State<QuranScreen> {
                   left: 0,
                   right: 0,
                   child: Material(
-                    color: primary.withOpacity(0.96),
+                    color: barColor.withOpacity(0.96),
                     elevation: 3,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
@@ -3802,6 +4014,39 @@ class _QuranScreenState extends State<QuranScreen> {
                                   ),
                                 ),
                               ],
+                            ),
+                          ),
+                          // زر تبديل سريع بين المصحف الملوّن ومصحف المدينة
+                          InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => unawaited(
+                              _setMushafStyle(
+                                _isMadinah
+                                    ? _MushafStyle.classic
+                                    : _MushafStyle.madinah,
+                              ),
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.18),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(0.45),
+                                ),
+                              ),
+                              child: Text(
+                                _isMadinah ? 'المدينة' : 'ملوّن',
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
                             ),
                           ),
                           IconButton(
@@ -3866,20 +4111,32 @@ class _QuranScreenState extends State<QuranScreen> {
   }
 }
 
-// وردة زخرفية إسلامية ثمانية الأضلاع لرؤوس الآيات
 class _AyahMarkerPainter extends CustomPainter {
   final Color color;
   final String numberText;
+  final bool isMadinah;
 
   const _AyahMarkerPainter({
     required this.color,
     required this.numberText,
+    this.isMadinah = false,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final r = math.min(size.width, size.height) * 0.46;
+
+    final outerStrokeColor =
+        isMadinah ? const Color(0xFF5A3B1E) : color.withOpacity(0.86);
+    final fillTint = isMadinah
+        ? const Color(0xFFE7C983)
+        : color.withOpacity(0.12);
+    final innerRingColor = isMadinah
+        ? const Color(0xFF9C7233)
+        : const Color(0xFFB59449).withOpacity(0.75);
+    final centerPaper =
+        isMadinah ? const Color(0xFFFDF8EB) : const Color(0xFFFAF6EE).withOpacity(0.85);
 
     final rosette = Path();
     const lobes = 8;
@@ -3899,32 +4156,42 @@ class _AyahMarkerPainter extends CustomPainter {
     canvas.drawPath(
       rosette,
       Paint()
-        ..color = color.withOpacity(0.12)
+        ..color = fillTint
         ..style = PaintingStyle.fill,
     );
     canvas.drawPath(
       rosette,
       Paint()
-        ..color = color.withOpacity(0.86)
+        ..color = outerStrokeColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.15,
+        ..strokeWidth = isMadinah ? 1.25 : 1.15,
     );
 
     canvas.drawCircle(
       center,
-      r * 0.64,
+      r * 0.62,
       Paint()
-        ..color = const Color(0xFFFAF6EE).withOpacity(0.85)
+        ..color = centerPaper
         ..style = PaintingStyle.fill,
     );
     canvas.drawCircle(
       center,
-      r * 0.64,
+      r * 0.62,
       Paint()
-        ..color = const Color(0xFFB59449).withOpacity(0.75)
+        ..color = innerRingColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.75,
+        ..strokeWidth = 0.8,
     );
+
+    if (isMadinah) {
+      final dotPaint = Paint()..color = outerStrokeColor;
+      for (int i = 0; i < 8; i++) {
+        final angle = -math.pi / 2 + i * (math.pi / 4);
+        final dx = center.dx + (r * 0.88) * math.cos(angle);
+        final dy = center.dy + (r * 0.88) * math.sin(angle);
+        canvas.drawCircle(Offset(dx, dy), 0.75, dotPaint);
+      }
+    }
 
     final tp = TextPainter(
       text: TextSpan(
@@ -3932,7 +4199,7 @@ class _AyahMarkerPainter extends CustomPainter {
         style: TextStyle(
           fontSize: (size.height * 0.34).clamp(8.5, 13.5),
           fontWeight: FontWeight.bold,
-          color: const Color(0xFF1F2220),
+          color: isMadinah ? const Color(0xFF111111) : const Color(0xFF1F2220),
           height: 1.0,
         ),
       ),
@@ -3947,16 +4214,20 @@ class _AyahMarkerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _AyahMarkerPainter old) =>
-      old.color != color || old.numberText != numberText;
+      old.color != color ||
+      old.numberText != numberText ||
+      old.isMadinah != isMadinah;
 }
 
 class _SurahHeaderBannerPainter extends CustomPainter {
   final Color primary;
   final Color accent;
+  final Color paperColor;
 
   const _SurahHeaderBannerPainter({
     required this.primary,
     required this.accent,
+    this.paperColor = const Color(0xFFFAF6EE),
   });
 
   @override
@@ -3973,7 +4244,7 @@ class _SurahHeaderBannerPainter extends CustomPainter {
     canvas.drawRRect(
       bgRect,
       Paint()
-        ..color = primary.withOpacity(0.68)
+        ..color = primary.withOpacity(0.72)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.35,
     );
@@ -3983,9 +4254,9 @@ class _SurahHeaderBannerPainter extends CustomPainter {
         const Radius.circular(6),
       ),
       Paint()
-        ..color = accent.withOpacity(0.5)
+        ..color = accent.withOpacity(0.55)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.85,
+        ..strokeWidth = 0.9,
     );
 
     for (final cx in <double>[28, w - 28]) {
@@ -3995,7 +4266,7 @@ class _SurahHeaderBannerPainter extends CustomPainter {
         ..lineTo(cx, midY + 12)
         ..lineTo(cx - 12, midY)
         ..close();
-      canvas.drawPath(path, Paint()..color = accent.withOpacity(0.8));
+      canvas.drawPath(path, Paint()..color = accent.withOpacity(0.85));
       canvas.drawPath(
         path,
         Paint()
@@ -4003,7 +4274,7 @@ class _SurahHeaderBannerPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.05,
       );
-      canvas.drawCircle(Offset(cx, midY), 4.0, Paint()..color = const Color(0xFFFAF6EE));
+      canvas.drawCircle(Offset(cx, midY), 4.0, Paint()..color = paperColor);
       canvas.drawCircle(Offset(cx, midY), 2.1, Paint()..color = primary);
     }
 
@@ -4011,11 +4282,11 @@ class _SurahHeaderBannerPainter extends CustomPainter {
       Rect.fromLTWH(50, 5, w - 100, h - 10),
       const Radius.circular(6),
     );
-    canvas.drawRRect(centerRect, Paint()..color = const Color(0xFFFAF6EE));
+    canvas.drawRRect(centerRect, Paint()..color = paperColor);
     canvas.drawRRect(
       centerRect,
       Paint()
-        ..color = primary.withOpacity(0.42)
+        ..color = primary.withOpacity(0.45)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.9,
     );
@@ -4023,7 +4294,9 @@ class _SurahHeaderBannerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SurahHeaderBannerPainter old) =>
-      old.primary != primary || old.accent != accent;
+      old.primary != primary ||
+      old.accent != accent ||
+      old.paperColor != paperColor;
 }
 
 class _AnimatedHangingBookmark3D extends StatefulWidget {
