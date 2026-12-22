@@ -19,11 +19,8 @@ dependencies:
   flutter_compass: ^0.8.1
   geolocator: ^13.0.2
   alarm: 5.1.0
-  
   http: ^1.2.2
-  
-  record: ^6.0.0
-  crypto: 3.0.8
+  speech_to_text: 7.0.0
 
 dependency_overrides:
   geolocator_android: 4.6.1
@@ -45,12 +42,10 @@ flutter_launcher_icons:
 
 flutter:
   uses-material-design: true
-
   fonts:
     - family: KFGQPCUthmanicHafs
       fonts:
         - asset: assets/fonts/KFGQPC Hafs V30.ttf
-
   assets:
     - assets/data/adhkar.json
     - assets/audio/morning_adhkar.mp3
