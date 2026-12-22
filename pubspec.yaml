@@ -37,9 +37,16 @@ flutter_launcher_icons:
   min_sdk_android: 23
   adaptive_icon_background: "#0F766E"
   adaptive_icon_foreground: "assets/icon/app_icon.png"
+  min_sdk_android: 23
 
 flutter:
   uses-material-design: true
+
+  fonts:
+    - family: KFGQPCUthmanicHafs
+      fonts:
+        - asset: assets/fonts/KFGQPC Hafs V30.ttf
+
   assets:
     - assets/data/adhkar.json
     - assets/audio/morning_adhkar.mp3
