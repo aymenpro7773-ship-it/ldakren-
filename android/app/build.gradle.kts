@@ -67,6 +67,13 @@ android {
             )
         }
     }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+            excludes += listOf("lib/x86/**", "lib/x86_64/**")
+        }
+    }
 }
 
 dependencies {
