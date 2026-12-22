@@ -16,5 +16,9 @@
 -keep class androidx.media.** { *; }
 -keep class android.support.v4.media.** { *; }
 -keep class com.gdelataillade.alarm.** { *; }
--keep class com.example.muslim_adhkar.** { *; }
 -dontwarn com.gdelataillade.alarm.**
+
+# Sherpa-ONNX & ONNX Runtime (لمنع الانهيار في Release مع R8)
+-keep class com.k2fsa.sherpa.onnx.** { * }
+-keep class ai.onnxruntime.** { * }
+-keepclasseswithmembernames class * { native <methods>; }
