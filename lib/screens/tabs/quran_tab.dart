@@ -17,8 +17,23 @@ import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../../services/notification_service.dart';
-import '../../services/offline_quran_asr_service.dart';
 import '../../theme/app_theme.dart';
+
+// ملاحظة: تم تعطيل محرك Sherpa-ONNX الثقيل في هذه النسخة الخفيفة (~30MB APK) لضمان الثبات التام.
+class _LiteNoopOfflineAsr {
+  static const int totalModelBytes = 0;
+  static const double totalModelMb = 0;
+  static final _LiteNoopOfflineAsr instance = _LiteNoopOfflineAsr();
+  bool get isStreamAlive => false;
+  bool get isListening => false;
+  Future<bool> isModelDownloaded() async => false;
+  void setCaptureMuted(bool muted, {int unmuteGraceMs = 0}) {}
+  void updateCallbacks({void Function(String, bool)? onResult, void Function(String)? onError}) {}
+  Future<bool> startListening({required void Function(String, bool) onResult, void Function(String)? onError}) async => false;
+  Future<void> stopListening() async {}
+  Future<void> deleteModel() async {}
+  void cancelDownload() {}
+}
 
 List<dynamic>? _decodeOfflineQuranGzip(Uint8List compressed) {
   final rawBytes = gzip.decode(compressed);
@@ -764,13 +779,13 @@ class _QuranScreenState extends State<QuranScreen> {
   bool _speechIsTransitioning = false;
   bool _speechUseSystemLocale = false;
   DateTime? _lastListenStartedAt;
-  bool _reciteUseLocalAsr = true;
+  bool _reciteUseLocalAsr = false;
   bool _localAsrDownloaded = false;
   bool _localAsrActive = false;
   bool _localAsrDownloading = false;
   double _localAsrDownloadProgress = 0.0;
   int _localAsrReceivedBytes = 0;
-  int _localAsrTotalBytes = OfflineQuranAsrService.totalModelBytes;
+  int _localAsrTotalBytes = _LiteNoopOfflineAsr.totalModelBytes;
   String? _localAsrStatusMsg;
   _ReciteEngineState _reciteEngineState = _ReciteEngineState.idle;
   int _reciteMistakeStreak = 0;
@@ -1262,7 +1277,7 @@ class _QuranScreenState extends State<QuranScreen> {
     final savedAudioRate = (prefs.getDouble(_prefReciteAudioRate) ?? 1.0).clamp(0.75, 1.25);
     final savedPreferOffline = prefs.getBool(_prefRecitePreferOffline) ?? false;
     final savedFullAyahMistake = prefs.getBool(_prefReciteFullAyahOnMistake) ?? false;
-    final savedUseLocalAsr = prefs.getBool(_prefReciteUseLocalAsr) ?? true;
+    final savedUseLocalAsr = false;
 
     final rawHighlights = prefs.getString(_prefHighlights);
     if (rawHighlights != null && rawHighlights.isNotEmpty) {
@@ -1460,7 +1475,7 @@ Future<bool> _hasInternetConnection() async {
             _reciteExpectedWords.isEmpty ? '' : _reciteExpectedWords[safeIdx];
         if (!isTalqeen &&
             _reciteAutoResumeAfterCorrect &&
-            OfflineQuranAsrService.instance.isStreamAlive &&
+            _LiteNoopOfflineAsr.instance.isStreamAlive &&
             _reciteUseLocalAsr) {
           // في وضع الطيران مع النموذج المحلي: نبّه المستخدم بالكلمة الحمراء وواصل الاستماع فوراً بلا تعليق!
           _speechConsumedTokenCount = 0;
@@ -1590,7 +1605,7 @@ Future<bool> _hasInternetConnection() async {
         final bool isTalqeen = _reciteScopeMode == _ReciteScopeMode.talqeen;
         if (!isTalqeen &&
             _reciteAutoResumeAfterCorrect &&
-            OfflineQuranAsrService.instance.isStreamAlive &&
+            _LiteNoopOfflineAsr.instance.isStreamAlive &&
             _reciteUseLocalAsr) {
           _speechConsumedTokenCount = 0;
           _speechAyahBaseMatched = _reciteMatchedCount;
@@ -1736,7 +1751,7 @@ Future<bool> _hasInternetConnection() async {
         _reciteRevealedIndices.clear();
         _speechConsumedTokenCount = 0;
         _speechAyahBaseMatched = 0;
-        if (OfflineQuranAsrService.instance.isStreamAlive && _reciteUseLocalAsr) {
+        if (_LiteNoopOfflineAsr.instance.isStreamAlive && _reciteUseLocalAsr) {
           _localAsrActive = true;
           _transitionReciteState(
             _ReciteEngineState.listening,
@@ -1745,7 +1760,7 @@ Future<bool> _hasInternetConnection() async {
           return;
         }
         if (_reciteUseLocalAsr &&
-            await OfflineQuranAsrService.instance.isModelDownloaded()) {
+            await _LiteNoopOfflineAsr.instance.isModelDownloaded()) {
           _localAsrDownloaded = true;
           if (!mounted || !_isReciteMode || _reciteUserPaused) return;
           await _beginSpeechListen(isRestart: false);
@@ -1775,7 +1790,7 @@ Future<bool> _hasInternetConnection() async {
       });
       if (autoResume) {
         // عودة فورية لنفس جلسة الاستماع المحلية بلا إعادة تشغيل الميكروفون!
-        if (OfflineQuranAsrService.instance.isStreamAlive && _reciteUseLocalAsr) {
+        if (_LiteNoopOfflineAsr.instance.isStreamAlive && _reciteUseLocalAsr) {
           _localAsrActive = true;
           _speechConsumedTokenCount = 0;
           _speechAyahBaseMatched = _reciteMatchedCount;
@@ -1790,7 +1805,7 @@ Future<bool> _hasInternetConnection() async {
           statusMsg: 'انتهى التصحيح — جاري متابعة الاستماع...',
         );
         if (_reciteUseLocalAsr &&
-            await OfflineQuranAsrService.instance.isModelDownloaded()) {
+            await _LiteNoopOfflineAsr.instance.isModelDownloaded()) {
           if (!mounted || !_isReciteMode || _reciteUserPaused) return;
           await _beginSpeechListen(isRestart: true);
         } else {
@@ -1870,7 +1885,7 @@ Future<bool> _hasInternetConnection() async {
   }
 
   Future<void> _refreshLocalAsrAvailability() async {
-    final ready = await OfflineQuranAsrService.instance.isModelDownloaded();
+    final ready = await _LiteNoopOfflineAsr.instance.isModelDownloaded();
     if (!mounted) return;
     setState(() {
       _localAsrDownloaded = ready;
@@ -1897,26 +1912,11 @@ Future<bool> _hasInternetConnection() async {
       _localAsrDownloading = true;
       _localAsrDownloadProgress = 0.0;
       _localAsrReceivedBytes = 0;
-      _localAsrTotalBytes = OfflineQuranAsrService.totalModelBytes;
+      _localAsrTotalBytes = _LiteNoopOfflineAsr.totalModelBytes;
       _localAsrStatusMsg = 'جاري الاتصال لتحميل النموذج القرآني...';
     });
 
-    final ok = await OfflineQuranAsrService.instance.downloadModel(
-      onProgress: (p) {
-        syncUi(() {
-          _localAsrDownloadProgress = p.progress;
-          _localAsrReceivedBytes = p.receivedBytes;
-          _localAsrTotalBytes = p.totalBytes;
-          _localAsrStatusMsg = p.statusLabel;
-        });
-      },
-      onError: (msg) {
-        syncUi(() {
-          _localAsrStatusMsg = msg;
-        });
-      },
-    );
-
+    const bool ok = false;
     syncUi(() {
       _localAsrDownloading = false;
       if (ok) {
@@ -1958,7 +1958,7 @@ Future<bool> _hasInternetConnection() async {
         child: AlertDialog(
           title: const Text('حذف نموذج التسميع بدون نت؟'),
           content: Text(
-            'سيتم تحرير ~${_toArabicDigits(OfflineQuranAsrService.totalModelMb.round())} ميجابايت من مساحة الهاتف، وسيستمر التسميع بالوضع القياسي عبر الإنترنت. يمكنك إعادة تحميله متى شئت.',
+            'سيتم تحرير ~${_toArabicDigits(_LiteNoopOfflineAsr.totalModelMb.round())} ميجابايت من مساحة الهاتف، وسيستمر التسميع بالوضع القياسي عبر الإنترنت. يمكنك إعادة تحميله متى شئت.',
           ),
           actions: [
             TextButton(
@@ -1977,7 +1977,7 @@ Future<bool> _hasInternetConnection() async {
       ),
     );
     if (confirmed != true) return;
-    await OfflineQuranAsrService.instance.deleteModel();
+    await _LiteNoopOfflineAsr.instance.deleteModel();
     if (!mounted) return;
     setState(() {
       _localAsrDownloaded = false;
@@ -2053,14 +2053,14 @@ Future<bool> _hasInternetConnection() async {
     }
 
     // بوابة كتم/استئناف فورية لنفس جلسة الميكروفون المحلية (صفر إطفاء/إعادة تشغيل!)
-    if (OfflineQuranAsrService.instance.isStreamAlive) {
+    if (_LiteNoopOfflineAsr.instance.isStreamAlive) {
       if (next == _ReciteEngineState.listening) {
         final int graceMs =
             (prev == _ReciteEngineState.talqeenPlaying ||
                     prev == _ReciteEngineState.correctingMistake)
                 ? 320
                 : 120;
-        OfflineQuranAsrService.instance.setCaptureMuted(
+        _LiteNoopOfflineAsr.instance.setCaptureMuted(
           false,
           unmuteGraceMs: graceMs,
         );
@@ -2068,7 +2068,7 @@ Future<bool> _hasInternetConnection() async {
             DateTime.now().add(Duration(milliseconds: graceMs + 180));
         _localAsrActive = true;
       } else {
-        OfflineQuranAsrService.instance.setCaptureMuted(true);
+        _LiteNoopOfflineAsr.instance.setCaptureMuted(true);
       }
     }
 
@@ -2493,15 +2493,15 @@ Future<bool> _hasInternetConnection() async {
     });
 
     if (!autoStartListen) {
-      if (OfflineQuranAsrService.instance.isStreamAlive) {
-        OfflineQuranAsrService.instance.setCaptureMuted(true);
+      if (_LiteNoopOfflineAsr.instance.isStreamAlive) {
+        _LiteNoopOfflineAsr.instance.setCaptureMuted(true);
       }
       return;
     }
 
     if (isTalqeenMode) {
       // في التلقين مع البث المحلي: اكتم البوابة فقط دون إغلاق جلسة الميكروفون!
-      if (OfflineQuranAsrService.instance.isStreamAlive) {
+      if (_LiteNoopOfflineAsr.instance.isStreamAlive) {
         _transitionReciteState(
           _ReciteEngineState.talqeenPlaying,
           statusMsg:
@@ -2525,7 +2525,7 @@ Future<bool> _hasInternetConnection() async {
 
     // إذا كان النموذج القرآني المحلي محمّلاً ومفعلاً، ابدأ/استأنف نفس الجلسة فوراً!
     final bool localReady =
-        _reciteUseLocalAsr && await OfflineQuranAsrService.instance.isModelDownloaded();
+        _reciteUseLocalAsr && await _LiteNoopOfflineAsr.instance.isModelDownloaded();
     if (!mounted || !_isReciteMode || mySession != _reciteSessionId) return;
     if (localReady) {
       _localAsrDownloaded = true;
@@ -2554,13 +2554,13 @@ Future<bool> _hasInternetConnection() async {
 
     // 1) المسار الأسرع والأكثر استقراراً: إعادة فتح بوابة نفس جلسة البث المحلي بدون إغلاق الميكروفون!
     final bool canUseLocal =
-        _reciteUseLocalAsr && await OfflineQuranAsrService.instance.isModelDownloaded();
+        _reciteUseLocalAsr && await _LiteNoopOfflineAsr.instance.isModelDownloaded();
     if (!mounted || !_isReciteMode || mySession != _reciteSessionId) {
       _speechIsTransitioning = false;
       return;
     }
 
-    if (canUseLocal && OfflineQuranAsrService.instance.isStreamAlive) {
+    if (canUseLocal && _LiteNoopOfflineAsr.instance.isStreamAlive) {
       _localAsrDownloaded = true;
       _localAsrActive = true;
       _speechConsumedTokenCount = 0;
@@ -2569,7 +2569,7 @@ Future<bool> _hasInternetConnection() async {
         _reciteMistakeWordIndex = null;
         _reciteRestartAttempts = 0;
       }
-      OfflineQuranAsrService.instance.updateCallbacks(
+      _LiteNoopOfflineAsr.instance.updateCallbacks(
         onResult: _onLocalAsrTranscript,
         onError: _onLocalAsrError,
       );
@@ -2610,7 +2610,7 @@ Future<bool> _hasInternetConnection() async {
         statusMsg: 'جاري تجهيز المحرك القرآني بدون نت...',
       );
 
-      final started = await OfflineQuranAsrService.instance.startListening(
+      final started = await _LiteNoopOfflineAsr.instance.startListening(
         onResult: _onLocalAsrTranscript,
         onError: _onLocalAsrError,
       );
@@ -3117,7 +3117,7 @@ Future<bool> _hasInternetConnection() async {
     final bool useSnippet = !_reciteFullAyahOnMistake && total >= 8;
 
     // في البث المحلي نكتم بوابة الميكروفون فقط ونُبقيه مفتوحاً ليعود في 0ms دون busy!
-    if (!OfflineQuranAsrService.instance.isStreamAlive) {
+    if (!_LiteNoopOfflineAsr.instance.isStreamAlive) {
       _speechIsTransitioning = true;
       try {
         await _speech.stop();
@@ -3198,11 +3198,11 @@ Future<bool> _hasInternetConnection() async {
     if (!mounted || completed == null) return;
 
     final bool keepLocalStreamAlive =
-        OfflineQuranAsrService.instance.isStreamAlive &&
+        _LiteNoopOfflineAsr.instance.isStreamAlive &&
         _reciteScopeMode != _ReciteScopeMode.ayahByAyah;
     if (keepLocalStreamAlive) {
       // اكتم البوابة مؤقتاً بدل إغلاق الميكروفون وإعادة فتحه
-      OfflineQuranAsrService.instance.setCaptureMuted(true);
+      _LiteNoopOfflineAsr.instance.setCaptureMuted(true);
     } else {
       try {
         await _speech.stop();
@@ -3639,168 +3639,6 @@ Future<bool> _hasInternetConnection() async {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        // بطاقة التسميع بدون نت (تحميل النموذج القرآني لمرة واحدة من داخل التطبيق)
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: _localAsrDownloaded
-                                ? teal.withOpacity(isDark ? 0.16 : 0.08)
-                                : (isDark
-                                    ? Colors.white.withOpacity(0.05)
-                                    : const Color(0xFFF3F8F6)),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: _localAsrDownloaded
-                                  ? teal.withOpacity(0.42)
-                                  : sub.withOpacity(0.22),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    _localAsrDownloaded
-                                        ? Icons.offline_pin_rounded
-                                        : Icons.download_for_offline_rounded,
-                                    color: _localAsrDownloaded ? teal : primary,
-                                    size: 21,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      _localAsrDownloaded
-                                          ? 'التسميع بدون نت مفعّل ✓'
-                                          : 'التسميع بدون نت (نموذج قرآني مدمج)',
-                                      style: AppTheme.resolveFontStyle(
-                                        widget.fontFamily,
-                                        fontSize: 12.8,
-                                        fontWeight: FontWeight.bold,
-                                        color: _localAsrDownloaded ? teal : ink,
-                                      ),
-                                    ),
-                                  ),
-                                  if (_localAsrDownloaded && !_localAsrDownloading)
-                                    IconButton(
-                                      visualDensity: VisualDensity.compact,
-                                      tooltip: 'حذف النموذج لتوفير المساحة',
-                                      icon: Icon(
-                                        Icons.delete_outline_rounded,
-                                        size: 19,
-                                        color: sub,
-                                      ),
-                                      onPressed: () =>
-                                          unawaited(_confirmDeleteLocalAsr(ctx, setSheetState)),
-                                    ),
-                                ],
-                              ),
-                              if (_localAsrDownloading) ...[
-                                const SizedBox(height: 8),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: LinearProgressIndicator(
-                                    value: _localAsrDownloadProgress > 0
-                                        ? _localAsrDownloadProgress
-                                        : null,
-                                    minHeight: 7,
-                                    backgroundColor: teal.withOpacity(0.16),
-                                    valueColor:
-                                        const AlwaysStoppedAnimation<Color>(teal),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '${(_localAsrReceivedBytes / (1024 * 1024)).toStringAsFixed(1)} / ${(_localAsrTotalBytes / (1024 * 1024)).toStringAsFixed(0)} ميجا (${(_localAsrDownloadProgress * 100).round()}%)',
-                                        style: AppTheme.resolveFontStyle(
-                                          widget.fontFamily,
-                                          fontSize: 11.2,
-                                          color: sub,
-                                        ),
-                                      ),
-                                    ),
-                                    TextButton(
-                                      style: TextButton.styleFrom(
-                                        visualDensity: VisualDensity.compact,
-                                        foregroundColor: Colors.redAccent,
-                                      ),
-                                      onPressed: () {
-                                        OfflineQuranAsrService.instance
-                                            .cancelDownload();
-                                      },
-                                      child: const Text('إلغاء'),
-                                    ),
-                                  ],
-                                ),
-                              ] else if (_localAsrDownloaded) ...[
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        _reciteUseLocalAsr
-                                            ? 'يعمل داخل التطبيق دون أي إعدادات هاتف.'
-                                            : 'مُحمّل — تم التبديل للوضع القياسي مؤقتاً.',
-                                        style: AppTheme.resolveFontStyle(
-                                          widget.fontFamily,
-                                          fontSize: 11.2,
-                                          color: sub,
-                                        ),
-                                      ),
-                                    ),
-                                    Switch.adaptive(
-                                      activeColor: teal,
-                                      value: _reciteUseLocalAsr,
-                                      onChanged: (v) {
-                                        setState(() => _reciteUseLocalAsr = v);
-                                        setSheetState(() {});
-                                        unawaited(_persistRecitePrefs());
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ] else ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  _localAsrStatusMsg ??
-                                      'يُحمَّل مرة واحدة (~${_toArabicDigits(OfflineQuranAsrService.totalModelMb.round())} ميجا) ثم يعمل للأبد بدون نت ولا يحتاج إعدادات سامسونج أو Google.',
-                                  style: AppTheme.resolveFontStyle(
-                                    widget.fontFamily,
-                                    fontSize: 11.2,
-                                    color: sub,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: teal,
-                                    side: const BorderSide(color: teal),
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 9),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(11),
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.download_rounded, size: 18),
-                                  label: Text(
-                                    'تفعيل التسميع بدون نت (تحميل لمرة واحدة)',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 12.2,
-                                      fontWeight: FontWeight.bold,
-                                      color: teal,
-                                    ),
-                                  ),
-                                  onPressed: () =>
-                                      unawaited(_startLocalAsrDownload(setSheetState)),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
                         const SizedBox(height: 14),
                         Text(
                           'اختر الوضع',
@@ -4122,7 +3960,7 @@ Future<bool> _hasInternetConnection() async {
                             child: Text(
                               _localAsrDownloaded
                                   ? 'النموذج القرآني المحلي مُحمّل وجاهز للعمل بدون نت ✓'
-                                  : 'للتسميع بدون نت، اضغط زر «تفعيل التسميع بدون نت» في أعلى هذه النافذة.',
+                                  : 'يعمل التسميع تلقائياً بأخف وأسرع وضع متاح على هاتفك (النسخة الخفيفة ~30 ميجا).',
                               style: AppTheme.resolveFontStyle(
                                 widget.fontFamily,
                                 fontSize: 11.2,
@@ -4152,7 +3990,7 @@ Future<bool> _hasInternetConnection() async {
     _reciteSessionId++;
     final bool wasPlayingCorrection = _reciteCorrectionPlaying;
     try {
-      await OfflineQuranAsrService.instance.stopListening();
+      await _LiteNoopOfflineAsr.instance.stopListening();
     } catch (_) {}
     try {
       await _speech.cancel();
@@ -4726,7 +4564,7 @@ Future<bool> _hasInternetConnection() async {
     _reciteSessionId++;
     _ayahCompleteSub?.cancel();
     _surahAudioSub?.cancel();
-    unawaited(OfflineQuranAsrService.instance.stopListening());
+    unawaited(_LiteNoopOfflineAsr.instance.stopListening());
     unawaited(_speech.cancel());
     _ayahPlayer.dispose();
     for (final rec in _ayahRecognizers.values) {
@@ -7220,7 +7058,7 @@ Future<bool> _hasInternetConnection() async {
                       onPressed: () async {
                         if (_isReciteListening) {
                           _reciteSessionId++;
-                          if (OfflineQuranAsrService.instance.isStreamAlive) {
+                          if (_LiteNoopOfflineAsr.instance.isStreamAlive) {
                             // كتم فوري لنفس جلسة الميكروفون للاستئناف اللحظي دون busy!
                             _transitionReciteState(
                               _ReciteEngineState.paused,
