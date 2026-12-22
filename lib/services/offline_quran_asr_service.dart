@@ -136,10 +136,13 @@ void _asrIsolateEntry(Map<String, dynamic> initArgs) {
       sherpa_onnx.OfflineStream? stream;
       try {
         final rawBytes = message.pcmData.materialize().asUint8List();
-        final fullSamples = rawBytes.buffer.asFloat32List(
-          rawBytes.offsetInBytes,
+        final alignedBytes = Uint8List.fromList(rawBytes);
+        final int safeCount = math.min(
           message.sampleCount,
+          alignedBytes.lengthInBytes ~/ 4,
         );
+        if (safeCount <= 0) return;
+        final fullSamples = alignedBytes.buffer.asFloat32List(0, safeCount);
         stream = recognizer!.createStream();
         stream.acceptWaveform(samples: fullSamples, sampleRate: 16000);
         recognizer!.decode(stream);
@@ -495,6 +498,13 @@ class OfflineQuranAsrService {
       _mainReceivePort = receivePort;
 
       _workerSub = receivePort.listen((dynamic message) {
+        if (message == null || message is List) {
+          // انتهاء أو خطأ غير متوقع في مسار المعالجة الخلفية
+          _engineReady = false;
+          _inFlightDecodes = 0;
+          if (!completer.isCompleted) completer.complete(false);
+          return;
+        }
         if (message is! Map) return;
         final type = message['type'] as String?;
         if (type == 'ready') {
@@ -532,7 +542,7 @@ class OfflineQuranAsrService {
         }
       });
 
-      final int threads = math.max(1, math.min(4, Platform.numberOfProcessors ~/ 2));
+      final int threads = math.max(1, math.min(2, Platform.numberOfProcessors ~/ 2));
       _workerIsolate = await Isolate.spawn<Map<String, dynamic>>(
         _asrIsolateEntry,
         <String, dynamic>{
@@ -543,6 +553,8 @@ class OfflineQuranAsrService {
           'numThreads': threads,
         },
         errorsAreFatal: false,
+        onError: receivePort.sendPort,
+        onExit: receivePort.sendPort,
       );
 
       return await completer.future.timeout(
