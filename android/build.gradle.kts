@@ -1,5 +1,3 @@
-import com.android.build.api.dsl.LibraryExtension
-
 allprojects {
     repositories {
         google()
@@ -7,32 +5,70 @@ allprojects {
     }
 }
 
-val newBuildDir: Directory =
-    rootProject.layout.buildDirectory
-        .dir("../../build")
-        .get()
+val newBuildDir: Directory = rootProject.layout.buildDirectory.dir("../../build").get()
 rootProject.layout.buildDirectory.value(newBuildDir)
 
 subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
-}
-subprojects {
-    plugins.withId("com.android.library") {
-        val enforceMinSdk: () -> Unit = {
-            extensions.configure<LibraryExtension> {
-                if ((compileSdk ?: 0) < 34) {
-                    compileSdk = 34
+
+    if (project.name != "app") {
+        val fixPluginAndroid = {
+            val androidExt = extensions.findByName("android")
+            if (androidExt != null) {
+                try {
+                    val getCompileSdk = androidExt.javaClass.methods.firstOrNull {
+                        it.name == "getCompileSdk" && it.parameterCount == 0
+                    }
+                    val currentSdk = (getCompileSdk?.invoke(androidExt) as? Number)?.toInt()
+                    if (currentSdk == null || currentSdk < 35) {
+                        val setCompileSdk = androidExt.javaClass.methods.firstOrNull {
+                            it.name == "setCompileSdk" && it.parameterCount == 1 &&
+                                (it.parameterTypes[0] == Int::class.javaObjectType ||
+                                    it.parameterTypes[0] == Int::class.javaPrimitiveType)
+                        }
+                        if (setCompileSdk != null) {
+                            setCompileSdk.invoke(androidExt, 35)
+                        } else {
+                            val setCompileSdkVersion = androidExt.javaClass.methods.firstOrNull {
+                                it.name == "setCompileSdkVersion" && it.parameterCount == 1 &&
+                                    it.parameterTypes[0] == Int::class.javaPrimitiveType
+                            }
+                            setCompileSdkVersion?.invoke(androidExt, 35)
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+
+                try {
+                    val getNs = androidExt.javaClass.methods.firstOrNull {
+                        it.name == "getNamespace" && it.parameterCount == 0
+                    }
+                    val currentNs = getNs?.invoke(androidExt) as? String
+                    if (currentNs.isNullOrBlank()) {
+                        val setNs = androidExt.javaClass.methods.firstOrNull {
+                            it.name == "setNamespace" && it.parameterCount == 1 &&
+                                it.parameterTypes[0] == String::class.java
+                        }
+                        val fallback = project.group.toString()
+                            .takeIf { it.isNotBlank() && it != "unspecified" }
+                            ?: "com.aymen.azkari.${project.name.replace("-", "_")}"
+                        setNs?.invoke(androidExt, fallback)
+                    }
+                } catch (_: Exception) {
                 }
             }
         }
-        if (state.executed) {
-            enforceMinSdk()
-        } else {
-            afterEvaluate { enforceMinSdk() }
+
+        plugins.withId("com.android.library") {
+            fixPluginAndroid()
+            if (!state.executed) {
+                afterEvaluate { fixPluginAndroid() }
+            }
         }
     }
 }
+
 subprojects {
     project.evaluationDependsOn(":app")
 }
