@@ -17,6 +17,7 @@ import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../../services/notification_service.dart';
+import '../../services/offline_quran_asr_service.dart';
 import '../../theme/app_theme.dart';
 
 List<dynamic>? _decodeOfflineQuranGzip(Uint8List compressed) {
@@ -248,6 +249,17 @@ enum _ReciteHideMode {
   const _ReciteHideMode(this.label);
 }
 
+/// قفل حالة واحد (Single State Machine) لإدارة دورة حياة التسميع والتلقين
+/// يمنع تضارب المؤقتات ودورات الإيقاف/التشغيل المتكررة (busy) أثناء الانتقال بين الأوضاع.
+enum _ReciteEngineState {
+  idle,
+  preparing,
+  listening,
+  talqeenPlaying,
+  correctingMistake,
+  paused,
+}
+
 class _QuranScreenState extends State<QuranScreen> {
   static const int _totalPages = 604;
   static const int _maxCachedPages = 120;
@@ -288,7 +300,9 @@ class _QuranScreenState extends State<QuranScreen> {
   static const String _prefReciteTalqeenRepeats = 'quran_recite_talqeen_repeats_v1';
   static const String _prefReciteTalqeenListenOnly = 'quran_recite_talqeen_listen_only_v1';
   static const String _prefReciteAudioRate = 'quran_recite_audio_rate_v1';
-  static const String _prefRecitePreferOffline = 'quran_recite_prefer_offline_v1';
+  static const String _prefRecitePreferOffline = 'quran_recite_prefer_offline_v2';
+  static const String _prefReciteFullAyahOnMistake = 'quran_recite_full_ayah_mistake_v1';
+  static const String _prefReciteUseLocalAsr = 'quran_recite_use_local_asr_v1';
 
   static const String _madinahFontFamily = 'KFGQPCUthmanicHafs';
 
@@ -692,6 +706,8 @@ class _QuranScreenState extends State<QuranScreen> {
   final Set<int> _loadingPages = <int>{};
   final Map<String, TapGestureRecognizer> _ayahRecognizers =
       <String, TapGestureRecognizer>{};
+  final Map<String, TapGestureRecognizer> _wordRecognizers =
+      <String, TapGestureRecognizer>{};
   final Map<String, LongPressGestureRecognizer> _ayahLongRecognizers =
       <String, LongPressGestureRecognizer>{};
   final Map<String, int> _ayahHighlights = <String, int>{};
@@ -739,10 +755,26 @@ class _QuranScreenState extends State<QuranScreen> {
   bool _recitePreferOffline = false;
   double _reciteAudioRate = 1.0;
   Timer? _talqeenPauseTimer;
+  Timer? _correctionClipTimer;
+  bool _reciteFullAyahOnMistake = false;
   int _speechConsumedTokenCount = 0;
   int _speechAyahBaseMatched = 0;
   String? _speechOfflineStatusMsg;
   bool _speechCheckingLocales = false;
+  bool _speechIsTransitioning = false;
+  bool _speechUseSystemLocale = false;
+  DateTime? _lastListenStartedAt;
+  bool _reciteUseLocalAsr = true;
+  bool _localAsrDownloaded = false;
+  bool _localAsrActive = false;
+  bool _localAsrDownloading = false;
+  double _localAsrDownloadProgress = 0.0;
+  int _localAsrReceivedBytes = 0;
+  int _localAsrTotalBytes = OfflineQuranAsrService.totalModelBytes;
+  String? _localAsrStatusMsg;
+  _ReciteEngineState _reciteEngineState = _ReciteEngineState.idle;
+  int _reciteMistakeStreak = 0;
+  DateTime _reciteMistakeFreezeUntil = DateTime.fromMillisecondsSinceEpoch(0);
   final Set<int> _reciteRevealedIndices = <int>{};
   Timer? _reciteRestartTimer;
   final Set<String> _reciteCompletedKeys = <String>{};
@@ -949,6 +981,55 @@ class _QuranScreenState extends State<QuranScreen> {
     return dp[b.length];
   }
 
+  /// هيكل صوتي مبسّط لمطابقة مقيّدة بالقرآن الكريم:
+  /// يعالج فروقات الرسم العثماني وتبدّل الحروف المتقاربة صوتياً في التعرّف الآلي (Whisper Tiny)
+  /// داخل النافذة الضيقة للآية الحالية والآيات التالية فقط.
+  static String _quranPhoneticSkeleton(String normalized) {
+    if (normalized.isEmpty) return '';
+    return normalized
+        .replaceAll('ث', 'س')
+        .replaceAll('ط', 'ت')
+        .replaceAll('ض', 'د')
+        .replaceAll('ظ', 'ذ')
+        .replaceAll('ص', 'س')
+        .replaceAll('ز', 'ذ')
+        .replaceAll('ق', 'ك')
+        .replaceAll('ح', 'ه')
+        .replaceAll('خ', 'ه')
+        .replaceAll('غ', 'ع')
+        .replaceAll('ء', '');
+  }
+
+  /// نسبة تشابه صوتي مقيّدة (0.0 .. 1.0) بين كلمة منطوقة وكلمة قرآنية متوقعة
+  static double _quranPhoneticScore(String spokenRaw, String expectedRaw) {
+    final spokenForms = _normalizeQuranWordForms(spokenRaw);
+    final expectedForms = _normalizeQuranWordForms(expectedRaw);
+    if (spokenForms.isEmpty || expectedForms.isEmpty) return 0.0;
+    double best = 0.0;
+    for (final sf in spokenForms) {
+      final skS = _quranPhoneticSkeleton(sf);
+      for (final ef in expectedForms) {
+        if (sf == ef) return 1.0;
+        final maxLen = math.max(sf.length, ef.length);
+        if (maxLen > 0) {
+          final rawScore = 1.0 - (_editDistance(sf, ef) / maxLen);
+          if (rawScore > best) best = rawScore;
+        }
+        final skE = _quranPhoneticSkeleton(ef);
+        if (skS == skE && skS.length >= 2) {
+          if (0.92 > best) best = 0.92;
+        } else {
+          final skMax = math.max(skS.length, skE.length);
+          if (skMax >= 3) {
+            final skScore = 1.0 - (_editDistance(skS, skE) / skMax) - 0.06;
+            if (skScore > best) best = skScore;
+          }
+        }
+      }
+    }
+    return best.clamp(0.0, 1.0);
+  }
+
   static bool _wordsMatchQuran(String spokenRaw, String expectedRaw) {
     final spokenForms = _normalizeQuranWordForms(spokenRaw);
     final expectedForms = _normalizeQuranWordForms(expectedRaw);
@@ -970,7 +1051,8 @@ class _QuranScreenState extends State<QuranScreen> {
         }
       }
     }
-    return false;
+    // مطابقة صوتية مقيّدة بالرسم القرآني (عتبة عالية لمنع قبول كلمات مختلفة)
+    return _quranPhoneticScore(spokenRaw, expectedRaw) >= 0.78;
   }
 
   _QuranReciter get _currentReciter {
@@ -1179,6 +1261,8 @@ class _QuranScreenState extends State<QuranScreen> {
     final savedTalqeenListenOnly = prefs.getBool(_prefReciteTalqeenListenOnly) ?? false;
     final savedAudioRate = (prefs.getDouble(_prefReciteAudioRate) ?? 1.0).clamp(0.75, 1.25);
     final savedPreferOffline = prefs.getBool(_prefRecitePreferOffline) ?? false;
+    final savedFullAyahMistake = prefs.getBool(_prefReciteFullAyahOnMistake) ?? false;
+    final savedUseLocalAsr = prefs.getBool(_prefReciteUseLocalAsr) ?? true;
 
     final rawHighlights = prefs.getString(_prefHighlights);
     if (rawHighlights != null && rawHighlights.isNotEmpty) {
@@ -1261,6 +1345,8 @@ class _QuranScreenState extends State<QuranScreen> {
       _reciteTalqeenListenOnly = savedTalqeenListenOnly;
       _reciteAudioRate = savedAudioRate;
       _recitePreferOffline = savedPreferOffline;
+      _reciteFullAyahOnMistake = savedFullAyahMistake;
+      _reciteUseLocalAsr = savedUseLocalAsr;
       _playingSurahNumber = activeSurah;
       _isSurahPlaying = activeSurahPlaying;
       _wirdEnabled = wirdEnabled;
@@ -1269,6 +1355,7 @@ class _QuranScreenState extends State<QuranScreen> {
       _prefsLoaded = true;
     });
 
+    unawaited(_refreshLocalAsrAvailability());
     unawaited(_ensurePageLoaded(initialPage));
     if (initialPage + 1 <= _totalPages) unawaited(_ensurePageLoaded(initialPage + 1));
     if (initialPage - 1 >= 1) unawaited(_ensurePageLoaded(initialPage - 1));
@@ -1318,6 +1405,8 @@ Future<bool> _hasInternetConnection() async {
   }
 
   Future<void> _stopAyahPlayback({bool updateUi = true}) async {
+    _correctionClipTimer?.cancel();
+    _correctionClipTimer = null;
     _ayahPlayToken++;
     try {
       await _ayahPlayer.stop();
@@ -1338,6 +1427,8 @@ Future<bool> _hasInternetConnection() async {
   Future<void> _playAyah(
     _QuranAyah ayah, {
     bool keepReciteMode = false,
+    int? snippetStartWordIdx,
+    int? snippetTotalWords,
   }) async {
     final int token = ++_ayahPlayToken;
     if (!keepReciteMode && _isReciteMode) {
@@ -1361,17 +1452,36 @@ Future<bool> _hasInternetConnection() async {
     if (!online) {
       await _stopAyahPlayback();
       if (keepReciteMode) {
+        final bool isTalqeen = _reciteScopeMode == _ReciteScopeMode.talqeen;
         final int safeIdx = _reciteExpectedWords.isEmpty
             ? 0
             : (_reciteMistakeWordIndex ?? 0).clamp(0, _reciteExpectedWords.length - 1);
         final String wordLabel =
             _reciteExpectedWords.isEmpty ? '' : _reciteExpectedWords[safeIdx];
-        setState(() {
-          _reciteCorrectionPlaying = false;
-          _reciteStatusMsg = wordLabel.isNotEmpty
-              ? 'أخطأت عند «$wordLabel» (لا يوجد نت لصوت القارئ)'
-              : 'لا يوجد نت لصوت القارئ — اضغط 🎙️ للمتابعة';
-        });
+        if (!isTalqeen &&
+            _reciteAutoResumeAfterCorrect &&
+            OfflineQuranAsrService.instance.isStreamAlive &&
+            _reciteUseLocalAsr) {
+          // في وضع الطيران مع النموذج المحلي: نبّه المستخدم بالكلمة الحمراء وواصل الاستماع فوراً بلا تعليق!
+          _speechConsumedTokenCount = 0;
+          _speechAyahBaseMatched = _reciteMatchedCount;
+          _transitionReciteState(
+            _ReciteEngineState.listening,
+            statusMsg: wordLabel.isNotEmpty
+                ? 'تنبيه عند «$wordLabel» — أكمل التلاوة (بدون نت)'
+                : 'لا يوجد نت لصوت الشيخ — يتابع الاستماع بدون نت',
+          );
+        } else {
+          _transitionReciteState(
+            _ReciteEngineState.paused,
+            statusMsg: isTalqeen
+                ? 'لا يوجد نت لصوت الشيخ — اضغط 🎙️ للتسميع بدون نت أو أعد الاتصال'
+                : (wordLabel.isNotEmpty
+                    ? 'أخطأت عند «$wordLabel» — لا يوجد نت لصوت القارئ'
+                    : 'لا يوجد نت لصوت القارئ — اضغط 🎙️ للمتابعة'),
+            keepMistakeStop: !isTalqeen,
+          );
+        }
       } else {
         _showNoInternetAudioMessage();
       }
@@ -1432,6 +1542,43 @@ Future<bool> _hasInternetConnection() async {
         throw Exception('تعذر تحميل ملف الصوت من الخادمين');
       }
       if (!mounted || token != _ayahPlayToken) return;
+
+      // تصحيح موضعي للآيات الطويلة: انتقل مباشرة لموضع كلمة الخطأ وشغّل بضع ثوانٍ فقط بدل إعادة الآية كاملة!
+      if (keepReciteMode &&
+          snippetStartWordIdx != null &&
+          snippetTotalWords != null &&
+          snippetTotalWords >= 8) {
+        try {
+          Duration? totalDur = await _ayahPlayer.getDuration();
+          if (totalDur == null || totalDur.inMilliseconds < 1500) {
+            await Future<void>.delayed(const Duration(milliseconds: 350));
+            if (!mounted || token != _ayahPlayToken) return;
+            totalDur = await _ayahPlayer.getDuration();
+          }
+          if (totalDur != null && totalDur.inMilliseconds > 2500) {
+            final double startFrac =
+                ((snippetStartWordIdx - 1).clamp(0, snippetTotalWords - 1)) /
+                    snippetTotalWords;
+            final int seekMs = (totalDur.inMilliseconds * startFrac)
+                .round()
+                .clamp(0, totalDur.inMilliseconds - 1500);
+            if (seekMs > 800) {
+              await _ayahPlayer.seek(Duration(milliseconds: seekMs));
+            }
+            // مدة مناسبة لتغطية كلمتين إلى ثلاث كلمات حول الخطأ
+            final double perWordMs = totalDur.inMilliseconds / snippetTotalWords;
+            final int rawClipMs = (perWordMs * 3.2 / _reciteAudioRate).round();
+            final int clipMs = rawClipMs.clamp(2800, 5600);
+            _correctionClipTimer?.cancel();
+            _correctionClipTimer = Timer(Duration(milliseconds: clipMs), () {
+              if (!mounted || token != _ayahPlayToken) return;
+              unawaited(_finishSnippetCorrectionAndResume(token));
+            });
+          }
+        } catch (_) {}
+      }
+
+      if (!mounted || token != _ayahPlayToken) return;
       setState(() {
         _isAyahLoading = false;
         _isAyahPlaying = true;
@@ -1440,10 +1587,26 @@ Future<bool> _hasInternetConnection() async {
       if (!mounted || token != _ayahPlayToken) return;
       await _stopAyahPlayback();
       if (keepReciteMode) {
-        setState(() {
-          _reciteCorrectionPlaying = false;
-          _reciteStatusMsg = 'تعذر تشغيل صوت التصحيح — اضغط 🎙️ للمحاولة مجدداً';
-        });
+        final bool isTalqeen = _reciteScopeMode == _ReciteScopeMode.talqeen;
+        if (!isTalqeen &&
+            _reciteAutoResumeAfterCorrect &&
+            OfflineQuranAsrService.instance.isStreamAlive &&
+            _reciteUseLocalAsr) {
+          _speechConsumedTokenCount = 0;
+          _speechAyahBaseMatched = _reciteMatchedCount;
+          _transitionReciteState(
+            _ReciteEngineState.listening,
+            statusMsg: 'انقطع صوت التصحيح — يتابع الاستماع بدون نت 🎙️',
+          );
+        } else {
+          _transitionReciteState(
+            _ReciteEngineState.paused,
+            statusMsg: isTalqeen
+                ? 'تعذر تحميل صوت الشيخ — تحقق من الشبكة أو اضغط 🎙️ للتسميع'
+                : 'تعذر تشغيل صوت التصحيح — اضغط 🎙️ للمحاولة مجدداً',
+            keepMistakeStop: !isTalqeen,
+          );
+        }
       } else {
         _showNoInternetAudioMessage(
           'تعذر تحميل صوت الآية الآن. تحقق من جودة الإنترنت وحاول مجدداً.',
@@ -1566,25 +1729,37 @@ Future<bool> _hasInternetConnection() async {
           return;
         }
 
-        // افتح الميكروفون ليردد المستخدم الآية
-        setState(() {
-          _reciteCorrectionPlaying = false;
-          _reciteMistakeStop = false;
-          _talqeenAwaitingRepeat = true;
-          _reciteMatchedCount = 0;
-          _reciteMistakeWordIndex = null;
-          _reciteRevealedIndices.clear();
-          _reciteStatusMsg = 'دورك الآن 🎙️ ردّد الآية';
-        });
+        // افتح الميكروفون ليردد المستخدم الآية (عبر نفس جلسة البث المحلي إن كانت مفتوحة!)
+        _talqeenAwaitingRepeat = true;
+        _reciteMatchedCount = 0;
+        _reciteMistakeWordIndex = null;
+        _reciteRevealedIndices.clear();
+        _speechConsumedTokenCount = 0;
+        _speechAyahBaseMatched = 0;
+        if (OfflineQuranAsrService.instance.isStreamAlive && _reciteUseLocalAsr) {
+          _localAsrActive = true;
+          _transitionReciteState(
+            _ReciteEngineState.listening,
+            statusMsg: 'دورك الآن 🎙️ (بدون نت) ردّد الآية',
+          );
+          return;
+        }
+        if (_reciteUseLocalAsr &&
+            await OfflineQuranAsrService.instance.isModelDownloaded()) {
+          _localAsrDownloaded = true;
+          if (!mounted || !_isReciteMode || _reciteUserPaused) return;
+          await _beginSpeechListen(isRestart: false);
+          return;
+        }
         final ready = await _ensureSpeechReady();
         if (!mounted || !_isReciteMode || _reciteUserPaused) return;
         if (ready) {
           await _beginSpeechListen(isRestart: false);
         } else {
-          setState(() {
-            _isReciteListening = false;
-            _reciteStatusMsg = 'تعذر تشغيل الميكروفون — اضغط 🎙️ أو فعّل الاستماع فقط';
-          });
+          _transitionReciteState(
+            _ReciteEngineState.paused,
+            statusMsg: 'تعذر تشغيل الميكروفون — اضغط 🎙️ أو فعّل الاستماع فقط',
+          );
         }
         return;
       }
@@ -1593,20 +1768,40 @@ Future<bool> _hasInternetConnection() async {
       final bool autoResume =
           _reciteAutoResumeAfterCorrect && _isReciteMode && !_reciteUserPaused;
       setState(() {
-        _reciteCorrectionPlaying = false;
         _playingAyahKey = null;
         _playingAyah = null;
         _isAyahPlaying = false;
         _isAyahLoading = false;
-        if (autoResume) {
-          _reciteMistakeStop = false;
-          _reciteStatusMsg = 'انتهى التصحيح — استعد، جاري متابعة الاستماع...';
-        } else {
-          _reciteStatusMsg = 'انتهى التصحيح — اضغط 🎙️ لإعادة التسميع';
-        }
       });
       if (autoResume) {
-        _scheduleAutoRestartListen(delayMs: 420);
+        // عودة فورية لنفس جلسة الاستماع المحلية بلا إعادة تشغيل الميكروفون!
+        if (OfflineQuranAsrService.instance.isStreamAlive && _reciteUseLocalAsr) {
+          _localAsrActive = true;
+          _speechConsumedTokenCount = 0;
+          _speechAyahBaseMatched = _reciteMatchedCount;
+          _transitionReciteState(
+            _ReciteEngineState.listening,
+            statusMsg: 'انتهى التصحيح — أكمل من مكانك 🎙️',
+          );
+          return;
+        }
+        _transitionReciteState(
+          _ReciteEngineState.preparing,
+          statusMsg: 'انتهى التصحيح — جاري متابعة الاستماع...',
+        );
+        if (_reciteUseLocalAsr &&
+            await OfflineQuranAsrService.instance.isModelDownloaded()) {
+          if (!mounted || !_isReciteMode || _reciteUserPaused) return;
+          await _beginSpeechListen(isRestart: true);
+        } else {
+          _scheduleAutoRestartListen(delayMs: 360);
+        }
+      } else {
+        _transitionReciteState(
+          _ReciteEngineState.paused,
+          statusMsg: 'انتهى التصحيح — اضغط 🎙️ لإعادة التسميع',
+          keepMistakeStop: true,
+        );
       }
       return;
     }
@@ -1670,6 +1865,130 @@ Future<bool> _hasInternetConnection() async {
     await prefs.setBool(_prefReciteTalqeenListenOnly, _reciteTalqeenListenOnly);
     await prefs.setDouble(_prefReciteAudioRate, _reciteAudioRate);
     await prefs.setBool(_prefRecitePreferOffline, _recitePreferOffline);
+    await prefs.setBool(_prefReciteFullAyahOnMistake, _reciteFullAyahOnMistake);
+    await prefs.setBool(_prefReciteUseLocalAsr, _reciteUseLocalAsr);
+  }
+
+  Future<void> _refreshLocalAsrAvailability() async {
+    final ready = await OfflineQuranAsrService.instance.isModelDownloaded();
+    if (!mounted) return;
+    setState(() {
+      _localAsrDownloaded = ready;
+      if (ready && _localAsrStatusMsg == null) {
+        _localAsrStatusMsg = 'يعمل بدون نت ✓';
+      }
+    });
+  }
+
+  Future<void> _startLocalAsrDownload(
+    void Function(VoidCallback) setSheetState,
+  ) async {
+    if (_localAsrDownloading) return;
+    void syncUi(VoidCallback fn) {
+      if (mounted) {
+        setState(fn);
+      }
+      try {
+        setSheetState(() {});
+      } catch (_) {}
+    }
+
+    syncUi(() {
+      _localAsrDownloading = true;
+      _localAsrDownloadProgress = 0.0;
+      _localAsrReceivedBytes = 0;
+      _localAsrTotalBytes = OfflineQuranAsrService.totalModelBytes;
+      _localAsrStatusMsg = 'جاري الاتصال لتحميل النموذج القرآني...';
+    });
+
+    final ok = await OfflineQuranAsrService.instance.downloadModel(
+      onProgress: (p) {
+        syncUi(() {
+          _localAsrDownloadProgress = p.progress;
+          _localAsrReceivedBytes = p.receivedBytes;
+          _localAsrTotalBytes = p.totalBytes;
+          _localAsrStatusMsg = p.statusLabel;
+        });
+      },
+      onError: (msg) {
+        syncUi(() {
+          _localAsrStatusMsg = msg;
+        });
+      },
+    );
+
+    syncUi(() {
+      _localAsrDownloading = false;
+      if (ok) {
+        _localAsrDownloaded = true;
+        _reciteUseLocalAsr = true;
+        _localAsrDownloadProgress = 1.0;
+        _localAsrStatusMsg = 'تم التفعيل بنجاح — يعمل الآن بدون نت ✓';
+      }
+    });
+    if (ok) {
+      unawaited(_persistRecitePrefs());
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: const Color(0xFF0F766E),
+            content: Text(
+              'تم تفعيل التسميع بدون نت بنجاح — لن تحتاج لتحميله مرة أخرى',
+              style: AppTheme.resolveFontStyle(
+                widget.fontFamily,
+                color: Colors.white,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmDeleteLocalAsr(
+    BuildContext ctx,
+    void Function(VoidCallback) setSheetState,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: ctx,
+      builder: (dCtx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('حذف نموذج التسميع بدون نت؟'),
+          content: Text(
+            'سيتم تحرير ~${_toArabicDigits(OfflineQuranAsrService.totalModelMb.round())} ميجابايت من مساحة الهاتف، وسيستمر التسميع بالوضع القياسي عبر الإنترنت. يمكنك إعادة تحميله متى شئت.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dCtx, false),
+              child: const Text('إلغاء'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dCtx, true),
+              child: const Text(
+                'حذف',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    await OfflineQuranAsrService.instance.deleteModel();
+    if (!mounted) return;
+    setState(() {
+      _localAsrDownloaded = false;
+      _localAsrActive = false;
+      _localAsrDownloadProgress = 0.0;
+      _localAsrReceivedBytes = 0;
+      _localAsrStatusMsg = null;
+    });
+    try {
+      setSheetState(() {});
+    } catch (_) {}
   }
 
   void _cancelReciteRestartTimer() {
@@ -1711,9 +2030,92 @@ Future<bool> _hasInternetConnection() async {
     return null;
   }
 
+  /// دالة انتقال مركزية وحيدة لقفل الحالة (Single State Machine)
+  /// تضبط جميع المؤشرات وبوابة كتم الصوت وتجميد عداد الأخطاء في مكان واحد.
+  void _transitionReciteState(
+    _ReciteEngineState next, {
+    String? statusMsg,
+    bool keepMistakeStop = false,
+  }) {
+    final prev = _reciteEngineState;
+    _reciteEngineState = next;
+
+    if (next != _ReciteEngineState.listening) {
+      _cancelReciteRestartTimer();
+      // تجميد عداد الأخطاء فوراً خارج وضع الاستماع الفعلي
+      _reciteMistakeStreak = 0;
+    }
+    if (next == _ReciteEngineState.idle ||
+        next == _ReciteEngineState.paused ||
+        next == _ReciteEngineState.listening) {
+      _cancelTalqeenPauseTimer();
+      _correctionClipTimer?.cancel();
+    }
+
+    // بوابة كتم/استئناف فورية لنفس جلسة الميكروفون المحلية (صفر إطفاء/إعادة تشغيل!)
+    if (OfflineQuranAsrService.instance.isStreamAlive) {
+      if (next == _ReciteEngineState.listening) {
+        final int graceMs =
+            (prev == _ReciteEngineState.talqeenPlaying ||
+                    prev == _ReciteEngineState.correctingMistake)
+                ? 320
+                : 120;
+        OfflineQuranAsrService.instance.setCaptureMuted(
+          false,
+          unmuteGraceMs: graceMs,
+        );
+        _reciteMistakeFreezeUntil =
+            DateTime.now().add(Duration(milliseconds: graceMs + 180));
+        _localAsrActive = true;
+      } else {
+        OfflineQuranAsrService.instance.setCaptureMuted(true);
+      }
+    }
+
+    final bool activeMode = next != _ReciteEngineState.idle;
+    final bool listening = next == _ReciteEngineState.listening;
+    final bool playingAudio = next == _ReciteEngineState.talqeenPlaying ||
+        next == _ReciteEngineState.correctingMistake;
+    final bool paused = next == _ReciteEngineState.paused;
+    final bool mistakeFlag =
+        next == _ReciteEngineState.correctingMistake || keepMistakeStop;
+
+    void applyFlags() {
+      _isReciteMode = activeMode;
+      _isReciteListening = listening;
+      _reciteCorrectionPlaying = playingAudio;
+      _reciteUserPaused = paused;
+      _reciteMistakeStop = mistakeFlag;
+      if (statusMsg != null) {
+        _reciteStatusMsg = statusMsg;
+      }
+    }
+
+    if (mounted) {
+      setState(applyFlags);
+    } else {
+      applyFlags();
+    }
+  }
+
+  void _onLocalAsrTranscript(String text, bool isFinal) {
+    if (!mounted || _reciteEngineState != _ReciteEngineState.listening) return;
+    _processReciteTranscript(text, isFinal: isFinal, fromLocalAsr: true);
+  }
+
+  void _onLocalAsrError(String errMsg) {
+    if (!mounted || _reciteEngineState != _ReciteEngineState.listening) return;
+    setState(() {
+      _reciteStatusMsg = errMsg;
+    });
+  }
+
   void _scheduleAutoRestartListen({int delayMs = 300, String? statusHint}) {
     if (!mounted ||
         !_isReciteMode ||
+        _localAsrActive ||
+        _reciteEngineState != _ReciteEngineState.listening &&
+            _reciteEngineState != _ReciteEngineState.preparing ||
         _reciteUserPaused ||
         _reciteMistakeStop ||
         _reciteCorrectionPlaying ||
@@ -1723,10 +2125,10 @@ Future<bool> _hasInternetConnection() async {
       return;
     }
     if (_reciteRestartAttempts >= 30) {
-      setState(() {
-        _isReciteListening = false;
-        _reciteStatusMsg = 'توقف الميكروفون بعد صمت طويل — اضغط 🎙️ للمتابعة';
-      });
+      _transitionReciteState(
+        _ReciteEngineState.paused,
+        statusMsg: 'توقف الميكروفون بعد صمت طويل — اضغط 🎙️ للمتابعة',
+      );
       return;
     }
     _cancelReciteRestartTimer();
@@ -1738,6 +2140,7 @@ Future<bool> _hasInternetConnection() async {
       if (!mounted ||
           expectedSession != _reciteSessionId ||
           !_isReciteMode ||
+          _localAsrActive ||
           _reciteUserPaused ||
           _reciteMistakeStop ||
           _reciteCorrectionPlaying ||
@@ -1852,6 +2255,28 @@ Future<bool> _hasInternetConnection() async {
     });
   }
 
+  List<_SurahInfo> _surahsOnPage(int page, List<_QuranAyah>? ayahs) {
+    if (ayahs == null || ayahs.isEmpty) {
+      return <_SurahInfo>[_surahForPage(page, ayahs)];
+    }
+    final seen = <int>{};
+    final out = <_SurahInfo>[];
+    for (final a in ayahs) {
+      if (seen.add(a.surahNumber)) {
+        out.add(_surahByNumber(a.surahNumber));
+      }
+    }
+    return out.isEmpty ? <_SurahInfo>[_surahForPage(page, ayahs)] : out;
+  }
+
+  _QuranAyah? _firstAyahOfSurahOnPage(List<_QuranAyah>? ayahs, int surahNum) {
+    if (ayahs == null || ayahs.isEmpty) return null;
+    for (final a in ayahs) {
+      if (a.surahNumber == surahNum) return a;
+    }
+    return ayahs.first;
+  }
+
   List<String> _extractReciteWords(_QuranAyah ayah) {
     final rawTokens = _cleanAyahText(ayah)
         .split(RegExp(r'\s+'))
@@ -1868,7 +2293,23 @@ Future<bool> _hasInternetConnection() async {
       final ok = await _speech.initialize(
         onStatus: (status) {
           if (!mounted || !_isReciteMode) return;
+          if (status == 'listening') {
+            _speechIsTransitioning = false;
+            _lastListenStartedAt = DateTime.now();
+            if (!_isReciteListening && mounted) {
+              setState(() => _isReciteListening = true);
+            }
+            return;
+          }
           if (status == 'done' || status == 'notListening') {
+            // تجاهل الإشعار العابر أثناء إيقاف/بدء جلسة جديدة حتى لا تنقطع الجلسة في حلقة مفرغة!
+            if (_speechIsTransitioning) return;
+            final startedAt = _lastListenStartedAt;
+            if (status == 'notListening' &&
+                startedAt != null &&
+                DateTime.now().difference(startedAt).inMilliseconds < 650) {
+              return;
+            }
             final bool shouldKeepGoing = _reciteAutoRestart &&
                 !_reciteUserPaused &&
                 !_reciteMistakeStop &&
@@ -1878,8 +2319,8 @@ Future<bool> _hasInternetConnection() async {
                     _talqeenAwaitingRepeat);
             if (shouldKeepGoing) {
               _scheduleAutoRestartListen(
-                delayMs: 260,
-                statusHint: 'يواصل الاستماع تلقائياً...',
+                delayMs: 520,
+                statusHint: 'يستمع... أكمل القراءة',
               );
             } else if (_isReciteListening) {
               setState(() => _isReciteListening = false);
@@ -1891,6 +2332,9 @@ Future<bool> _hasInternetConnection() async {
           final msg = err.errorMsg.toLowerCase();
           final bool isFatalPermission = msg.contains('permission');
           final bool isNetworkErr = msg.contains('network');
+          final bool isLanguageErr = msg.contains('language') ||
+              msg.contains('locale') ||
+              msg.contains('not_available');
           final bool isRecoverable = msg.contains('no_match') ||
               msg.contains('speech_timeout') ||
               msg.contains('timeout') ||
@@ -1899,29 +2343,50 @@ Future<bool> _hasInternetConnection() async {
               msg.contains('recognizer') ||
               msg.contains('audio');
 
+          // إذا رفض الجهاز localeId محدد (شائع في بعض هواتف Samsung)، انتقل تلقائياً للغة النظام
+          if (isLanguageErr && !_speechUseSystemLocale) {
+            _speechUseSystemLocale = true;
+            _scheduleAutoRestartListen(
+              delayMs: 420,
+              statusHint: 'جاري تشغيل الميكروفون بالوضع التلقائي...',
+            );
+            return;
+          }
+
+          // إذا فشل وضع الأوفلاين لأن حزمة الجهاز غير محمّلة، تحوّل تلقائياً للاستماع المتصل بصمت
+          if ((isNetworkErr || msg.contains('unavailable')) && _recitePreferOffline) {
+            _recitePreferOffline = false;
+            unawaited(_persistRecitePrefs());
+            _scheduleAutoRestartListen(
+              delayMs: 420,
+              statusHint: 'جاري الاستماع بالوضع التلقائي...',
+            );
+            return;
+          }
+
           if (isRecoverable &&
+              !_speechIsTransitioning &&
               _reciteAutoRestart &&
               !_reciteUserPaused &&
               !_reciteMistakeStop &&
               !_reciteCorrectionPlaying) {
-            final int waitMs = msg.contains('busy') ? 750 : 320;
+            final int waitMs = msg.contains('busy') ? 850 : 480;
             _scheduleAutoRestartListen(
               delayMs: waitMs,
-              statusHint: 'مستمر في الاستماع... اقرأ بهدوء',
+              statusHint: 'يستمع... اقرأ بهدوء',
             );
             return;
           }
 
           String friendly;
           if (isNetworkErr) {
-            friendly = _recitePreferOffline
-                ? 'حزمة العربية أوفلاين غير محمّلة — أوقف وضع «بدون نت» أو حمّلها من الإعدادات'
-                : 'لا يوجد اتصال — حمّل حزمة العربية أوفلاين من إعدادات التسميع';
+            friendly = 'يلزم اتصال إنترنت للاستماع الفوري على هذا الجهاز';
           } else if (isFatalPermission) {
             friendly = 'يرجى السماح بصلاحية الميكروفون للتسميع';
           } else {
-            friendly = 'توقف الاستماع — اضغط 🎙️ للاستمرار';
+            friendly = 'توقف الميكروفون — اضغط 🎙️ للاستمرار';
           }
+          _speechIsTransitioning = false;
           _cancelReciteRestartTimer();
           setState(() {
             _isReciteListening = false;
@@ -1938,16 +2403,25 @@ Future<bool> _hasInternetConnection() async {
       if (ok) {
         try {
           final locales = await _speech.locales();
-          final arSa = locales.where((l) => l.localeId.toLowerCase() == 'ar_sa');
+          final arSa = locales.where(
+            (l) => l.localeId.toLowerCase().replaceAll('-', '_') == 'ar_sa',
+          );
           final anyAr = locales.where(
             (l) => l.localeId.toLowerCase().startsWith('ar'),
           );
           if (arSa.isNotEmpty) {
             _speechLocaleId = arSa.first.localeId;
+            _speechUseSystemLocale = false;
           } else if (anyAr.isNotEmpty) {
             _speechLocaleId = anyAr.first.localeId;
+            _speechUseSystemLocale = false;
+          } else {
+            // لا توجد عربية صريحة في locales() — اترك الخيار التلقائي عند الحاجة مع تجربة ar_SA أولاً
+            _speechLocaleId = 'ar_SA';
           }
-        } catch (_) {}
+        } catch (_) {
+          _speechLocaleId = 'ar_SA';
+        }
       }
       return ok;
     } catch (_) {
@@ -1960,6 +2434,7 @@ Future<bool> _hasInternetConnection() async {
     bool resetProgress = true,
     bool autoStartListen = true,
     bool keepCompletedSet = false,
+    int startWordIdx = 0,
   }) async {
     _cancelReciteRestartTimer();
     _cancelTalqeenPauseTimer();
@@ -1986,10 +2461,11 @@ Future<bool> _hasInternetConnection() async {
       _reciteAyah = ayah;
       _reciteExpectedWords = words;
       if (resetProgress) {
-        _reciteMatchedCount = 0;
+        final int clampedStart = startWordIdx.clamp(0, words.length - 1);
+        _reciteMatchedCount = clampedStart;
         _reciteRevealedIndices.clear();
         _speechConsumedTokenCount = 0;
-        _speechAyahBaseMatched = 0;
+        _speechAyahBaseMatched = clampedStart;
         if (!keepCompletedSet) {
           _reciteCompletedKeys.clear();
         }
@@ -2003,35 +2479,67 @@ Future<bool> _hasInternetConnection() async {
       _reciteRestartAttempts = 0;
       _selectedAyah = null;
       if (!autoStartListen) {
+        _reciteEngineState = _ReciteEngineState.paused;
         _reciteStatusMsg = 'جاهز — اضغط 🎙️ لبدء التسميع';
       } else if (isTalqeenMode) {
+        _reciteEngineState = _ReciteEngineState.talqeenPlaying;
         final recName = _resolveAyahReciter().name;
         _reciteStatusMsg =
             'استمع للتلقين ($recName • ${_toArabicDigits(_reciteTalqeenRepeats)}×)';
       } else {
+        _reciteEngineState = _ReciteEngineState.preparing;
         _reciteStatusMsg = 'جاري تجهيز الميكروفون...';
       }
     });
 
-    if (!autoStartListen) return;
+    if (!autoStartListen) {
+      if (OfflineQuranAsrService.instance.isStreamAlive) {
+        OfflineQuranAsrService.instance.setCaptureMuted(true);
+      }
+      return;
+    }
 
     if (isTalqeenMode) {
-      try {
-        await _speech.stop();
-      } catch (_) {}
+      // في التلقين مع البث المحلي: اكتم البوابة فقط دون إغلاق جلسة الميكروفون!
+      if (OfflineQuranAsrService.instance.isStreamAlive) {
+        _transitionReciteState(
+          _ReciteEngineState.talqeenPlaying,
+          statusMsg:
+              'استمع للتلقين (${_resolveAyahReciter().name} • ${_toArabicDigits(_reciteTalqeenRepeats)}×)',
+        );
+      } else {
+        _localAsrActive = false;
+        _transitionReciteState(
+          _ReciteEngineState.talqeenPlaying,
+          statusMsg:
+              'استمع للتلقين (${_resolveAyahReciter().name} • ${_toArabicDigits(_reciteTalqeenRepeats)}×)',
+        );
+        try {
+          await _speech.stop();
+        } catch (_) {}
+      }
       if (!mounted || !_isReciteMode || mySession != _reciteSessionId) return;
       await _playAyah(ayah, keepReciteMode: true);
+      return;
+    }
+
+    // إذا كان النموذج القرآني المحلي محمّلاً ومفعلاً، ابدأ/استأنف نفس الجلسة فوراً!
+    final bool localReady =
+        _reciteUseLocalAsr && await OfflineQuranAsrService.instance.isModelDownloaded();
+    if (!mounted || !_isReciteMode || mySession != _reciteSessionId) return;
+    if (localReady) {
+      _localAsrDownloaded = true;
+      await _beginSpeechListen(isRestart: false);
       return;
     }
 
     final ready = await _ensureSpeechReady();
     if (!mounted || !_isReciteMode || mySession != _reciteSessionId) return;
     if (!ready) {
-      setState(() {
-        _isReciteListening = false;
-        _reciteUserPaused = true;
-        _reciteStatusMsg = 'تعذر تشغيل الميكروفون — تأكد من منح إذن الصوت';
-      });
+      _transitionReciteState(
+        _ReciteEngineState.paused,
+        statusMsg: 'تعذر تشغيل الميكروفون — تأكد من منح إذن الصوت',
+      );
       return;
     }
 
@@ -2041,16 +2549,98 @@ Future<bool> _hasInternetConnection() async {
   Future<void> _beginSpeechListen({bool isRestart = false}) async {
     if (!mounted || !_isReciteMode || _reciteAyah == null) return;
     _cancelReciteRestartTimer();
+    _speechIsTransitioning = true;
     final int mySession = ++_reciteSessionId;
 
+    // 1) المسار الأسرع والأكثر استقراراً: إعادة فتح بوابة نفس جلسة البث المحلي بدون إغلاق الميكروفون!
+    final bool canUseLocal =
+        _reciteUseLocalAsr && await OfflineQuranAsrService.instance.isModelDownloaded();
+    if (!mounted || !_isReciteMode || mySession != _reciteSessionId) {
+      _speechIsTransitioning = false;
+      return;
+    }
+
+    if (canUseLocal && OfflineQuranAsrService.instance.isStreamAlive) {
+      _localAsrDownloaded = true;
+      _localAsrActive = true;
+      _speechConsumedTokenCount = 0;
+      _speechAyahBaseMatched = _reciteMatchedCount;
+      if (!isRestart) {
+        _reciteMistakeWordIndex = null;
+        _reciteRestartAttempts = 0;
+      }
+      OfflineQuranAsrService.instance.updateCallbacks(
+        onResult: _onLocalAsrTranscript,
+        onError: _onLocalAsrError,
+      );
+      _speechIsTransitioning = false;
+      _transitionReciteState(
+        _ReciteEngineState.listening,
+        statusMsg: _reciteScopeMode == _ReciteScopeMode.talqeen
+            ? 'دورك الآن 🎙️ (بدون نت) ردّد الآية'
+            : 'يستمع بدون نت 🎙️ اقرأ براحتك',
+      );
+      return;
+    }
+
+    // 2) إيقاف أي جلسة احتياطية سابقة قبل فتح جلسة جديدة
     try {
       if (_speech.isListening) {
         await _speech.stop();
-        await Future<void>.delayed(const Duration(milliseconds: 60));
+        await Future<void>.delayed(const Duration(milliseconds: 140));
       }
     } catch (_) {}
 
-    if (!mounted || !_isReciteMode || mySession != _reciteSessionId) return;
+    if (!mounted || !_isReciteMode || mySession != _reciteSessionId) {
+      _speechIsTransitioning = false;
+      return;
+    }
+
+    if (canUseLocal) {
+      _localAsrDownloaded = true;
+      _localAsrActive = true;
+      _speechConsumedTokenCount = 0;
+      _speechAyahBaseMatched = _reciteMatchedCount;
+      if (!isRestart) {
+        _reciteMistakeWordIndex = null;
+        _reciteRestartAttempts = 0;
+      }
+      _transitionReciteState(
+        _ReciteEngineState.preparing,
+        statusMsg: 'جاري تجهيز المحرك القرآني بدون نت...',
+      );
+
+      final started = await OfflineQuranAsrService.instance.startListening(
+        onResult: _onLocalAsrTranscript,
+        onError: _onLocalAsrError,
+      );
+
+      _speechIsTransitioning = false;
+      if (!mounted || mySession != _reciteSessionId) return;
+      if (started) {
+        _transitionReciteState(
+          _ReciteEngineState.listening,
+          statusMsg: _reciteScopeMode == _ReciteScopeMode.talqeen
+              ? 'دورك الآن 🎙️ (بدون نت) ردّد الآية'
+              : 'يستمع بدون نت 🎙️ اقرأ براحتك',
+        );
+        return;
+      }
+      // احتياطي تلقائي صامت إلى speech_to_text عند تعذر المحرك المحلي
+      _localAsrActive = false;
+      final fallbackReady = await _ensureSpeechReady();
+      if (!mounted || !_isReciteMode || mySession != _reciteSessionId) return;
+      if (!fallbackReady) {
+        setState(() {
+          _isReciteListening = false;
+          _reciteUserPaused = true;
+          _reciteStatusMsg = 'تعذر تشغيل الميكروفون — تأكد من منح إذن الصوت';
+        });
+        return;
+      }
+    } else {
+      _localAsrActive = false;
+    }
 
     setState(() {
       _isReciteListening = true;
@@ -2070,53 +2660,63 @@ Future<bool> _hasInternetConnection() async {
               : 'يستمع الآن... اقرأ براحتك');
     });
 
-    Future<bool> startOnce({required bool useOnDevice}) async {
+    final String? preferredLocale =
+        _speechUseSystemLocale ? null : _speechLocaleId;
+
+    Future<void> launchListen({String? locale, required bool forceOnDevice}) async {
+      _lastListenStartedAt = DateTime.now();
       await _speech.listen(
         onResult: (result) {
           if (mySession != _reciteSessionId) return;
           _onSpeechResult(result);
         },
         listenFor: const Duration(seconds: 60),
-        pauseFor: const Duration(seconds: 12),
-        localeId: _speechLocaleId,
-        listenOptions: stt.SpeechListenOptions(
-          listenMode: stt.ListenMode.dictation,
-          partialResults: true,
-          cancelOnError: false,
-          onDevice: useOnDevice,
-          enableHapticFeedback: false,
-        ),
+        pauseFor: const Duration(seconds: 10),
+        localeId: locale,
+        listenOptions: forceOnDevice
+            ? stt.SpeechListenOptions(
+                listenMode: stt.ListenMode.dictation,
+                partialResults: true,
+                cancelOnError: false,
+                onDevice: true,
+                enableHapticFeedback: false,
+              )
+            : stt.SpeechListenOptions(
+                listenMode: stt.ListenMode.dictation,
+                partialResults: true,
+                cancelOnError: false,
+                enableHapticFeedback: false,
+              ),
       );
-      return true;
     }
 
     try {
-      await startOnce(useOnDevice: _recitePreferOffline);
+      await launchListen(
+        locale: preferredLocale,
+        forceOnDevice: _recitePreferOffline,
+      );
+      _speechIsTransitioning = false;
     } catch (_) {
-      if (_recitePreferOffline) {
-        // احتياطي تلقائي إذا لم تكن حزمة الجهاز محمّلة بعد
-        try {
-          await startOnce(useOnDevice: false);
-          if (mounted) {
-            setState(() {
-              _reciteStatusMsg = 'حزمة بدون نت غير متاحة — يعمل بالاستماع المتصل';
-            });
-          }
-          return;
-        } catch (_) {}
-      }
+      // احتياطي ذكي تلقائي (بدون تعقيد للمستخدم): جرّب الوضع القياسي ثم لغة النظام
+      try {
+        _recitePreferOffline = false;
+        await launchListen(locale: preferredLocale, forceOnDevice: false);
+        _speechIsTransitioning = false;
+        return;
+      } catch (_) {}
+      try {
+        _speechUseSystemLocale = true;
+        await launchListen(locale: null, forceOnDevice: false);
+        _speechIsTransitioning = false;
+        return;
+      } catch (_) {}
+
+      _speechIsTransitioning = false;
       if (!mounted || mySession != _reciteSessionId) return;
-      if (_reciteAutoRestart && !_reciteUserPaused && _reciteRestartAttempts < 10) {
-        _scheduleAutoRestartListen(
-          delayMs: 500,
-          statusHint: 'إعادة الاتصال بالميكروفون...',
-        );
-      } else {
-        setState(() {
-          _isReciteListening = false;
-          _reciteStatusMsg = 'تعذر بدء الاستماع — اضغط 🎙️ للمحاولة';
-        });
-      }
+      setState(() {
+        _isReciteListening = false;
+        _reciteStatusMsg = 'تعذر تشغيل الميكروفون — اضغط 🎙️ للمحاولة';
+      });
     }
   }
 
@@ -2136,8 +2736,21 @@ Future<bool> _hasInternetConnection() async {
   }
 
   void _onSpeechResult(SpeechRecognitionResult result) {
+    _processReciteTranscript(
+      result.recognizedWords,
+      isFinal: result.finalResult,
+      fromLocalAsr: false,
+    );
+  }
+
+  void _processReciteTranscript(
+    String recognizedWords, {
+    required bool isFinal,
+    bool fromLocalAsr = false,
+  }) {
     if (!mounted ||
         !_isReciteMode ||
+        _reciteEngineState != _ReciteEngineState.listening ||
         _reciteUserPaused ||
         _reciteMistakeStop ||
         _reciteCorrectionPlaying ||
@@ -2145,14 +2758,20 @@ Future<bool> _hasInternetConnection() async {
       return;
     }
 
-    final spokenTokens = result.recognizedWords
+    final spokenTokens = recognizedWords
         .trim()
         .split(RegExp(r'\s+'))
         .where((w) => _normalizeQuranWordForms(w).isNotEmpty)
         .toList();
 
     if (spokenTokens.isEmpty) {
-      if (result.finalResult) {
+      if (isFinal) {
+        if (fromLocalAsr) {
+          // في البث المحلي المستمر، الصمت بين الآيات طبيعي ولا يتطلب إعادة تشغيل
+          _speechConsumedTokenCount = 0;
+          _speechAyahBaseMatched = _reciteMatchedCount;
+          return;
+        }
         if (_reciteAutoRestart && !_reciteUserPaused) {
           _scheduleAutoRestartListen(
             delayMs: 250,
@@ -2256,6 +2875,7 @@ Future<bool> _hasInternetConnection() async {
       final exp = _reciteExpectedWords[expIdx];
 
       if (_wordsMatchQuran(sp, exp)) {
+        _reciteMistakeStreak = 0;
         spIdx++;
         expIdx++;
         continue;
@@ -2263,6 +2883,7 @@ Future<bool> _hasInternetConnection() async {
 
       // تجاهل تكرار صدى الكلمة السابقة المطابقة
       if (expIdx > 0 && _wordsMatchQuran(sp, _reciteExpectedWords[expIdx - 1])) {
+        _reciteMistakeStreak = 0;
         spIdx++;
         continue;
       }
@@ -2290,10 +2911,81 @@ Future<bool> _hasInternetConnection() async {
         continue;
       }
 
-      // التأكد من الخطأ الفعلي (٣ كلمات لاحقة بلا تطابق أو نهاية جملة نهائية)
+      // استرداد ذكي عند سقوط كلمة قصيرة واحدة من التعرّف الصوتي مع تطابق الكلمتين التاليتين تماماً
+      if (expIdx + 2 < _reciteExpectedWords.length &&
+          spIdx + 1 < spokenTokens.length &&
+          _wordsMatchQuran(sp, _reciteExpectedWords[expIdx + 1]) &&
+          _wordsMatchQuran(spokenTokens[spIdx + 1], _reciteExpectedWords[expIdx + 2])) {
+        spIdx += 2;
+        expIdx += 3;
+        continue;
+      }
+
+      // مزامنة تلقائية ذكية: إذا انتقل القارئ إلى الآية التالية أو التي بعدها رغم عدم تطابق كلمة عابرة، لحقه فوراً!
       final int remainingSpoken = spokenTokens.length - spIdx;
-      final bool isConfirmedWrong = result.finalResult || remainingSpoken >= 3;
+      if (remainingSpoken >= 2 &&
+          (_reciteScopeMode == _ReciteScopeMode.continuous ||
+              _reciteScopeMode == _ReciteScopeMode.fullPage ||
+              _reciteScopeMode == _ReciteScopeMode.guidedFollow) &&
+          _reciteAyah != null) {
+        _QuranAyah? candidate = _findNextAyahInCache(_reciteAyah!);
+        for (int hop = 0; hop < 2 && candidate != null; hop++) {
+          final candWords = _extractReciteWords(candidate);
+          final int candStartSp = _skipOptionalBismillah(spokenTokens, spIdx, candidate);
+          final int available = spokenTokens.length - candStartSp;
+          if (candWords.isNotEmpty && available >= 2) {
+            int matchedPairs = 0;
+            final int checkLen = math.min(2, math.min(available, candWords.length));
+            for (int k = 0; k < checkLen; k++) {
+              if (_wordsMatchQuran(spokenTokens[candStartSp + k], candWords[k])) {
+                matchedPairs++;
+              }
+            }
+            if (matchedPairs == checkLen && checkLen >= 2) {
+              _reciteCompletedKeys.add(_reciteAyah!.key);
+              _reciteAyah = candidate;
+              _reciteExpectedWords = candWords;
+              _reciteMatchedCount = 0;
+              _reciteMistakeWordIndex = null;
+              _reciteRevealedIndices.clear();
+              _speechAyahBaseMatched = 0;
+              _speechConsumedTokenCount = candStartSp;
+              spIdx = candStartSp;
+              expIdx = 0;
+              ayahSwitched = true;
+              stateDirty = true;
+              latestStatus =
+                  'يتابع معك • سورة ${_surahByNumber(candidate.surahNumber).name} آية ${_toArabicDigits(candidate.numberInSurah)}';
+              if (candidate.page != _currentPage) {
+                _jumpToPage(candidate.page);
+              }
+              _prefetchNextPageIfNeeded(candidate);
+              break;
+            }
+          }
+          candidate = _findNextAyahInCache(candidate);
+        }
+        if (expIdx == 0 && ayahSwitched) {
+          continue;
+        }
+      }
+
+      // تجميد احتساب الأخطاء لحظياً بعد انتهاء التلقين/التصحيح لتفادي صدى صوت الشيخ
+      final bool mistakeFrozen =
+          _reciteEngineState != _ReciteEngineState.listening ||
+          DateTime.now().isBefore(_reciteMistakeFreezeUntil);
+      if (mistakeFrozen) {
+        break;
+      }
+
+      // التأكد من الخطأ الفعلي (حارس تتابع الأخطاء لمنع مقاطعة القارئ بسبب مقطع مشوّش عابر)
+      final bool isConfirmedWrong = isFinal || remainingSpoken >= 3;
       if (isConfirmedWrong) {
+        if (fromLocalAsr && !isFinal && _reciteMistakeStreak < 1) {
+          _reciteMistakeStreak++;
+          break;
+        }
+        _reciteMistakeStreak = 0;
         if (_reciteAutoCorrectOnMistake &&
             _reciteScopeMode != _ReciteScopeMode.guidedFollow) {
           if (expIdx > _reciteMatchedCount) {
@@ -2361,7 +3053,12 @@ Future<bool> _hasInternetConnection() async {
                 _jumpToPage(nextAyah.page);
               }
               _prefetchNextPageIfNeeded(nextAyah);
-              if (result.finalResult && _reciteAutoRestart && !_reciteUserPaused) {
+              if (fromLocalAsr) {
+                if (isFinal) {
+                  _speechConsumedTokenCount = 0;
+                  _speechAyahBaseMatched = _reciteMatchedCount;
+                }
+              } else if (isFinal && _reciteAutoRestart && !_reciteUserPaused) {
                 _scheduleAutoRestartListen(delayMs: 220);
               }
               return;
@@ -2373,7 +3070,13 @@ Future<bool> _hasInternetConnection() async {
       return;
     }
 
-    if (result.finalResult && !_reciteMistakeStop) {
+    if (isFinal && !_reciteMistakeStop) {
+      if (fromLocalAsr) {
+        // المقطع المحلي اكتمل: صفّر مؤشر المقطع فقط مع إبقاء الميكروفون متواصلاً تماماً
+        _speechConsumedTokenCount = 0;
+        _speechAyahBaseMatched = _reciteMatchedCount;
+        return;
+      }
       if (_reciteAutoRestart && !_reciteUserPaused) {
         _scheduleAutoRestartListen(
           delayMs: 220,
@@ -2388,28 +3091,56 @@ Future<bool> _hasInternetConnection() async {
     }
   }
 
-  Future<void> _triggerReciteMistakeCorrection(int wrongWordIdx) async {
-    if (!mounted || _reciteAyah == null) return;
-    _cancelReciteRestartTimer();
-    _reciteSessionId++;
+  Future<void> _finishSnippetCorrectionAndResume(int token) async {
+    if (!mounted || token != _ayahPlayToken) return;
     try {
-      await _speech.stop();
+      await _ayahPlayer.stop();
     } catch (_) {}
+    if (!mounted || token != _ayahPlayToken) return;
+    if (_reciteCorrectionPlaying && _isReciteMode) {
+      await _handleAyahCompleted();
+    }
+  }
 
+  Future<void> _triggerReciteMistakeCorrection(int wrongWordIdx) async {
+    if (!mounted ||
+        _reciteAyah == null ||
+        _reciteEngineState != _ReciteEngineState.listening) {
+      return;
+    }
+    _reciteSessionId++;
     final targetAyah = _reciteAyah!;
-    final safeIdx = wrongWordIdx.clamp(0, _reciteExpectedWords.length - 1);
-    final wrongWord = _reciteExpectedWords[safeIdx];
+    final total = _reciteExpectedWords.length;
+    final safeIdx = wrongWordIdx.clamp(0, total - 1);
+    final snippetEnd = math.min(total, safeIdx + 2);
+    final snippetWords = _reciteExpectedWords.sublist(safeIdx, snippetEnd).join(' ');
+    final bool useSnippet = !_reciteFullAyahOnMistake && total >= 8;
 
-    HapticFeedback.heavyImpact();
-    setState(() {
-      _isReciteListening = false;
-      _reciteMistakeStop = true;
-      _reciteMistakeWordIndex = safeIdx;
-      _reciteCorrectionPlaying = true;
-      _reciteStatusMsg = 'خطأ عند «$wrongWord» — استمع للتصحيح (${_resolveAyahReciter().name})';
-    });
+    // في البث المحلي نكتم بوابة الميكروفون فقط ونُبقيه مفتوحاً ليعود في 0ms دون busy!
+    if (!OfflineQuranAsrService.instance.isStreamAlive) {
+      _speechIsTransitioning = true;
+      try {
+        await _speech.stop();
+      } catch (_) {}
+      _speechIsTransitioning = false;
+    }
 
-    await _playAyah(targetAyah, keepReciteMode: true);
+    HapticFeedback.mediumImpact();
+    _reciteMistakeWordIndex = safeIdx;
+    _reciteMatchedCount = safeIdx; // احتفظ بكل الكلمات الصحيحة السابقة باللون الأخضر!
+    _transitionReciteState(
+      _ReciteEngineState.correctingMistake,
+      statusMsg: useSnippet
+          ? 'التصحيح: «$snippetWords» — ثم أكمل من مكانك'
+          : 'التصحيح: «$snippetWords» (${_resolveAyahReciter().name})',
+    );
+
+    await _playAyah(
+      targetAyah,
+      keepReciteMode: true,
+      snippetStartWordIdx: useSnippet ? safeIdx : null,
+      snippetTotalWords: useSnippet ? total : null,
+    );
   }
 
   Future<void> _stepReciteAyah(int delta, {bool autoStartListen = true}) async {
@@ -2462,24 +3193,31 @@ Future<bool> _hasInternetConnection() async {
   }
 
   Future<void> _onReciteAyahCompleted() async {
-    _cancelReciteRestartTimer();
-    _cancelTalqeenPauseTimer();
     final int mySession = ++_reciteSessionId;
-    try {
-      await _speech.stop();
-    } catch (_) {}
     final completed = _reciteAyah;
-    if (!mounted || completed == null || mySession != _reciteSessionId) return;
+    if (!mounted || completed == null) return;
+
+    final bool keepLocalStreamAlive =
+        OfflineQuranAsrService.instance.isStreamAlive &&
+        _reciteScopeMode != _ReciteScopeMode.ayahByAyah;
+    if (keepLocalStreamAlive) {
+      // اكتم البوابة مؤقتاً بدل إغلاق الميكروفون وإعادة فتحه
+      OfflineQuranAsrService.instance.setCaptureMuted(true);
+    } else {
+      try {
+        await _speech.stop();
+      } catch (_) {}
+    }
 
     _reciteCompletedKeys.add(completed.key);
     HapticFeedback.mediumImpact();
 
     if (_reciteScopeMode == _ReciteScopeMode.talqeen) {
-      setState(() {
-        _isReciteListening = false;
-        _talqeenAwaitingRepeat = false;
-        _reciteStatusMsg = 'أحسنت ✓ — ينتقل للآية التالية في التلقين...';
-      });
+      _talqeenAwaitingRepeat = false;
+      _transitionReciteState(
+        _ReciteEngineState.preparing,
+        statusMsg: 'أحسنت ✓ — ينتقل للآية التالية في التلقين...',
+      );
       _talqeenPauseTimer = Timer(const Duration(milliseconds: 550), () {
         if (!mounted || mySession != _reciteSessionId || !_isReciteMode || _reciteUserPaused) {
           return;
@@ -2489,13 +3227,12 @@ Future<bool> _hasInternetConnection() async {
       return;
     }
 
-    // وضع آية بآية: يتوقف بعد إتمام الآية ولا ينتقل تلقائياً
+    // وضع آية بآية: يتوقف مؤقتاً (مع إبقاء الجلسة المحلية مكتومة وجاهزة للعودة الفورية!)
     if (_reciteScopeMode == _ReciteScopeMode.ayahByAyah) {
-      setState(() {
-        _isReciteListening = false;
-        _reciteUserPaused = true;
-        _reciteStatusMsg = 'أتممت الآية ✓ — اضغط التالية أو 🎙️';
-      });
+      _transitionReciteState(
+        _ReciteEngineState.paused,
+        statusMsg: 'أتممت الآية ✓ — اضغط التالية أو 🎙️',
+      );
       return;
     }
 
@@ -2587,6 +3324,119 @@ Future<bool> _hasInternetConnection() async {
     }
   }
 
+  void _openReciteSurahPicker(Color primary) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? const Color(0xFF141D1B) : Colors.white;
+    final ink = isDark ? const Color(0xFFEAF3F0) : const Color(0xFF182421);
+    final sub = isDark ? Colors.white60 : const Color(0xFF5D6D69);
+    const teal = Color(0xFF0F766E);
+    String query = '';
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: sheetBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final trimmed = _stripTashkeel(query).trim();
+            final list = trimmed.isEmpty
+                ? _surahs
+                : _surahs.where((s) =>
+                    s.name.contains(trimmed) ||
+                    s.number.toString() == trimmed).toList();
+            return SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.72,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'اختر سورة لبدء التسميع أو التلقين',
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: ink,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      decoration: InputDecoration(
+                        hintText: 'ابحث باسم السورة أو رقمها...',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        isDense: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onChanged: (v) => setSheetState(() => query = v),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: list.length,
+                        separatorBuilder: (_, __) => Divider(height: 1, color: primary.withOpacity(0.10)),
+                        itemBuilder: (_, idx) {
+                          final s = list[idx];
+                          return ListTile(
+                            dense: true,
+                            leading: CircleAvatar(
+                              radius: 16,
+                              backgroundColor: teal.withOpacity(0.12),
+                              child: Text(
+                                _toArabicDigits(s.number),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: teal,
+                                ),
+                              ),
+                            ),
+                            title: Text(
+                              'سورة ${s.name}',
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 13.8,
+                                fontWeight: FontWeight.w600,
+                                color: ink,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${_toArabicDigits(s.ayahsCount)} آية • صفحة ${_toArabicDigits(s.startPage)}',
+                              style: TextStyle(fontSize: 11, color: sub),
+                            ),
+                            trailing: const Icon(Icons.mic_rounded, color: teal, size: 20),
+                            onTap: () async {
+                              Navigator.pop(ctx);
+                              _jumpToPage(s.startPage);
+                              await _ensurePageLoaded(s.startPage);
+                              final ayahs = _pageMemoryCache[s.startPage];
+                              final target = _firstAyahOfSurahOnPage(ayahs, s.number);
+                              if (target != null && mounted) {
+                                await _startRecitingFromAyah(target);
+                              }
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   void _openReciteSettingsSheet(Color primary, {_QuranAyah? startAyah}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sheetBg = isDark ? const Color(0xFF141D1B) : Colors.white;
@@ -2594,9 +3444,16 @@ Future<bool> _hasInternetConnection() async {
     final sub = isDark ? Colors.white60 : const Color(0xFF5D6D69);
     const teal = Color(0xFF0F766E);
 
+    final pageAyahs = _pageMemoryCache[_currentPage];
+    final pageSurahs = _surahsOnPage(_currentPage, pageAyahs);
+    int selectedSurahNum =
+        startAyah?.surahNumber ?? _reciteAyah?.surahNumber ?? pageSurahs.first.number;
+    bool showAdvanced = false;
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: sheetBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
@@ -2604,20 +3461,27 @@ Future<bool> _hasInternetConnection() async {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final maxH = MediaQuery.of(ctx).size.height * 0.80;
             final ayahReciter = _resolveAyahReciter();
+            final targetStartAyah = startAyah != null && startAyah.surahNumber == selectedSurahNum
+                ? startAyah
+                : _firstAyahOfSurahOnPage(pageAyahs, selectedSurahNum);
+
             return Directionality(
               textDirection: TextDirection.rtl,
               child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+                top: true,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxH),
                   child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Center(
                           child: Container(
-                            width: 42,
+                            width: 40,
                             height: 4,
                             decoration: BoxDecoration(
                               color: sub.withOpacity(0.35),
@@ -2625,7 +3489,7 @@ Future<bool> _hasInternetConnection() async {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         Row(
                           children: [
                             Container(
@@ -2642,7 +3506,7 @@ Future<bool> _hasInternetConnection() async {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'إعدادات التسميع والتلقين',
+                                    'التسميع والتلقين',
                                     style: AppTheme.resolveFontStyle(
                                       widget.fontFamily,
                                       fontSize: 16,
@@ -2651,27 +3515,298 @@ Future<bool> _hasInternetConnection() async {
                                     ),
                                   ),
                                   Text(
-                                    'المعلم للتلقين: ${ayahReciter.name}',
+                                    'جاهز بضغطة واحدة • المعلم: ${ayahReciter.name}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppTheme.resolveFontStyle(
                                       widget.fontFamily,
-                                      fontSize: 11.5,
+                                      fontSize: 11.2,
                                       color: teal,
-                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              icon: Icon(Icons.close_rounded, color: sub),
+                              onPressed: () => Navigator.pop(ctx),
+                            ),
                           ],
+                        ),
+                        if (pageSurahs.length > 1) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            'اختر السورة من هذه الصفحة:',
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: ink,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              for (final s in pageSurahs)
+                                ChoiceChip(
+                                  selected: selectedSurahNum == s.number,
+                                  label: Text(
+                                    'سورة ${s.name}',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 12.2,
+                                      fontWeight: FontWeight.bold,
+                                      color: selectedSurahNum == s.number
+                                          ? Colors.white
+                                          : ink,
+                                    ),
+                                  ),
+                                  selectedColor: primary,
+                                  backgroundColor: primary.withOpacity(0.08),
+                                  onSelected: (_) => setSheetState(() {
+                                    selectedSurahNum = s.number;
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: primary,
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            icon: const Icon(Icons.menu_book_rounded, size: 17),
+                            label: Text(
+                              'اختيار سورة أخرى (من ١١٤ سورة)',
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: primary,
+                              ),
+                            ),
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _openReciteSurahPicker(primary);
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        // زر البدء الرئيسي واضح وفوري بضغطة واحدة
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: teal,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: () async {
+                            Navigator.pop(ctx);
+                            var target = targetStartAyah;
+                            if (target == null) {
+                              await _ensurePageLoaded(_currentPage);
+                              target = _firstAyahOfSurahOnPage(
+                                _pageMemoryCache[_currentPage],
+                                selectedSurahNum,
+                              );
+                            }
+                            if (target != null && mounted) {
+                              await _startRecitingFromAyah(target);
+                            }
+                          },
+                          icon: const Icon(Icons.mic_rounded, size: 22),
+                          label: Text(
+                            _reciteScopeMode == _ReciteScopeMode.talqeen
+                                ? 'ابدأ التلقين الآن'
+                                : (_localAsrDownloaded && _reciteUseLocalAsr
+                                    ? 'ابدأ التسميع بدون نت'
+                                    : 'ابدأ التسميع الآن'),
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        // بطاقة التسميع بدون نت (تحميل النموذج القرآني لمرة واحدة من داخل التطبيق)
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: _localAsrDownloaded
+                                ? teal.withOpacity(isDark ? 0.16 : 0.08)
+                                : (isDark
+                                    ? Colors.white.withOpacity(0.05)
+                                    : const Color(0xFFF3F8F6)),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: _localAsrDownloaded
+                                  ? teal.withOpacity(0.42)
+                                  : sub.withOpacity(0.22),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    _localAsrDownloaded
+                                        ? Icons.offline_pin_rounded
+                                        : Icons.download_for_offline_rounded,
+                                    color: _localAsrDownloaded ? teal : primary,
+                                    size: 21,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _localAsrDownloaded
+                                          ? 'التسميع بدون نت مفعّل ✓'
+                                          : 'التسميع بدون نت (نموذج قرآني مدمج)',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 12.8,
+                                        fontWeight: FontWeight.bold,
+                                        color: _localAsrDownloaded ? teal : ink,
+                                      ),
+                                    ),
+                                  ),
+                                  if (_localAsrDownloaded && !_localAsrDownloading)
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: 'حذف النموذج لتوفير المساحة',
+                                      icon: Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 19,
+                                        color: sub,
+                                      ),
+                                      onPressed: () =>
+                                          unawaited(_confirmDeleteLocalAsr(ctx, setSheetState)),
+                                    ),
+                                ],
+                              ),
+                              if (_localAsrDownloading) ...[
+                                const SizedBox(height: 8),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: LinearProgressIndicator(
+                                    value: _localAsrDownloadProgress > 0
+                                        ? _localAsrDownloadProgress
+                                        : null,
+                                    minHeight: 7,
+                                    backgroundColor: teal.withOpacity(0.16),
+                                    valueColor:
+                                        const AlwaysStoppedAnimation<Color>(teal),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${(_localAsrReceivedBytes / (1024 * 1024)).toStringAsFixed(1)} / ${(_localAsrTotalBytes / (1024 * 1024)).toStringAsFixed(0)} ميجا (${(_localAsrDownloadProgress * 100).round()}%)',
+                                        style: AppTheme.resolveFontStyle(
+                                          widget.fontFamily,
+                                          fontSize: 11.2,
+                                          color: sub,
+                                        ),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      style: TextButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                        foregroundColor: Colors.redAccent,
+                                      ),
+                                      onPressed: () {
+                                        OfflineQuranAsrService.instance
+                                            .cancelDownload();
+                                      },
+                                      child: const Text('إلغاء'),
+                                    ),
+                                  ],
+                                ),
+                              ] else if (_localAsrDownloaded) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        _reciteUseLocalAsr
+                                            ? 'يعمل داخل التطبيق دون أي إعدادات هاتف.'
+                                            : 'مُحمّل — تم التبديل للوضع القياسي مؤقتاً.',
+                                        style: AppTheme.resolveFontStyle(
+                                          widget.fontFamily,
+                                          fontSize: 11.2,
+                                          color: sub,
+                                        ),
+                                      ),
+                                    ),
+                                    Switch.adaptive(
+                                      activeColor: teal,
+                                      value: _reciteUseLocalAsr,
+                                      onChanged: (v) {
+                                        setState(() => _reciteUseLocalAsr = v);
+                                        setSheetState(() {});
+                                        unawaited(_persistRecitePrefs());
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ] else ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  _localAsrStatusMsg ??
+                                      'يُحمَّل مرة واحدة (~${_toArabicDigits(OfflineQuranAsrService.totalModelMb.round())} ميجا) ثم يعمل للأبد بدون نت ولا يحتاج إعدادات سامسونج أو Google.',
+                                  style: AppTheme.resolveFontStyle(
+                                    widget.fontFamily,
+                                    fontSize: 11.2,
+                                    color: sub,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: teal,
+                                    side: const BorderSide(color: teal),
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 9),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(11),
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.download_rounded, size: 18),
+                                  label: Text(
+                                    'تفعيل التسميع بدون نت (تحميل لمرة واحدة)',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 12.2,
+                                      fontWeight: FontWeight.bold,
+                                      color: teal,
+                                    ),
+                                  ),
+                                  onPressed: () =>
+                                      unawaited(_startLocalAsrDownload(setSheetState)),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 14),
                         Text(
-                          'وضع التسميع / التلقين',
+                          'اختر الوضع',
                           style: AppTheme.resolveFontStyle(
                             widget.fontFamily,
-                            fontSize: 13,
+                            fontSize: 12.8,
                             fontWeight: FontWeight.bold,
                             color: ink,
                           ),
@@ -2681,14 +3816,20 @@ Future<bool> _hasInternetConnection() async {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            for (final mode in _ReciteScopeMode.values)
+                            for (final mode in const <_ReciteScopeMode>[
+                              _ReciteScopeMode.continuous,
+                              _ReciteScopeMode.ayahByAyah,
+                              _ReciteScopeMode.talqeen,
+                              _ReciteScopeMode.fullPage,
+                              _ReciteScopeMode.guidedFollow,
+                            ])
                               ChoiceChip(
                                 selected: _reciteScopeMode == mode,
                                 label: Text(
                                   mode.label,
                                   style: AppTheme.resolveFontStyle(
                                     widget.fontFamily,
-                                    fontSize: 12.2,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                     color: _reciteScopeMode == mode ? Colors.white : ink,
                                   ),
@@ -2698,7 +3839,7 @@ Future<bool> _hasInternetConnection() async {
                                 side: BorderSide(
                                   color: _reciteScopeMode == mode
                                       ? teal
-                                      : teal.withOpacity(0.22),
+                                      : teal.withOpacity(0.20),
                                 ),
                                 onSelected: (_) {
                                   setState(() => _reciteScopeMode = mode);
@@ -2708,150 +3849,13 @@ Future<bool> _hasInternetConnection() async {
                               ),
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _reciteScopeMode.desc,
-                          style: AppTheme.resolveFontStyle(
-                            widget.fontFamily,
-                            fontSize: 11.5,
-                            color: teal,
-                          ),
-                        ),
-                        if (_reciteScopeMode == _ReciteScopeMode.talqeen) ...[
-                          const SizedBox(height: 14),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: teal.withOpacity(isDark ? 0.14 : 0.06),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: teal.withOpacity(0.22)),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  'خيارات التلقين (المعلم الصوتي)',
-                                  style: AppTheme.resolveFontStyle(
-                                    widget.fontFamily,
-                                    fontSize: 12.8,
-                                    fontWeight: FontWeight.bold,
-                                    color: ink,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'تكرار الآية بصوت الشيخ:',
-                                  style: AppTheme.resolveFontStyle(
-                                    widget.fontFamily,
-                                    fontSize: 11.5,
-                                    color: sub,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Wrap(
-                                  spacing: 8,
-                                  children: [
-                                    for (final rep in <int>[1, 2, 3, 5])
-                                      ChoiceChip(
-                                        selected: _reciteTalqeenRepeats == rep,
-                                        label: Text(
-                                          '${_toArabicDigits(rep)}×',
-                                          style: AppTheme.resolveFontStyle(
-                                            widget.fontFamily,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            color: _reciteTalqeenRepeats == rep
-                                                ? Colors.white
-                                                : ink,
-                                          ),
-                                        ),
-                                        selectedColor: primary,
-                                        onSelected: (_) {
-                                          setState(() => _reciteTalqeenRepeats = rep);
-                                          setSheetState(() {});
-                                          unawaited(_persistRecitePrefs());
-                                        },
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'سرعة التلاوة:',
-                                  style: AppTheme.resolveFontStyle(
-                                    widget.fontFamily,
-                                    fontSize: 11.5,
-                                    color: sub,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Wrap(
-                                  spacing: 8,
-                                  children: [
-                                    for (final spd in <double>[0.75, 1.0, 1.25])
-                                      ChoiceChip(
-                                        selected: (_reciteAudioRate - spd).abs() < 0.01,
-                                        label: Text(
-                                          spd == 0.75
-                                              ? 'بطيء (0.75×)'
-                                              : spd == 1.0
-                                                  ? 'طبيعي (1×)'
-                                                  : 'أسرع (1.25×)',
-                                          style: AppTheme.resolveFontStyle(
-                                            widget.fontFamily,
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: (_reciteAudioRate - spd).abs() < 0.01
-                                                ? Colors.white
-                                                : ink,
-                                          ),
-                                        ),
-                                        selectedColor: primary,
-                                        onSelected: (_) {
-                                          setState(() => _reciteAudioRate = spd);
-                                          setSheetState(() {});
-                                          unawaited(_persistRecitePrefs());
-                                        },
-                                      ),
-                                  ],
-                                ),
-                                SwitchListTile.adaptive(
-                                  contentPadding: EdgeInsets.zero,
-                                  activeColor: teal,
-                                  title: Text(
-                                    'استماع وترديد بدون ميكروفون',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: ink,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    'يترك مهلة بعد الشيخ لتردد بصوتك ثم ينتقل تلقائياً',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 10.8,
-                                      color: sub,
-                                    ),
-                                  ),
-                                  value: _reciteTalqeenListenOnly,
-                                  onChanged: (v) {
-                                    setState(() => _reciteTalqeenListenOnly = v);
-                                    setSheetState(() {});
-                                    unawaited(_persistRecitePrefs());
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
                         if (_reciteScopeMode != _ReciteScopeMode.guidedFollow) ...[
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 14),
                           Text(
-                            'خيارات إخفاء الكلمات',
+                            'إخفاء النص',
                             style: AppTheme.resolveFontStyle(
                               widget.fontFamily,
-                              fontSize: 13,
+                              fontSize: 12.8,
                               fontWeight: FontWeight.bold,
                               color: ink,
                             ),
@@ -2861,7 +3865,12 @@ Future<bool> _hasInternetConnection() async {
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              for (final hm in _ReciteHideMode.values)
+                              for (final hm in const <_ReciteHideMode>[
+                                _ReciteHideMode.none,
+                                _ReciteHideMode.halfAyah,
+                                _ReciteHideMode.currentAyah,
+                                _ReciteHideMode.fullPage,
+                              ])
                                 ChoiceChip(
                                   selected: _reciteHideMode == hm,
                                   label: Text(
@@ -2878,7 +3887,7 @@ Future<bool> _hasInternetConnection() async {
                                   side: BorderSide(
                                     color: _reciteHideMode == hm
                                         ? primary
-                                        : primary.withOpacity(0.20),
+                                        : primary.withOpacity(0.18),
                                   ),
                                   onSelected: (_) {
                                     setState(() {
@@ -2896,298 +3905,258 @@ Future<bool> _hasInternetConnection() async {
                             ],
                           ),
                         ],
-                        const SizedBox(height: 12),
-                        SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          activeColor: teal,
-                          title: Text(
-                            'إعادة الاستماع تلقائياً عند الصمت',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: ink,
-                            ),
-                          ),
-                          subtitle: Text(
-                            'يبقي الميكروفون متصلاً بسلاسة أثناء التنفس أو الانتقال بين الآيات',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 11,
-                              color: sub,
-                            ),
-                          ),
-                          value: _reciteAutoRestart,
-                          onChanged: (v) {
-                            setState(() => _reciteAutoRestart = v);
-                            setSheetState(() {});
-                            unawaited(_persistRecitePrefs());
-                          },
-                        ),
-                        SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          activeColor: teal,
-                          title: Text(
-                            'التصحيح الصوتي التلقائي عند الخطأ',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: ink,
-                            ),
-                          ),
-                          subtitle: Text(
-                            'عند الإيقاف يظلل الكلمة بالأحمر ويكمل الاستماع دون قطع',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 11,
-                              color: sub,
-                            ),
-                          ),
-                          value: _reciteAutoCorrectOnMistake,
-                          onChanged: (v) {
-                            setState(() => _reciteAutoCorrectOnMistake = v);
-                            setSheetState(() {});
-                            unawaited(_persistRecitePrefs());
-                          },
-                        ),
-                        SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          activeColor: teal,
-                          title: Text(
-                            'إكمال الاستماع تلقائياً بعد التصحيح',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: ink,
-                            ),
-                          ),
-                          value: _reciteAutoResumeAfterCorrect,
-                          onChanged: (v) {
-                            setState(() => _reciteAutoResumeAfterCorrect = v);
-                            setSheetState(() {});
-                            unawaited(_persistRecitePrefs());
-                          },
-                        ),
-                        SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          activeColor: teal,
-                          title: Text(
-                            'تلميح بالحرف الأول للكلمات المخفية',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: ink,
-                            ),
-                          ),
-                          value: _reciteHintFirstLetter,
-                          onChanged: (v) {
-                            setState(() => _reciteHintFirstLetter = v);
-                            setSheetState(() {});
-                            unawaited(_persistRecitePrefs());
-                          },
-                        ),
-                        SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          activeColor: teal,
-                          title: Text(
-                            'تفضيل التسميع بدون نت (على الجهاز)',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: ink,
-                            ),
-                          ),
-                          subtitle: Text(
-                            'يتطلب تحميل حزمة العربية أوفلاين من إعدادات الجهاز أولاً',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 11,
-                              color: sub,
-                            ),
-                          ),
-                          value: _recitePreferOffline,
-                          onChanged: (v) {
-                            setState(() => _recitePreferOffline = v);
-                            setSheetState(() {});
-                            unawaited(_persistRecitePrefs());
-                          },
-                        ),
                         const SizedBox(height: 10),
-                        // بطاقة إرشاد تحميل اللغة العربية للتسميع بدون نت
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: primary.withOpacity(isDark ? 0.14 : 0.06),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: primary.withOpacity(0.22)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(Icons.download_for_offline_rounded, color: primary, size: 20),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      'تشغيل التسميع بدون نت (حزمة اللغة العربية)',
-                                      style: AppTheme.resolveFontStyle(
-                                        widget.fontFamily,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: ink,
-                                      ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => setSheetState(() => showAdvanced = !showAdvanced),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Row(
+                              children: [
+                                Icon(Icons.tune_rounded, size: 18, color: sub),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'خيارات إضافية (اختياري)',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: sub,
                                     ),
                                   ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'لأسباب أمنية لا تسمح أنظمة Android و iOS للتطبيقات بتحميل حزمة الكلام داخل التطبيق مباشرة، وتُحمَّل مرة واحدة من النظام:\n'
-                                '• Android: الإعدادات ← Google أو اللغة والإدخال ← التعرّف على الكلام بدون نت ← العربية.\n'
-                                '• iOS: الإعدادات ← عام ← لوحة المفاتيح ← تفعيل الإملاء ← العربية.',
-                                style: AppTheme.resolveFontStyle(
-                                  widget.fontFamily,
-                                  fontSize: 11,
-                                  height: 1.5,
+                                ),
+                                Icon(
+                                  showAdvanced
+                                      ? Icons.keyboard_arrow_up_rounded
+                                      : Icons.keyboard_arrow_down_rounded,
                                   color: sub,
                                 ),
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: primary,
-                                        side: BorderSide(color: primary.withOpacity(0.5)),
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (showAdvanced) ...[
+                          const Divider(height: 8),
+                          if (_reciteScopeMode != _ReciteScopeMode.guidedFollow) ...[
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                for (final hm in const <_ReciteHideMode>[
+                                  _ReciteHideMode.firstWordOnly,
+                                  _ReciteHideMode.firstTwoWords,
+                                  _ReciteHideMode.halfPage,
+                                ])
+                                  ChoiceChip(
+                                    selected: _reciteHideMode == hm,
+                                    label: Text(
+                                      hm.label,
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 11.5,
+                                        color: _reciteHideMode == hm
+                                            ? Colors.white
+                                            : ink,
                                       ),
-                                      icon: const Icon(Icons.copy_rounded, size: 16),
-                                      label: Text(
-                                        'نسخ رابط الشرح',
-                                        style: AppTheme.resolveFontStyle(
-                                          widget.fontFamily,
-                                          fontSize: 11.2,
-                                          fontWeight: FontWeight.bold,
-                                          color: primary,
-                                        ),
-                                      ),
-                                      onPressed: () {
-                                        Clipboard.setData(
-                                          const ClipboardData(
-                                            text: 'https://support.google.com/android/answer/6088022',
-                                          ),
-                                        );
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(
-                                            behavior: SnackBarBehavior.floating,
-                                            content: Text(
-                                              'تم نسخ رابط شرح Google لتحميل اللغة بدون نت',
-                                              style: AppTheme.resolveFontStyle(
-                                                widget.fontFamily,
-                                                color: Colors.white,
-                                              ),
-                                            ),
-                                          ),
-                                        );
-                                      },
                                     ),
+                                    selectedColor: primary,
+                                    onSelected: (_) {
+                                      setState(() {
+                                        _reciteHideMode = hm;
+                                        _reciteLastNonZeroHideMode = hm;
+                                        _reciteHideWords = true;
+                                        _reciteRevealedIndices.clear();
+                                      });
+                                      setSheetState(() {});
+                                      unawaited(_persistRecitePrefs());
+                                    },
                                   ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: teal,
-                                        side: BorderSide(color: teal.withOpacity(0.5)),
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
-                                      ),
-                                      icon: _speechCheckingLocales
-                                          ? const SizedBox(
-                                              width: 14,
-                                              height: 14,
-                                              child: CircularProgressIndicator(strokeWidth: 2),
-                                            )
-                                          : const Icon(Icons.verified_rounded, size: 16),
-                                      label: Text(
-                                        'فحص العربية',
-                                        style: AppTheme.resolveFontStyle(
-                                          widget.fontFamily,
-                                          fontSize: 11.2,
-                                          fontWeight: FontWeight.bold,
-                                          color: teal,
-                                        ),
-                                      ),
-                                      onPressed: _speechCheckingLocales
-                                          ? null
-                                          : () => unawaited(_checkDeviceArabicSpeech(setSheetState)),
-                                    ),
-                                  ),
-                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          if (_reciteScopeMode == _ReciteScopeMode.talqeen) ...[
+                            Text(
+                              'تكرار الآية بالتلقين وسرعته:',
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: ink,
                               ),
-                              if (_speechOfflineStatusMsg != null) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  _speechOfflineStatusMsg!,
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                for (final rep in <int>[1, 2, 3, 5])
+                                  ChoiceChip(
+                                    selected: _reciteTalqeenRepeats == rep,
+                                    label: Text('${_toArabicDigits(rep)}×'),
+                                    selectedColor: primary,
+                                    onSelected: (_) {
+                                      setState(() => _reciteTalqeenRepeats = rep);
+                                      setSheetState(() {});
+                                      unawaited(_persistRecitePrefs());
+                                    },
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                for (final spd in <double>[0.75, 1.0, 1.25])
+                                  ChoiceChip(
+                                    selected: (_reciteAudioRate - spd).abs() < 0.01,
+                                    label: Text(
+                                      spd == 0.75
+                                          ? 'بطيء'
+                                          : spd == 1.0
+                                              ? 'طبيعي'
+                                              : 'أسرع',
+                                    ),
+                                    selectedColor: primary,
+                                    onSelected: (_) {
+                                      setState(() => _reciteAudioRate = spd);
+                                      setSheetState(() {});
+                                      unawaited(_persistRecitePrefs());
+                                    },
+                                  ),
+                              ],
+                            ),
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              activeColor: teal,
+                              title: Text(
+                                'استماع وترديد بدون ميكروفون',
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 12.5,
+                                  color: ink,
+                                ),
+                              ),
+                              value: _reciteTalqeenListenOnly,
+                              onChanged: (v) {
+                                setState(() => _reciteTalqeenListenOnly = v);
+                                setSheetState(() {});
+                                unawaited(_persistRecitePrefs());
+                              },
+                            ),
+                          ],
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            activeColor: teal,
+                            title: Text(
+                              'إعادة الآية كاملة عند الخطأ (بدل موضع الكلمة)',
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 12.2,
+                                color: ink,
+                              ),
+                            ),
+                            value: _reciteFullAyahOnMistake,
+                            onChanged: (v) {
+                              setState(() => _reciteFullAyahOnMistake = v);
+                              setSheetState(() {});
+                              unawaited(_persistRecitePrefs());
+                            },
+                          ),
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            activeColor: teal,
+                            title: Text(
+                              'التصحيح الصوتي التلقائي عند الخطأ',
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 12.5,
+                                color: ink,
+                              ),
+                            ),
+                            value: _reciteAutoCorrectOnMistake,
+                            onChanged: (v) {
+                              setState(() => _reciteAutoCorrectOnMistake = v);
+                              setSheetState(() {});
+                              unawaited(_persistRecitePrefs());
+                            },
+                          ),
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            activeColor: teal,
+                            title: Text(
+                              'إكمال الاستماع تلقائياً بعد التصحيح',
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 12.5,
+                                color: ink,
+                              ),
+                            ),
+                            value: _reciteAutoResumeAfterCorrect,
+                            onChanged: (v) {
+                              setState(() => _reciteAutoResumeAfterCorrect = v);
+                              setSheetState(() {});
+                              unawaited(_persistRecitePrefs());
+                            },
+                          ),
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            activeColor: teal,
+                            title: Text(
+                              'تلميح بالحرف الأول للكلمات المخفية',
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 12.5,
+                                color: ink,
+                              ),
+                            ),
+                            value: _reciteHintFirstLetter,
+                            onChanged: (v) {
+                              setState(() => _reciteHintFirstLetter = v);
+                              setSheetState(() {});
+                              unawaited(_persistRecitePrefs());
+                            },
+                          ),
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            activeColor: teal,
+                            title: Text(
+                              'تجربة التعرّف المحلي بدون نت (إن وُجدت الحزمة)',
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 12.5,
+                                color: ink,
+                              ),
+                            ),
+                            value: _recitePreferOffline,
+                            onChanged: (v) {
+                              setState(() => _recitePreferOffline = v);
+                              setSheetState(() {});
+                              unawaited(_persistRecitePrefs());
+                            },
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _speechOfflineStatusMsg ??
+                                      'يعمل الاستماع تلقائياً بأفضل وضع متاح على هاتفك.',
                                   style: AppTheme.resolveFontStyle(
                                     widget.fontFamily,
                                     fontSize: 11,
-                                    color: teal,
-                                    fontWeight: FontWeight.w600,
+                                    color: sub,
                                   ),
                                 ),
-                              ],
+                              ),
+                              TextButton(
+                                onPressed: _speechCheckingLocales
+                                    ? null
+                                    : () => unawaited(_checkDeviceArabicSpeech(setSheetState)),
+                                child: const Text('فحص'),
+                              ),
                             ],
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: teal,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            if (startAyah != null) {
-                              unawaited(_startRecitingFromAyah(startAyah));
-                            } else if (!_isReciteMode && _reciteAyah != null) {
-                              unawaited(_startRecitingFromAyah(_reciteAyah!));
-                            } else if (_isReciteMode) {
-                              if (_reciteScopeMode == _ReciteScopeMode.talqeen &&
-                                  !_talqeenAwaitingRepeat &&
-                                  !_reciteCorrectionPlaying &&
-                                  _reciteAyah != null) {
-                                unawaited(_startRecitingFromAyah(_reciteAyah!));
-                              } else if (!_isReciteListening &&
-                                  !_reciteCorrectionPlaying &&
-                                  !_reciteMistakeStop) {
-                                unawaited(_beginSpeechListen());
-                              }
-                            }
-                          },
-                          icon: const Icon(Icons.mic_rounded, size: 20),
-                          label: Text(
-                            startAyah != null
-                                ? (_reciteScopeMode == _ReciteScopeMode.talqeen
-                                    ? 'ابدأ التلقين الآن'
-                                    : 'ابدأ التسميع الآن')
-                                : 'حفظ واستمرار',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -3203,36 +4172,43 @@ Future<bool> _hasInternetConnection() async {
   Future<void> _stopReciting({bool updateUi = true}) async {
     _cancelReciteRestartTimer();
     _cancelTalqeenPauseTimer();
+    _correctionClipTimer?.cancel();
+    _speechIsTransitioning = false;
+    _localAsrActive = false;
     _reciteSessionId++;
+    final bool wasPlayingCorrection = _reciteCorrectionPlaying;
+    try {
+      await OfflineQuranAsrService.instance.stopListening();
+    } catch (_) {}
     try {
       await _speech.cancel();
     } catch (_) {}
-    if (_reciteCorrectionPlaying) {
+    if (wasPlayingCorrection) {
       await _stopAyahPlayback(updateUi: updateUi);
     }
     try {
       await _ayahPlayer.setPlaybackRate(1.0);
     } catch (_) {}
-    if (updateUi && mounted) {
-      setState(() {
-        _isReciteMode = false;
-        _isReciteListening = false;
-        _reciteUserPaused = false;
-        _reciteMistakeStop = false;
-        _reciteCorrectionPlaying = false;
-        _talqeenAwaitingRepeat = false;
-        _talqeenRemainingRepeats = 0;
-        _reciteRestartAttempts = 0;
-        _speechConsumedTokenCount = 0;
-        _speechAyahBaseMatched = 0;
-        _reciteRevealedIndices.clear();
-        _reciteCompletedKeys.clear();
-        _reciteAyah = null;
-        _reciteExpectedWords = const <String>[];
-        _reciteMatchedCount = 0;
-        _reciteMistakeWordIndex = null;
-        _reciteStatusMsg = '';
-      });
+    _talqeenAwaitingRepeat = false;
+    _talqeenRemainingRepeats = 0;
+    _reciteRestartAttempts = 0;
+    _speechConsumedTokenCount = 0;
+    _speechAyahBaseMatched = 0;
+    _reciteRevealedIndices.clear();
+    _reciteCompletedKeys.clear();
+    _reciteAyah = null;
+    _reciteExpectedWords = const <String>[];
+    _reciteMatchedCount = 0;
+    _reciteMistakeWordIndex = null;
+    if (updateUi) {
+      _transitionReciteState(_ReciteEngineState.idle, statusMsg: '');
+    } else {
+      _reciteEngineState = _ReciteEngineState.idle;
+      _isReciteMode = false;
+      _isReciteListening = false;
+      _reciteMistakeStop = false;
+      _reciteCorrectionPlaying = false;
+      _reciteUserPaused = false;
     }
   }
 
@@ -3323,7 +4299,8 @@ Future<bool> _hasInternetConnection() async {
 
   void _openAudioReciterSheet(Color primary) {
     final currentAyahs = _pageMemoryCache[_currentPage];
-    final currentSurah = _surahForPage(_currentPage, currentAyahs);
+    final pageSurahs = _surahsOnPage(_currentPage, currentAyahs);
+    int selectedSurahNum = pageSurahs.first.number;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sheetBg = isDark ? const Color(0xFF141D2B) : const Color(0xFFFAF7F1);
     final textColor = isDark ? const Color(0xFFE8EEF4) : const Color(0xFF222B27);
@@ -3334,12 +4311,14 @@ Future<bool> _hasInternetConnection() async {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
             final activeRec = _currentReciter;
+            final currentSurah = _surahByNumber(selectedSurahNum);
             return Container(
               height: MediaQuery.of(sheetCtx).size.height * 0.74,
               decoration: BoxDecoration(
@@ -3370,7 +4349,7 @@ Future<bool> _hasInternetConnection() async {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'تلاوة وتسميع القرآن • سورة ${currentSurah.name}',
+                          'القراء والاستماع • سورة ${currentSurah.name}',
                           style: AppTheme.resolveFontStyle(
                             widget.fontFamily,
                             fontWeight: FontWeight.bold,
@@ -3385,95 +4364,108 @@ Future<bool> _hasInternetConnection() async {
                   Row(
                     children: [
                       Expanded(
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (pageSurahs.length > 1) ...[
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (final s in pageSurahs)
+                                      ChoiceChip(
+                                        selected: selectedSurahNum == s.number,
+                                        label: Text(
+                                          'سورة ${s.name}',
+                                          style: AppTheme.resolveFontStyle(
+                                            widget.fontFamily,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                            color: selectedSurahNum == s.number
+                                                ? Colors.white
+                                                : textColor,
+                                          ),
+                                        ),
+                                        selectedColor: primary,
+                                        backgroundColor: primary.withOpacity(0.08),
+                                        onSelected: (_) => setSheetState(() {
+                                          selectedSurahNum = s.number;
+                                        }),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: primary,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(vertical: 11),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                    onPressed: () {
+                                      Navigator.pop(ctx);
+                                      unawaited(_playSurahInBackground(currentSurah.number));
+                                    },
+                                    icon: const Icon(Icons.play_circle_filled_rounded, size: 19),
+                                    label: Text(
+                                      'السورة كاملة',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12.5,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: primary,
+                                      side: BorderSide(color: primary),
+                                      padding: const EdgeInsets.symmetric(vertical: 11),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                    onPressed: () async {
+                                      Navigator.pop(ctx);
+                                      if (!_pageMemoryCache.containsKey(_currentPage)) {
+                                        await _ensurePageLoaded(_currentPage);
+                                      }
+                                      final pageAyahs = _pageMemoryCache[_currentPage];
+                                      final targetAyah = _firstAyahOfSurahOnPage(
+                                        pageAyahs,
+                                        selectedSurahNum,
+                                      );
+                                      if (targetAyah != null) {
+                                        await _playAyah(targetAyah);
+                                      }
+                                    },
+                                    icon: const Icon(Icons.format_list_numbered_rtl_rounded, size: 18),
+                                    label: Text(
+                                      'آية بآية',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12.5,
+                                        color: primary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            unawaited(_playSurahInBackground(currentSurah.number));
-                          },
-                          icon: const Icon(Icons.play_circle_filled_rounded, size: 19),
-                          label: Text(
-                            'السورة كاملة',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: primary,
-                            side: BorderSide(color: primary),
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          onPressed: () async {
-                            Navigator.pop(ctx);
-                            if (!_pageMemoryCache.containsKey(_currentPage)) {
-                              await _ensurePageLoaded(_currentPage);
-                            }
-                            final pageAyahs = _pageMemoryCache[_currentPage];
-                            if (pageAyahs != null && pageAyahs.isNotEmpty) {
-                              await _playAyah(pageAyahs.first);
-                            }
-                          },
-                          icon: const Icon(Icons.format_list_numbered_rtl_rounded, size: 18),
-                          label: Text(
-                            'آية بآية',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                              color: primary,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF0F766E),
-                            side: const BorderSide(color: Color(0xFF0F766E)),
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          onPressed: () async {
-                            Navigator.pop(ctx);
-                            if (!_pageMemoryCache.containsKey(_currentPage)) {
-                              await _ensurePageLoaded(_currentPage);
-                            }
-                            final pageAyahs = _pageMemoryCache[_currentPage];
-                            if (pageAyahs != null && pageAyahs.isNotEmpty && mounted) {
-                              _openReciteSettingsSheet(primary, startAyah: pageAyahs.first);
-                            }
-                          },
-                          icon: const Icon(Icons.mic_rounded, size: 18),
-                          label: Text(
-                            'تسميع',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                              color: const Color(0xFF0F766E),
-                            ),
-                          ),
+                          ],
                         ),
                       ),
                     ],
@@ -3756,9 +4748,11 @@ Future<bool> _hasInternetConnection() async {
     _readDwellTimer?.cancel();
     _reciteRestartTimer?.cancel();
     _talqeenPauseTimer?.cancel();
+    _correctionClipTimer?.cancel();
     _reciteSessionId++;
     _ayahCompleteSub?.cancel();
     _surahAudioSub?.cancel();
+    unawaited(OfflineQuranAsrService.instance.stopListening());
     unawaited(_speech.cancel());
     _ayahPlayer.dispose();
     for (final rec in _ayahRecognizers.values) {
@@ -3769,8 +4763,59 @@ Future<bool> _hasInternetConnection() async {
       rec.dispose();
     }
     _ayahLongRecognizers.clear();
+    for (final rec in _wordRecognizers.values) {
+      rec.dispose();
+    }
+    _wordRecognizers.clear();
     _pageController?.dispose();
     super.dispose();
+  }
+
+  TapGestureRecognizer _wordTapRecognizerFor(_QuranAyah ayah, int wordIdx) {
+    final key = '${ayah.key}:$wordIdx';
+    final existing = _wordRecognizers[key];
+    if (existing != null) {
+      existing.onTap = () => _onWordTapDuringRecite(ayah, wordIdx);
+      return existing;
+    }
+    final rec = TapGestureRecognizer()
+      ..onTap = () => _onWordTapDuringRecite(ayah, wordIdx);
+    _wordRecognizers[key] = rec;
+    return rec;
+  }
+
+  void _onWordTapDuringRecite(_QuranAyah ayah, int wordIdx) {
+    if (!_isReciteMode) {
+      _onAyahSingleTap(ayah);
+      return;
+    }
+    HapticFeedback.selectionClick();
+    if (_reciteAyah?.key == ayah.key) {
+      final safeIdx = wordIdx.clamp(0, _reciteExpectedWords.isEmpty ? 0 : _reciteExpectedWords.length - 1);
+      _cancelReciteRestartTimer();
+      _correctionClipTimer?.cancel();
+      _reciteUserPaused = false;
+      setState(() {
+        _reciteMatchedCount = safeIdx;
+        _reciteMistakeWordIndex = null;
+        _reciteMistakeStop = false;
+        _reciteCorrectionPlaying = false;
+        _reciteRevealedIndices.removeWhere((i) => i >= safeIdx);
+        _speechConsumedTokenCount = 0;
+        _speechAyahBaseMatched = safeIdx;
+        _reciteStatusMsg = 'بدأ من الكلمة ${_toArabicDigits(safeIdx + 1)} — اقرأ الآن';
+      });
+      unawaited(_stopAyahPlayback(updateUi: false));
+      unawaited(_beginSpeechListen(isRestart: false));
+    } else {
+      unawaited(_startRecitingFromAyah(
+        ayah,
+        resetProgress: true,
+        autoStartListen: true,
+        keepCompletedSet: true,
+        startWordIdx: wordIdx,
+      ));
+    }
   }
 
   TapGestureRecognizer _tapRecognizerFor(_QuranAyah ayah) {
@@ -5816,7 +6861,7 @@ Future<bool> _hasInternetConnection() async {
                   color: const Color(0xFFDC2626),
                   backgroundColor: const Color(0xFFDC2626).withOpacity(0.18),
                 ),
-                recognizer: _tapRecognizerFor(ayah),
+                recognizer: _wordTapRecognizerFor(ayah, currentWordIdx),
               ),
             );
           } else if (isMatched) {
@@ -5827,7 +6872,7 @@ Future<bool> _hasInternetConnection() async {
                   color: const Color(0xFF047857),
                   backgroundColor: const Color(0xFF10B981).withOpacity(0.16),
                 ),
-                recognizer: _tapRecognizerFor(ayah),
+                recognizer: _wordTapRecognizerFor(ayah, currentWordIdx),
               ),
             );
           } else if (shouldHide) {
@@ -5838,7 +6883,7 @@ Future<bool> _hasInternetConnection() async {
                   color: _activeInkColor.withOpacity(0.28),
                   backgroundColor: bg,
                 ),
-                recognizer: _tapRecognizerFor(ayah),
+                recognizer: _wordTapRecognizerFor(ayah, currentWordIdx),
               ),
             );
           } else {
@@ -5852,7 +6897,7 @@ Future<bool> _hasInternetConnection() async {
                         backgroundColor: bg,
                       )
                     : null,
-                recognizer: _tapRecognizerFor(ayah),
+                recognizer: _wordTapRecognizerFor(ayah, currentWordIdx),
               ),
             );
           }
@@ -6200,17 +7245,21 @@ Future<bool> _hasInternetConnection() async {
                       ),
                       onPressed: () async {
                         if (_isReciteListening) {
-                          _cancelReciteRestartTimer();
                           _reciteSessionId++;
-                          _reciteUserPaused = true;
-                          try {
-                            await _speech.stop();
-                          } catch (_) {}
-                          if (mounted) {
-                            setState(() {
-                              _isReciteListening = false;
-                              _reciteStatusMsg = 'متوقف مؤقتاً — اضغط 🎙️ للاستمرار';
-                            });
+                          if (OfflineQuranAsrService.instance.isStreamAlive) {
+                            // كتم فوري لنفس جلسة الميكروفون للاستئناف اللحظي دون busy!
+                            _transitionReciteState(
+                              _ReciteEngineState.paused,
+                              statusMsg: 'متوقف مؤقتاً — اضغط 🎙️ للاستمرار',
+                            );
+                          } else {
+                            try {
+                              await _speech.stop();
+                            } catch (_) {}
+                            _transitionReciteState(
+                              _ReciteEngineState.paused,
+                              statusMsg: 'متوقف مؤقتاً — اضغط 🎙️ للاستمرار',
+                            );
                           }
                         } else if (_reciteMistakeStop) {
                           await _startRecitingFromAyah(
@@ -6591,9 +7640,21 @@ Future<bool> _hasInternetConnection() async {
                             ),
                           ),
                           IconButton(
-                            tooltip: 'تلاوة وتسميع القرآن',
+                            tooltip: 'التسميع والتلقين',
+                            visualDensity: VisualDensity.compact,
                             icon: Icon(
-                              (_isReciteMode || hasActiveAudio)
+                              Icons.mic_rounded,
+                              color: _isReciteMode
+                                  ? const Color(0xFF6EE7B7)
+                                  : Colors.white,
+                            ),
+                            onPressed: () => _openReciteSettingsSheet(primary),
+                          ),
+                          IconButton(
+                            tooltip: 'القراء والاستماع',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              hasActiveAudio
                                   ? Icons.graphic_eq_rounded
                                   : Icons.headphones_rounded,
                               color: Colors.white,
