@@ -18,7 +18,7 @@
 -keep class com.gdelataillade.alarm.** { *; }
 -dontwarn com.gdelataillade.alarm.**
 
-# Sherpa-ONNX & ONNX Runtime (لمنع الانهيار في Release مع R8)
--keep class com.k2fsa.sherpa.onnx.** { * }
--keep class ai.onnxruntime.** { * }
+# Sherpa-ONNX & ONNX Runtime
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-keep class ai.onnxruntime.** { *; }
 -keepclasseswithmembernames class * { native <methods>; }
