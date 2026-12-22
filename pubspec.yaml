@@ -20,6 +20,10 @@ dependencies:
   geolocator: ^13.0.2
   alarm: 5.1.0
   speech_to_text: 7.0.0
+  http: ^1.2.2
+  sherpa_onnx: 1.12.20
+  record: 5.2.0
+  crypto: 3.0.8
 
 dependency_overrides:
   geolocator_android: 4.6.1
