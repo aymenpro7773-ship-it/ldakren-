@@ -1,3 +1,5 @@
+import org.gradle.api.plugins.ExtensionAware
+
 allprojects {
     repositories {
         google()
@@ -54,6 +56,25 @@ subprojects {
                             .takeIf { it.isNotBlank() && it != "unspecified" }
                             ?: "com.aymen.azkari.${project.name.replace("-", "_")}"
                         setNs?.invoke(androidExt, fallback)
+                    }
+                } catch (_: Exception) {
+                }
+
+                try {
+                    val flutterMap = mapOf(
+                        "compileSdkVersion" to 35,
+                        "minSdkVersion" to 23,
+                        "targetSdkVersion" to 35,
+                    )
+                    val extra = extensions.extraProperties
+                    if (!extra.has("flutter")) {
+                        extra.set("flutter", flutterMap)
+                    }
+                    if (androidExt is ExtensionAware) {
+                        val extProps = androidExt.extensions.extraProperties
+                        if (!extProps.has("flutter")) {
+                            extProps.set("flutter", flutterMap)
+                        }
                     }
                 } catch (_: Exception) {
                 }
