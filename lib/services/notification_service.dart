@@ -2120,7 +2120,6 @@ class NotificationService {
         try {
           await androidPlugin.requestNotificationsPermission();
         } catch (_) {}
-        await requestIgnoreBatteryOptimizationsIfNeeded();
         await androidPlugin.createNotificationChannel(
           const AndroidNotificationChannel(
             _audioChannelId,
