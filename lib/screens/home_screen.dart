@@ -987,6 +987,41 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
       });
       return;
+    }
+
+    bool isIgnoringBattery = true;
+    bool batteryPromptDismissed = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      batteryPromptDismissed =
+          prefs.getBool('azkari_battery_cloud_dismissed_v1') ?? false;
+      if (!batteryPromptDismissed) {
+        isIgnoringBattery = await _overlayChannel
+                .invokeMethod<bool>('isIgnoringBatteryOptimizations') ??
+            true;
+      }
+    } catch (_) {
+      isIgnoringBattery = true;
+    }
+    if (!batteryPromptDismissed && !isIgnoringBattery && mounted) {
+      setState(() {
+        _cloudPrompt = (
+          title: 'استمرار الأذكار والأذان',
+          message:
+              'لضمان وصول الأذان والأذكار في وقتها دون أن يوقفها النظام، يمكنك السماح بالعمل بالخلفية اختيارياً.',
+          actionLabel: 'سماح',
+          icon: Icons.battery_saver_rounded,
+          onAction: () async {
+            try {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setBool('azkari_battery_cloud_dismissed_v1', true);
+            } catch (_) {}
+            if (mounted) setState(() => _cloudPrompt = null);
+            await NotificationService.requestIgnoreBatteryOptimizationsIfNeeded();
+          },
+        );
+      });
+      return;
     } else if (mounted && _cloudPrompt != null) {
       setState(() => _cloudPrompt = null);
     }
@@ -1868,7 +1903,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               onOpenQuran: () => setState(() => _tabIndex = 4),
               onOpenWird: () {
                 setState(() {
-                  _adhkarSectionIndex = 9;
+                  _adhkarSectionIndex = 11;
                   _tabIndex = 1;
                 });
               },
@@ -2207,8 +2242,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   size: 18,
                                   color: Color(0xFF4B6B65),
                                 ),
-                                onPressed: () =>
-                                    setState(() => _cloudPrompt = null),
+                                onPressed: () {
+                                  if (_cloudPrompt?.icon ==
+                                      Icons.battery_saver_rounded) {
+                                    unawaited(
+                                      SharedPreferences.getInstance().then(
+                                        (p) => p.setBool(
+                                          'azkari_battery_cloud_dismissed_v1',
+                                          true,
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  setState(() => _cloudPrompt = null);
+                                },
                               ),
                             ],
                           ),
