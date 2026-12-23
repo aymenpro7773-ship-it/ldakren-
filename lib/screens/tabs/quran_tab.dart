@@ -798,6 +798,7 @@ class _QuranScreenState extends State<QuranScreen> {
   int _reciteMatchedCount = 0;
   int? _reciteMistakeWordIndex;
   String _reciteStatusMsg = '';
+  String _reciteLastHeardWords = '';
 
   double? _pinchBaseDist;
   double? _pinchBaseFont;
@@ -2070,6 +2071,12 @@ Future<bool> _hasInternetConnection() async {
       } else {
         _LiteNoopOfflineAsr.instance.setCaptureMuted(true);
       }
+    } else if (next == _ReciteEngineState.listening &&
+        (prev == _ReciteEngineState.talqeenPlaying ||
+            prev == _ReciteEngineState.correctingMistake)) {
+      // تجميد قصير جداً بعد انتهاء صوت الشيخ حتى لا يسبب صدى السماعة خطأً وهمياً في أول كلمة
+      _reciteMistakeFreezeUntil =
+          DateTime.now().add(const Duration(milliseconds: 280));
     }
 
     final bool activeMode = next != _ReciteEngineState.idle;
@@ -2323,7 +2330,7 @@ Future<bool> _hasInternetConnection() async {
                 statusHint: 'يستمع... أكمل القراءة',
               );
             } else if (_isReciteListening) {
-              setState(() => _isReciteListening = false);
+              _transitionReciteState(_ReciteEngineState.paused);
             }
           }
         },
@@ -2388,15 +2395,20 @@ Future<bool> _hasInternetConnection() async {
           }
           _speechIsTransitioning = false;
           _cancelReciteRestartTimer();
-          setState(() {
-            _isReciteListening = false;
-            if (isFatalPermission) {
-              _reciteUserPaused = true;
-            }
-            if (!_reciteMistakeStop && !_reciteCorrectionPlaying) {
-              _reciteStatusMsg = friendly;
-            }
-          });
+          if (isFatalPermission) {
+            _transitionReciteState(
+              _ReciteEngineState.paused,
+              statusMsg: friendly,
+            );
+          } else {
+            _transitionReciteState(
+              _ReciteEngineState.paused,
+              statusMsg: (!_reciteMistakeStop && !_reciteCorrectionPlaying)
+                  ? friendly
+                  : null,
+              keepMistakeStop: _reciteMistakeStop,
+            );
+          }
         },
       );
       _speechInitialized = ok;
@@ -2466,6 +2478,7 @@ Future<bool> _hasInternetConnection() async {
         _reciteRevealedIndices.clear();
         _speechConsumedTokenCount = 0;
         _speechAyahBaseMatched = clampedStart;
+        _reciteLastHeardWords = '';
         if (!keepCompletedSet) {
           _reciteCompletedKeys.clear();
         }
@@ -2631,34 +2644,32 @@ Future<bool> _hasInternetConnection() async {
       final fallbackReady = await _ensureSpeechReady();
       if (!mounted || !_isReciteMode || mySession != _reciteSessionId) return;
       if (!fallbackReady) {
-        setState(() {
-          _isReciteListening = false;
-          _reciteUserPaused = true;
-          _reciteStatusMsg = 'تعذر تشغيل الميكروفون — تأكد من منح إذن الصوت';
-        });
+        _transitionReciteState(
+          _ReciteEngineState.paused,
+          statusMsg: 'تعذر تشغيل الميكروفون — تأكد من منح إذن الصوت',
+        );
         return;
       }
     } else {
       _localAsrActive = false;
     }
 
-    setState(() {
-      _isReciteListening = true;
-      _reciteUserPaused = false;
-      _reciteMistakeStop = false;
-      _reciteCorrectionPlaying = false;
-      _speechConsumedTokenCount = 0;
-      _speechAyahBaseMatched = _reciteMatchedCount;
-      if (!isRestart) {
-        _reciteMistakeWordIndex = null;
-        _reciteRestartAttempts = 0;
-      }
-      _reciteStatusMsg = isRestart
+    _speechConsumedTokenCount = 0;
+    _speechAyahBaseMatched = _reciteMatchedCount;
+    if (!isRestart) {
+      _reciteMistakeWordIndex = null;
+      _reciteRestartAttempts = 0;
+      _reciteLastHeardWords = '';
+    }
+    // أساسي: تفعيل حالة الاستماع في قفل الحالة الواحد حتى تُعالج الكلمات وتُصحّح الأخطاء فوراً!
+    _transitionReciteState(
+      _ReciteEngineState.listening,
+      statusMsg: isRestart
           ? 'يستمع... أكمل القراءة من حيث توقفت'
           : (_reciteScopeMode == _ReciteScopeMode.talqeen
               ? 'دورك الآن 🎙️ ردّد الآية'
-              : 'يستمع الآن... اقرأ براحتك');
-    });
+              : 'يستمع الآن... اقرأ براحتك'),
+    );
 
     final String? preferredLocale =
         _speechUseSystemLocale ? null : _speechLocaleId;
@@ -2671,7 +2682,7 @@ Future<bool> _hasInternetConnection() async {
           _onSpeechResult(result);
         },
         listenFor: const Duration(seconds: 60),
-        pauseFor: const Duration(seconds: 10),
+        pauseFor: const Duration(seconds: 5),
         localeId: locale,
         listenOptions: forceOnDevice
             ? stt.SpeechListenOptions(
@@ -2713,10 +2724,10 @@ Future<bool> _hasInternetConnection() async {
 
       _speechIsTransitioning = false;
       if (!mounted || mySession != _reciteSessionId) return;
-      setState(() {
-        _isReciteListening = false;
-        _reciteStatusMsg = 'تعذر تشغيل الميكروفون — اضغط 🎙️ للمحاولة';
-      });
+      _transitionReciteState(
+        _ReciteEngineState.paused,
+        statusMsg: 'تعذر تشغيل الميكروفون — اضغط 🎙️ للمحاولة',
+      );
     }
   }
 
@@ -2778,16 +2789,26 @@ Future<bool> _hasInternetConnection() async {
             statusHint: 'لم يُلتقط كلام — مستمر في الاستماع...',
           );
         } else {
-          setState(() {
-            _isReciteListening = false;
-            _reciteStatusMsg = 'لم يُلتقط كلام — اضغط 🎙️ للمتابعة';
-          });
+          _transitionReciteState(
+            _ReciteEngineState.paused,
+            statusMsg: 'لم يُلتقط كلام — اضغط 🎙️ للمتابعة',
+          );
         }
       }
       return;
     }
 
     _reciteRestartAttempts = 0;
+
+    // اعرض آخر كلمات التقطها الميكروفون فوراً ليشعر القارئ أن الصوت مسموع بدقة
+    final int previewStart =
+        spokenTokens.length > 8 ? spokenTokens.length - 8 : 0;
+    final String heardPreview = spokenTokens.sublist(previewStart).join(' ');
+    bool stateDirty = false;
+    if (heardPreview != _reciteLastHeardWords) {
+      _reciteLastHeardWords = heardPreview;
+      stateDirty = true;
+    }
 
     // إذا قلّص نظام Android قائمة الكلمات المعترف بها بعد إعادة تصفية داخلية، اضبط المؤشر بأمان
     if (_speechConsumedTokenCount > spokenTokens.length) {
@@ -2798,7 +2819,6 @@ Future<bool> _hasInternetConnection() async {
     int spIdx = _speechConsumedTokenCount;
     int expIdx = _speechAyahBaseMatched.clamp(0, _reciteExpectedWords.length);
     bool ayahSwitched = false;
-    bool stateDirty = false;
     String? latestStatus;
 
     // تخطي البسملة تلقائياً عند قراءة أول آية من سورة جديدة
@@ -2978,8 +2998,12 @@ Future<bool> _hasInternetConnection() async {
         break;
       }
 
-      // التأكد من الخطأ الفعلي (حارس تتابع الأخطاء لمنع مقاطعة القارئ بسبب مقطع مشوّش عابر)
-      final bool isConfirmedWrong = isFinal || remainingSpoken >= 3;
+      // التأكد من الخطأ الفعلي (أسرع استجابة في التلقين وآية بآية مع حماية المتواصل)
+      final bool fastCorrectionMode =
+          _reciteScopeMode == _ReciteScopeMode.talqeen ||
+          _reciteScopeMode == _ReciteScopeMode.ayahByAyah;
+      final bool isConfirmedWrong =
+          isFinal || (fastCorrectionMode ? remainingSpoken >= 2 : remainingSpoken >= 3);
       if (isConfirmedWrong) {
         if (fromLocalAsr && !isFinal && _reciteMistakeStreak < 1) {
           _reciteMistakeStreak++;
@@ -3083,10 +3107,10 @@ Future<bool> _hasInternetConnection() async {
           statusHint: 'يواصل الاستماع تلقائياً...',
         );
       } else {
-        setState(() {
-          _isReciteListening = false;
-          _reciteStatusMsg = 'توقفت — اضغط 🎙️ لإكمال الآية';
-        });
+        _transitionReciteState(
+          _ReciteEngineState.paused,
+          statusMsg: 'توقفت — اضغط 🎙️ لإكمال الآية',
+        );
       }
     }
   }
@@ -3246,11 +3270,10 @@ Future<bool> _hasInternetConnection() async {
     final bool hasMoreOnPage = idx != -1 && idx + 1 < pageList.length;
 
     if (_reciteScopeMode == _ReciteScopeMode.fullPage && !hasMoreOnPage) {
-      setState(() {
-        _isReciteListening = false;
-        _reciteUserPaused = true;
-        _reciteStatusMsg = 'أتممت تسميع الصفحة كاملة ✓ — اضغط التالية لصفحة أخرى';
-      });
+      _transitionReciteState(
+        _ReciteEngineState.paused,
+        statusMsg: 'أتممت تسميع الصفحة كاملة ✓ — اضغط التالية لصفحة أخرى',
+      );
       return;
     }
 
@@ -3573,32 +3596,57 @@ Future<bool> _hasInternetConnection() async {
                             ],
                           ),
                         ],
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            style: TextButton.styleFrom(
-                              foregroundColor: primary,
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            icon: const Icon(Icons.menu_book_rounded, size: 17),
-                            label: Text(
-                              'اختيار سورة أخرى (من ١١٤ سورة)',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: primary,
-                              ),
-                            ),
-                            onPressed: () {
+                        const SizedBox(height: 10),
+                        Material(
+                          color: primary.withOpacity(isDark ? 0.14 : 0.08),
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () {
                               Navigator.pop(ctx);
                               _openReciteSurahPicker(primary);
                             },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: primary.withOpacity(0.32)),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.menu_book_rounded, color: primary, size: 21),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'اختيار السورة التي تريد تسميعها (من ١١٤ سورة)',
+                                          style: AppTheme.resolveFontStyle(
+                                            widget.fontFamily,
+                                            fontSize: 12.6,
+                                            fontWeight: FontWeight.bold,
+                                            color: ink,
+                                          ),
+                                        ),
+                                        Text(
+                                          'الحالية: سورة ${_surahByNumber(selectedSurahNum).name} — اضغط للتغيير',
+                                          style: AppTheme.resolveFontStyle(
+                                            widget.fontFamily,
+                                            fontSize: 11.0,
+                                            color: primary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(Icons.keyboard_arrow_left_rounded, color: primary, size: 22),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 10),
                         // زر البدء الرئيسي واضح وفوري بضغطة واحدة
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
@@ -4012,6 +4060,7 @@ Future<bool> _hasInternetConnection() async {
     _reciteExpectedWords = const <String>[];
     _reciteMatchedCount = 0;
     _reciteMistakeWordIndex = null;
+    _reciteLastHeardWords = '';
     if (updateUi) {
       _transitionReciteState(_ReciteEngineState.idle, statusMsg: '');
     } else {
@@ -6941,15 +6990,35 @@ Future<bool> _hasInternetConnection() async {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    'سورة $surahName • آية ${_toArabicDigits(ayah.numberInSurah)} (${_toArabicDigits(_reciteMatchedCount)}/${_toArabicDigits(_reciteExpectedWords.length)})$pageProgress',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTheme.resolveFontStyle(
-                      widget.fontFamily,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white70,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _openReciteSurahPicker(primary),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.menu_book_rounded,
+                            size: 14,
+                            color: Color(0xFFFDE68A),
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              'سورة $surahName ▾ • آية ${_toArabicDigits(ayah.numberInSurah)} (${_toArabicDigits(_reciteMatchedCount)}/${_toArabicDigits(_reciteExpectedWords.length)})$pageProgress',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white70,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -6991,6 +7060,30 @@ Future<bool> _hasInternetConnection() async {
                 color: Colors.white,
               ),
             ),
+            if (_reciteLastHeardWords.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: const Color(0xFF6EE7B7).withOpacity(0.35),
+                  ),
+                ),
+                child: Text(
+                  '🎙️ ما قلته: «$_reciteLastHeardWords»',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.resolveFontStyle(
+                    widget.fontFamily,
+                    fontSize: 11.4,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFFD1FAE5),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 4),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -7027,13 +7120,12 @@ Future<bool> _hasInternetConnection() async {
                       _reciteUserPaused = true;
                       await _stopAyahPlayback();
                       if (mounted) {
-                        setState(() {
-                          _reciteCorrectionPlaying = false;
-                          _reciteStatusMsg =
-                              _reciteScopeMode == _ReciteScopeMode.talqeen
-                                  ? 'توقف التلقين مؤقتاً — اضغط 🎙️ لإعادة الآية'
-                                  : 'توقف التصحيح — اضغط 🎙️ للمتابعة';
-                        });
+                        _transitionReciteState(
+                          _ReciteEngineState.paused,
+                          statusMsg: _reciteScopeMode == _ReciteScopeMode.talqeen
+                              ? 'توقف التلقين مؤقتاً — اضغط 🎙️ لإعادة الآية'
+                              : 'توقف التصحيح — اضغط 🎙️ للمتابعة',
+                        );
                       }
                     },
                   )
