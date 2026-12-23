@@ -741,11 +741,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   // صوت الآيات والسور
   final AudioPlayer _ayahPlayer = AudioPlayer();
   StreamSubscription<void>? _ayahCompleteSub;
-  StreamSubscription<Duration>? _ayahPosSub;
-  StreamSubscription<Duration>? _ayahDurSub;
   StreamSubscription<ExternalAudioSession?>? _surahAudioSub;
-  Duration _ayahPosition = Duration.zero;
-  Duration _ayahDuration = Duration.zero;
   String _selectedReciterId = 'alafasy';
   String _lastAyahReciterId = 'husary_muallim';
   String _reciteReplyReciterId = 'husary_muallim';
@@ -805,6 +801,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   int _reciteMistakeStreak = 0;
   DateTime _reciteMistakeFreezeUntil = DateTime.fromMillisecondsSinceEpoch(0);
   final Set<int> _reciteRevealedIndices = <int>{};
+  final Set<int> _reciteSlightDiffIndices = <int>{};
   Timer? _reciteRestartTimer;
   Timer? _fontSaveDebounce;
   Timer? _eyeDimSaveDebounce;
@@ -831,6 +828,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   int? _reciteLastSurahNum;
   int? _reciteLastAyahNum;
   bool _wasTabTickerActive = true;
+  bool _isAppForeground = true;
 
   String _reciteEngineLabel() =>
       'التعرّف الصوتي عبر خدمة الجهاز (يتطلب إنترنت أو حزمة لغة عربية مثبتة)';
@@ -957,6 +955,158 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     'الاله': 'الالاه',
   };
 
+  static final RegExp _reQuranDiacritics =
+      RegExp(r'[\u0610-\u061A\u064B-\u065F\u06D6-\u06DF\u06E0-\u06ED]');
+  static final RegExp _reTashkeelStrip =
+      RegExp(r'[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]');
+  static final RegExp _reAlefVariants = RegExp(r'[أإآ]');
+  static final RegExp _reNonArabicLetters = RegExp(r'[^\u0621-\u064A]');
+  static final RegExp _reWhitespace = RegExp(r'\s+');
+
+  static const Set<String> _muqattaatSet = <String>{
+    'الم',
+    'المص',
+    'الر',
+    'المر',
+    'كهيعص',
+    'طه',
+    'طسم',
+    'طس',
+    'يس',
+    'ص',
+    'حم',
+    'عسق',
+    'ق',
+    'ن',
+  };
+
+  static const Map<String, List<String>> _muqattaatLetterSpoken =
+      <String, List<String>>{
+    'ا': <String>['ا', 'الف', 'الفا', 'الفن', 'الم'],
+    'ل': <String>['ل', 'لام', 'لم', 'لامن'],
+    'م': <String>['م', 'ميم', 'مم', 'ميمن', 'الميم'],
+    'ص': <String>['ص', 'صاد', 'صد', 'صادن'],
+    'ر': <String>['ر', 'را', 'راء', 'ره'],
+    'ك': <String>['ك', 'كاف', 'كف'],
+    'ه': <String>['ه', 'ها', 'هاء'],
+    'ي': <String>['ي', 'يا', 'ياء'],
+    'ع': <String>['ع', 'عين', 'عن'],
+    'ط': <String>['ط', 'طا', 'طاء'],
+    'س': <String>['س', 'سين', 'سن'],
+    'ح': <String>['ح', 'حا', 'حاء'],
+    'ق': <String>['ق', 'قاف', 'قف'],
+    'ن': <String>['ن', 'نون', 'نن'],
+  };
+
+  static String _normBasicWord(String raw) {
+    return raw
+        .replaceAll('\ufeff', '')
+        .replaceAll('۞', '')
+        .replaceAll('۩', '')
+        .replaceAll('\u0640', '')
+        .replaceAll(_reTashkeelStrip, '')
+        .replaceAll('ٱ', 'ا')
+        .replaceAll(_reAlefVariants, 'ا')
+        .replaceAll('ى', 'ي')
+        .replaceAll('ة', 'ه')
+        .replaceAll('ؤ', 'و')
+        .replaceAll('ئ', 'ي')
+        .replaceAll(_reNonArabicLetters, '');
+  }
+
+  /// يطابق الحروف المقطعة (الم، الر، كهيعص، يس، حم، طه، ص، ق، ن...) مع نطقها المتعدد
+  /// في محرك Android STT مثل: «ألف لام ميم» أو «الم لام ميم» أو «الميم».
+  /// يُرجع عدد الكلمات المنطوقة المستهلكة (0 إذا لم تتطابق).
+  static int _matchMuqattaatAt(
+    List<String> spokenTokens,
+    int spIdx,
+    String expectedRaw,
+    int ayahNumberInSurah,
+  ) {
+    if (ayahNumberInSurah > 2 || spIdx >= spokenTokens.length) return 0;
+    final exp = _normBasicWord(expectedRaw);
+    if (!_muqattaatSet.contains(exp)) return 0;
+
+    final int maxTake = math.min(exp.length + 2, spokenTokens.length - spIdx);
+    final List<String> spNorms = <String>[];
+    for (int i = 0; i < maxTake; i++) {
+      final w = _normBasicWord(spokenTokens[spIdx + i]);
+      if (w.isNotEmpty) spNorms.add(w);
+    }
+    if (spNorms.isEmpty) return 0;
+
+    // تطابق مباشر مع أول كلمة إن كانت الحروف متصلة مثل «الم» أو «يس» أو «طه»
+    if (spNorms[0] == exp) {
+      // في حالة «الم لام ميم» أو «الر راء» نستهلك الكلمات المكملة للحروف نفسها
+      int extra = 0;
+      for (int j = 1; j < spNorms.length; j++) {
+        final tok = spNorms[j];
+        final bool isRepeatOfExpLetter = exp.split('').any((ch) {
+          final aliases = _muqattaatLetterSpoken[ch];
+          return aliases != null && aliases.contains(tok);
+        });
+        if (isRepeatOfExpLetter) {
+          extra++;
+        } else {
+          break;
+        }
+      }
+      return 1 + extra;
+    }
+
+    // تطابق متسلسل لكل حرف باسمه المنطوق (مثل: الف + لام + ميم)
+    int pos = 0;
+    int matchedLetters = 0;
+    for (int li = 0; li < exp.length && pos < spNorms.length; li++) {
+      final ch = exp[li];
+      final aliases = _muqattaatLetterSpoken[ch] ?? <String>[ch];
+      final tok = spNorms[pos];
+      if (aliases.contains(tok)) {
+        pos++;
+        matchedLetters++;
+      } else if (li == 0 && tok == exp) {
+        pos++;
+        matchedLetters++;
+      } else if (tok == 'الميم' && exp == 'الم' && li >= 1) {
+        pos++;
+        matchedLetters = exp.length;
+        break;
+      } else {
+        break;
+      }
+    }
+    if (matchedLetters == exp.length && pos > 0) return pos;
+
+    // تطابق متساهل لـ «الم»/«المص»/«طسم»/«كهيعص» إذا سقط الحرف الأول (مثل «لام ميم») أو التصقت
+    if (exp.length >= 2) {
+      final String joined2 = spNorms.take(math.min(3, spNorms.length)).join('');
+      if (joined2.contains(exp)) {
+        return math.min(spNorms.length, exp.length);
+      }
+      // «لام ميم» أو «الميم» عند بداية البقرة/آل عمران/لقمان/السجدة/الروم/العنكبوت
+      if (exp == 'الم') {
+        if (spNorms[0] == 'الميم' || spNorms[0] == 'المين' || spNorms[0] == 'ميم') {
+          return 1;
+        }
+        if (spNorms.length >= 2 &&
+            (_muqattaatLetterSpoken['ل']!.contains(spNorms[0])) &&
+            (_muqattaatLetterSpoken['م']!.contains(spNorms[1]))) {
+          return 2;
+        }
+        // «الف لام» + أي كلمة متأثرة
+        if (spNorms.length >= 2 &&
+            _muqattaatLetterSpoken['ا']!.contains(spNorms[0]) &&
+            _muqattaatLetterSpoken['ل']!.contains(spNorms[1])) {
+          return (spNorms.length >= 3 &&
+                  _muqattaatLetterSpoken['م']!.contains(spNorms[2]))
+              ? 3
+              : 2;
+        }
+      }
+    }
+    return 0;
+  }
+
   // توحيد الرسم العثماني مع الإملاء المعتاد للمقارنة الدقيقة أثناء التسميع
   static List<String> _normalizeQuranWordForms(String raw) {
     final base = raw
@@ -964,17 +1114,16 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         .replaceAll('۞', '')
         .replaceAll('۩', '')
         .replaceAll('\u0640', '')
-        .replaceAll(RegExp(r'[\u0610-\u061A\u064B-\u065F\u06D6-\u06DF\u06E0-\u06ED]'), '')
+        .replaceAll(_reQuranDiacritics, '')
         .replaceAll('ٱ', 'ا')
-        .replaceAll(RegExp(r'[أإآ]'), 'ا')
+        .replaceAll(_reAlefVariants, 'ا')
         .replaceAll('ى', 'ي')
         .replaceAll('ة', 'ه')
         .replaceAll('ؤ', 'و')
         .replaceAll('ئ', 'ي')
         .trim();
 
-    String cleanArabicOnly(String s) =>
-        s.replaceAll(RegExp(r'[^\u0621-\u064A]'), '');
+    String cleanArabicOnly(String s) => s.replaceAll(_reNonArabicLetters, '');
 
     final formA = cleanArabicOnly(base.replaceAll('\u0670', ''));
     final formB = cleanArabicOnly(
@@ -1227,19 +1376,6 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     _ayahCompleteSub = _ayahPlayer.onPlayerComplete.listen((_) {
       unawaited(_handleAyahCompleted());
     });
-    _ayahPosSub = _ayahPlayer.onPositionChanged.listen((pos) {
-      if (!mounted || _playingAyah == null || _isAyahLoading) return;
-      if ((pos.inMilliseconds - _ayahPosition.inMilliseconds).abs() >= 250 ||
-          pos == Duration.zero) {
-        setState(() => _ayahPosition = pos);
-      }
-    });
-    _ayahDurSub = _ayahPlayer.onDurationChanged.listen((dur) {
-      if (!mounted || _playingAyah == null) return;
-      if (dur != _ayahDuration && dur.inMilliseconds > 0) {
-        setState(() => _ayahDuration = dur);
-      }
-    });
     _surahAudioSub = NotificationService.audioSessionStream.listen((session) {
       if (!mounted) return;
       if (session != null && session.id.startsWith('quran_surah_')) {
@@ -1278,35 +1414,41 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
+    if (state == AppLifecycleState.resumed) {
+      _isAppForeground = true;
+      return;
+    }
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
+      _isAppForeground = false;
       _pauseRecitingOnLeave(updateUi: true);
     }
   }
 
   void _pauseRecitingOnLeave({required bool updateUi}) {
-    if (!_isReciteMode) return;
-    final bool isActive = _reciteEngineState == _ReciteEngineState.listening ||
-        _reciteEngineState == _ReciteEngineState.preparing ||
-        _reciteEngineState == _ReciteEngineState.correctingMistake ||
-        _reciteEngineState == _ReciteEngineState.talqeenPlaying;
-    if (!isActive) return;
     _cancelReciteRestartTimer();
     _cancelTalqeenPauseTimer();
     _correctionClipTimer?.cancel();
+    if (!_isReciteMode && !_speech.isListening) return;
     _reciteSessionId++;
+    _speechIsTransitioning = false;
     _reciteUserPaused = true;
     _isReciteListening = false;
-    _reciteEngineState = _ReciteEngineState.paused;
-    unawaited(_speech.stop().catchError((_) {}));
+    if (_isReciteMode) {
+      _reciteEngineState = _ReciteEngineState.paused;
+    }
+    // استخدام cancel() لإغلاق الميكروفون وإطفاء المؤشر الأخضر فوراً على Android!
+    // ولا نلمس إطلاقاً مشغّل القرآن العادي (_playingAyah / _playingSurahNumber) ليستمر بالعمل بسلاسة.
+    unawaited(_speech.cancel().catchError((_) {}));
     if (_reciteCorrectionPlaying) {
       _reciteCorrectionPlaying = false;
       unawaited(_ayahPlayer.stop().catchError((_) {}));
     }
-    if (updateUi && mounted) {
+    if (updateUi && mounted && _isReciteMode) {
       setState(() {
-        _reciteStatusMsg = 'توقف الاستماع مؤقتاً — اضغط 🎙️ للاستمرار';
+        _reciteStatusMsg = 'توقف الاستماع عند مغادرة الصفحة — اضغط 🎙️ للاستمرار';
       });
     }
   }
@@ -1572,8 +1714,6 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         _playingAyah = null;
         _isAyahPlaying = false;
         _isAyahLoading = false;
-        _ayahPosition = Duration.zero;
-        _ayahDuration = Duration.zero;
         if (_reciteCorrectionPlaying) {
           _reciteCorrectionPlaying = false;
         }
@@ -1600,8 +1740,6 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         _playingAyahKey = ayah.key;
         _isAyahLoading = true;
         _isAyahPlaying = false;
-        _ayahPosition = Duration.zero;
-        _ayahDuration = Duration.zero;
         _selectedAyah = null;
       });
     }
@@ -1872,6 +2010,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         _reciteMatchedCount = 0;
         _reciteMistakeWordIndex = null;
         _reciteRevealedIndices.clear();
+        _reciteSlightDiffIndices.clear();
         _speechConsumedTokenCount = 0;
         _speechAyahBaseMatched = 0;
         if (_LiteNoopOfflineAsr.instance.isStreamAlive && _reciteUseLocalAsr) {
@@ -2037,13 +2176,6 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     if (prefs != null) {
       unawaited(prefs.setInt(_prefReciteTotalPoints, _reciteTotalPoints));
     }
-  }
-
-  static String _formatAudioDuration(Duration d) {
-    final int totalSecs = math.max(0, d.inSeconds);
-    final int mins = totalSecs ~/ 60;
-    final int secs = totalSecs % 60;
-    return '${_toArabicDigits(mins)}:${secs < 10 ? '٠' : ''}${_toArabicDigits(secs)}';
   }
 
   Future<void> _refreshLocalAsrAvailability() async {
@@ -2283,12 +2415,16 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     });
   }
 
-  void _scheduleAutoRestartListen({int delayMs = 300, String? statusHint}) {
+  void _scheduleAutoRestartListen({int delayMs = 240, String? statusHint}) {
+    final bool isActiveEngine =
+        _reciteEngineState == _ReciteEngineState.listening ||
+        _reciteEngineState == _ReciteEngineState.preparing;
     if (!mounted ||
+        !_wasTabTickerActive ||
+        !_isAppForeground ||
         !_isReciteMode ||
         _localAsrActive ||
-        _reciteEngineState != _ReciteEngineState.listening &&
-            _reciteEngineState != _ReciteEngineState.preparing ||
+        !isActiveEngine ||
         _reciteUserPaused ||
         _reciteMistakeStop ||
         _reciteCorrectionPlaying ||
@@ -2311,6 +2447,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     }
     _reciteRestartTimer = Timer(Duration(milliseconds: delayMs), () {
       if (!mounted ||
+          !_wasTabTickerActive ||
+          !_isAppForeground ||
           expectedSession != _reciteSessionId ||
           !_isReciteMode ||
           _localAsrActive ||
@@ -2466,7 +2604,13 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     try {
       final ok = await _speech.initialize(
         onStatus: (status) {
-          if (!mounted || !_isReciteMode) return;
+          if (!mounted || !_wasTabTickerActive || !_isAppForeground) {
+            if (status == 'listening') {
+              unawaited(_speech.cancel().catchError((_) {}));
+            }
+            return;
+          }
+          if (!_isReciteMode || _reciteUserPaused) return;
           if (status == 'listening') {
             _speechIsTransitioning = false;
             _lastListenStartedAt = DateTime.now();
@@ -2483,7 +2627,6 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
             return;
           }
           if (status == 'done' || status == 'notListening') {
-            // تجاهل الإشعار العابر أثناء إيقاف/بدء جلسة جديدة حتى لا تنقطع الجلسة في حلقة مفرغة!
             if (_speechIsTransitioning) return;
             final startedAt = _lastListenStartedAt;
             if (status == 'notListening' &&
@@ -2500,7 +2643,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                     _talqeenAwaitingRepeat);
             if (shouldKeepGoing) {
               _scheduleAutoRestartListen(
-                delayMs: 260,
+                delayMs: 220,
                 statusHint: 'يستمع... أكمل القراءة',
               );
             } else if (_isReciteListening) {
@@ -2509,7 +2652,11 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
           }
         },
         onError: (SpeechRecognitionError err) {
-          if (!mounted || !_isReciteMode) return;
+          if (!mounted || !_wasTabTickerActive || !_isAppForeground) {
+            unawaited(_speech.cancel().catchError((_) {}));
+            return;
+          }
+          if (!_isReciteMode || _reciteUserPaused) return;
           final msg = err.errorMsg.toLowerCase();
           final bool isFatalPermission = msg.contains('permission');
           final bool isNetworkErr = msg.contains('network');
@@ -2659,6 +2806,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         final int clampedStart = startWordIdx.clamp(0, words.length - 1);
         _reciteMatchedCount = clampedStart;
         _reciteRevealedIndices.clear();
+        _reciteSlightDiffIndices.clear();
         _speechConsumedTokenCount = 0;
         _speechAyahBaseMatched = clampedStart;
         _reciteLastHeardWords = '';
@@ -2739,52 +2887,10 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
       return;
     }
 
-    if (!skipOfflineCheck) {
-      final online = await _hasInternetConnection(timeoutMs: 1500);
-      if (!mounted || !_isReciteMode || mySession != _reciteSessionId) return;
-      if (!online) {
-        _transitionReciteState(
-          _ReciteEngineState.paused,
-          statusMsg: 'لا يوجد اتصال بالإنترنت — اضغط 🎙️ للمحاولة على أي حال',
-        );
-        ScaffoldMessenger.of(context).clearSnackBars();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: const Color(0xFF92400E),
-            duration: const Duration(seconds: 6),
-            content: Text(
-              'لا يوجد اتصال بالإنترنت حالياً — يعتمد الاستماع الصوتي على الإنترنت أو حزمة عربية مثبتة على الجهاز',
-              style: AppTheme.resolveFontStyle(
-                widget.fontFamily,
-                color: Colors.white,
-                fontSize: 12.2,
-              ),
-            ),
-            action: SnackBarAction(
-              label: 'المحاولة على أي حال',
-              textColor: const Color(0xFFFDE68A),
-              onPressed: () {
-                unawaited(
-                  _startRecitingFromAyah(
-                    ayah,
-                    resetProgress: resetProgress,
-                    autoStartListen: true,
-                    keepCompletedSet: keepCompletedSet,
-                    startWordIdx: startWordIdx,
-                    skipOfflineCheck: true,
-                  ),
-                );
-              },
-            ),
-          ),
-        );
-        return;
-      }
-    }
-
+    // نبدأ الميكروفون مباشرة بدون تأخير DNS قد يعطّل أول كلمة!
+    // إذا لم يتوفر اتصال أو حزمة عربية يظهر التنبيه فوراً من onError.
     final ready = await _ensureSpeechReady();
-    if (!mounted || !_isReciteMode || mySession != _reciteSessionId) return;
+    if (!mounted || !_wasTabTickerActive || !_isAppForeground || !_isReciteMode || mySession != _reciteSessionId) return;
     if (!ready) {
       _transitionReciteState(
         _ReciteEngineState.paused,
@@ -2797,7 +2903,13 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _beginSpeechListen({bool isRestart = false}) async {
-    if (!mounted || !_isReciteMode || _reciteAyah == null) return;
+    if (!mounted ||
+        !_wasTabTickerActive ||
+        !_isAppForeground ||
+        !_isReciteMode ||
+        _reciteAyah == null) {
+      return;
+    }
     _cancelReciteRestartTimer();
     _speechIsTransitioning = true;
     final int mySession = ++_reciteSessionId;
@@ -3010,7 +3122,12 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   }
 
   void _onSpeechResult(SpeechRecognitionResult result, {required int sessionId}) {
-    if (sessionId != _reciteSessionId) return;
+    if (!_wasTabTickerActive || !_isAppForeground || sessionId != _reciteSessionId) {
+      if (!_wasTabTickerActive || !_isAppForeground) {
+        unawaited(_speech.cancel().catchError((_) {}));
+      }
+      return;
+    }
     _processReciteTranscript(
       result.recognizedWords,
       isFinal: result.finalResult,
@@ -3027,6 +3144,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   }) {
     final int mySession = sessionId ?? _reciteSessionId;
     if (!mounted ||
+        !_wasTabTickerActive ||
+        !_isAppForeground ||
         mySession != _reciteSessionId ||
         !_isReciteMode ||
         _reciteEngineState != _ReciteEngineState.listening ||
@@ -3039,7 +3158,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
 
     final spokenTokens = recognizedWords
         .trim()
-        .split(RegExp(r'\s+'))
+        .split(_reWhitespace)
         .where((w) => _normalizeQuranWordForms(w).isNotEmpty)
         .toList();
 
@@ -3086,6 +3205,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
 
     int spIdx = _speechConsumedTokenCount;
     int expIdx = _speechAyahBaseMatched.clamp(0, _reciteExpectedWords.length);
+    int lastConfirmedSp = spIdx;
+    int lastConfirmedExp = expIdx;
     bool ayahSwitched = false;
     String? latestStatus;
 
@@ -3106,8 +3227,11 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
             _reciteMatchedCount = 0;
             _reciteMistakeWordIndex = null;
             _reciteRevealedIndices.clear();
+            _reciteSlightDiffIndices.clear();
             _speechAyahBaseMatched = 0;
             _speechConsumedTokenCount = spIdx;
+            lastConfirmedSp = spIdx;
+            lastConfirmedExp = 0;
             _saveReciteResumeSpot(f2);
             ayahSwitched = true;
             stateDirty = true;
@@ -3118,6 +3242,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         final afterBis = _skipOptionalBismillah(spokenTokens, spIdx, _reciteAyah!);
         if (afterBis > spIdx) {
           spIdx = afterBis;
+          lastConfirmedSp = spIdx;
           _speechConsumedTokenCount = spIdx;
         }
       }
@@ -3171,8 +3296,11 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         _reciteAyahMistakes = 0;
         _reciteMistakeWordIndex = null;
         _reciteRevealedIndices.clear();
+        _reciteSlightDiffIndices.clear();
         _speechAyahBaseMatched = 0;
         _speechConsumedTokenCount = spIdx;
+        lastConfirmedSp = spIdx;
+        lastConfirmedExp = 0;
         _saveReciteResumeSpot(nextAyah);
         expIdx = 0;
         ayahSwitched = true;
@@ -3188,6 +3316,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         final afterBis = _skipOptionalBismillah(spokenTokens, spIdx, nextAyah);
         if (afterBis > spIdx) {
           spIdx = afterBis;
+          lastConfirmedSp = spIdx;
           _speechConsumedTokenCount = spIdx;
         }
         continue;
@@ -3196,10 +3325,36 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
       final sp = spokenTokens[spIdx];
       final exp = _reciteExpectedWords[expIdx];
 
+      // مطابقة خاصة وسريعة للحروف المقطعة (الم، الر، كهيعص، يس، حم، طه، ص، ق، ن...)
+      if (_reciteAyah != null && _reciteAyah!.numberInSurah <= 2) {
+        final int muqConsume = _matchMuqattaatAt(
+          spokenTokens,
+          spIdx,
+          exp,
+          _reciteAyah!.numberInSurah,
+        );
+        if (muqConsume > 0) {
+          _reciteMistakeStreak = 0;
+          _reciteSlightDiffIndices.remove(expIdx);
+          spIdx += muqConsume;
+          expIdx++;
+          lastConfirmedSp = spIdx;
+          lastConfirmedExp = expIdx;
+          stateDirty = true;
+          continue;
+        }
+      }
+
+      // مطابقة دقيقة/صافية -> أخضر + تثبيت فوري للمؤشر O(1)
       if (_wordsMatchQuran(sp, exp)) {
         _reciteMistakeStreak = 0;
+        if (_reciteSlightDiffIndices.remove(expIdx)) {
+          stateDirty = true;
+        }
         spIdx++;
         expIdx++;
+        lastConfirmedSp = spIdx;
+        lastConfirmedExp = expIdx;
         continue;
       }
 
@@ -3209,22 +3364,56 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
               (expIdx > 1 && _wordsMatchQuran(sp, _reciteExpectedWords[expIdx - 2])))) {
         _reciteMistakeStreak = 0;
         spIdx++;
+        lastConfirmedSp = spIdx;
         continue;
       }
 
       // دمج كلمتين من النطق مع كلمة قرآنية واحدة
       if (spIdx + 1 < spokenTokens.length &&
           _wordsMatchQuran('${spokenTokens[spIdx]}${spokenTokens[spIdx + 1]}', exp)) {
+        _reciteMistakeStreak = 0;
+        _reciteSlightDiffIndices.remove(expIdx);
         spIdx += 2;
         expIdx++;
+        lastConfirmedSp = spIdx;
+        lastConfirmedExp = expIdx;
         continue;
       }
 
       // دمج كلمتين قرآنيتين مع كلمة واحدة من النطق
       if (expIdx + 1 < _reciteExpectedWords.length &&
           _wordsMatchQuran(sp, '${_reciteExpectedWords[expIdx]}${_reciteExpectedWords[expIdx + 1]}')) {
+        _reciteMistakeStreak = 0;
+        _reciteSlightDiffIndices.remove(expIdx);
+        _reciteSlightDiffIndices.remove(expIdx + 1);
         spIdx++;
         expIdx += 2;
+        lastConfirmedSp = spIdx;
+        lastConfirmedExp = expIdx;
+        continue;
+      }
+
+      // اختلاف نطق/التقاط بسيط (0.52 <= score < 0.78) -> كهرماني فوري وتقدّم بلا توقف!
+      final double directScore = _quranPhoneticScore(sp, exp);
+      if (directScore >= 0.52) {
+        final bool isTailPartial = !isFinal &&
+            spIdx + 1 >= spokenTokens.length &&
+            expIdx + 1 >= _reciteExpectedWords.length;
+        if (_reciteSlightDiffIndices.add(expIdx)) {
+          stateDirty = true;
+        }
+        _reciteMistakeStreak = 0;
+        if (isTailPartial) {
+          // آخر كلمة في الآية ونتيجة جزئية: أظهرها كهرمانية فوراً وانتظر اكتمالها قبل إنهاء الآية
+          break;
+        }
+        spIdx++;
+        expIdx++;
+        if (isFinal || spIdx < spokenTokens.length) {
+          lastConfirmedSp = spIdx;
+          lastConfirmedExp = expIdx;
+        }
+        stateDirty = true;
         continue;
       }
 
@@ -3232,13 +3421,21 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
       if (spIdx + 1 < spokenTokens.length &&
           _wordsMatchQuran(spokenTokens[spIdx + 1], exp)) {
         spIdx++;
+        lastConfirmedSp = spIdx;
         continue;
       }
 
-      // بحث مرن للأمام (١–٣ كلمات) داخل نفس الآية عند سقوط أو تشويه كلمة أثناء النطق
+      // بحث مرن للأمام (١–٤ كلمات) داخل نفس الآية عند سقوط أو تشويه كلمة أثناء النطق
       bool lookaheadMatched = false;
-      for (int look = 1; look <= 3 && expIdx + look < _reciteExpectedWords.length; look++) {
-        if (!_wordsMatchQuran(sp, _reciteExpectedWords[expIdx + look])) continue;
+      for (int look = 1; look <= 4 && expIdx + look < _reciteExpectedWords.length; look++) {
+        final String targetWord = _reciteExpectedWords[expIdx + look];
+        final bool exactTarget = _wordsMatchQuran(sp, targetWord);
+        final bool strongSingleSkip = !exactTarget &&
+            look == 1 &&
+            sp.length >= 3 &&
+            _quranPhoneticScore(sp, targetWord) >= 0.85;
+        if (!exactTarget && !strongSingleSkip) continue;
+
         final bool nextAlsoMatches =
             expIdx + look + 1 < _reciteExpectedWords.length &&
             spIdx + 1 < spokenTokens.length &&
@@ -3247,13 +3444,25 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
               _reciteExpectedWords[expIdx + look + 1],
             );
         final bool isShortFinalSkip = look == 1 &&
-            (isFinal ||
-                (spIdx + 1 >= spokenTokens.length &&
-                    expIdx + look + 1 >= _reciteExpectedWords.length));
+            (strongSingleSkip ||
+                isFinal ||
+                spIdx + 1 < spokenTokens.length ||
+                expIdx + look + 1 >= _reciteExpectedWords.length);
         if (nextAlsoMatches || isShortFinalSkip) {
           _reciteMistakeStreak = 0;
+          for (int k = expIdx; k < expIdx + look; k++) {
+            _reciteSlightDiffIndices.add(k);
+          }
+          if (strongSingleSkip) {
+            _reciteSlightDiffIndices.add(expIdx + look);
+          } else {
+            _reciteSlightDiffIndices.remove(expIdx + look);
+          }
           spIdx += nextAlsoMatches ? 2 : 1;
           expIdx += nextAlsoMatches ? (look + 2) : (look + 1);
+          lastConfirmedSp = spIdx;
+          lastConfirmedExp = expIdx;
+          stateDirty = true;
           lookaheadMatched = true;
           break;
         }
@@ -3262,7 +3471,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         continue;
       }
 
-      // مزامنة تلقائية ذكية: إذا انتقل القارئ إلى الآية التالية أو التي بعدها رغم عدم تطابق كلمة عابرة، لحقه فوراً!
+      // مزامنة تلقائية واسعة وذكية: يمسح حتى ١٠ كلمات قادمة عبر الآيات التالية (٠..٤)
+      // حتى لو أخطأ STT في أول كلمة (مثل «الم لام ميم») أو سبقه القارئ بآيات — يلحق به فوراً!
       final int remainingSpoken = spokenTokens.length - spIdx;
       if (remainingSpoken >= 2 &&
           (_reciteScopeMode == _ReciteScopeMode.continuous ||
@@ -3270,48 +3480,59 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
               _reciteScopeMode == _ReciteScopeMode.fullSurah ||
               _reciteScopeMode == _ReciteScopeMode.guidedFollow) &&
           _reciteAyah != null) {
+        final List<_QuranAyah> skipped = <_QuranAyah>[_reciteAyah!];
         _QuranAyah? candidate = _findNextAyahInCache(_reciteAyah!);
-        for (int hop = 0; hop < 2 && candidate != null; hop++) {
+        for (int hop = 0; hop < 4 && candidate != null; hop++) {
           if (_reciteScopeMode == _ReciteScopeMode.fullSurah &&
               candidate.surahNumber != _reciteAyah!.surahNumber) {
             break;
           }
           final candWords = _extractReciteWords(candidate);
-          final int candStartSp = _skipOptionalBismillah(spokenTokens, spIdx, candidate);
-          final int available = spokenTokens.length - candStartSp;
-          if (candWords.isNotEmpty && available >= 2) {
-            int matchedPairs = 0;
-            final int checkLen = math.min(2, math.min(available, candWords.length));
-            for (int k = 0; k < checkLen; k++) {
-              if (_wordsMatchQuran(spokenTokens[candStartSp + k], candWords[k])) {
-                matchedPairs++;
+          final int maxScan = math.min(10, remainingSpoken - 1);
+          bool jumped = false;
+          if (candWords.isNotEmpty) {
+            for (int off = 0; off <= maxScan; off++) {
+              final int probeIdx = spIdx + off;
+              if (probeIdx >= spokenTokens.length) break;
+              final int candStartSp =
+                  _skipOptionalBismillah(spokenTokens, probeIdx, candidate);
+              final int available = spokenTokens.length - candStartSp;
+              if (available < 2 || candWords.length < 2) continue;
+              if (_wordsMatchQuran(spokenTokens[candStartSp], candWords[0]) &&
+                  _wordsMatchQuran(spokenTokens[candStartSp + 1], candWords[1])) {
+                for (final sk in skipped) {
+                  _reciteCompletedKeys.add(sk.key);
+                  _awardAyahPoint(sk);
+                }
+                _reciteAyah = candidate;
+                _reciteExpectedWords = candWords;
+                _reciteMatchedCount = 0;
+                _reciteAyahMistakes = 0;
+                _reciteMistakeWordIndex = null;
+                _reciteRevealedIndices.clear();
+                _reciteSlightDiffIndices.clear();
+                _speechAyahBaseMatched = 0;
+                _speechConsumedTokenCount = candStartSp;
+                lastConfirmedSp = candStartSp;
+                lastConfirmedExp = 0;
+                _saveReciteResumeSpot(candidate);
+                spIdx = candStartSp;
+                expIdx = 0;
+                ayahSwitched = true;
+                stateDirty = true;
+                latestStatus =
+                    'يتابع معك • سورة ${_surahByNumber(candidate.surahNumber).name} آية ${_toArabicDigits(candidate.numberInSurah)}';
+                if (candidate.page != _currentPage) {
+                  _jumpToPage(candidate.page, animate: true);
+                }
+                _prefetchNextPageIfNeeded(candidate);
+                jumped = true;
+                break;
               }
-            }
-            if (matchedPairs == checkLen && checkLen >= 2) {
-              _reciteCompletedKeys.add(_reciteAyah!.key);
-              _awardAyahPoint(_reciteAyah!);
-              _reciteAyah = candidate;
-              _reciteExpectedWords = candWords;
-              _reciteMatchedCount = 0;
-              _reciteAyahMistakes = 0;
-              _reciteMistakeWordIndex = null;
-              _reciteRevealedIndices.clear();
-              _speechAyahBaseMatched = 0;
-              _speechConsumedTokenCount = candStartSp;
-              _saveReciteResumeSpot(candidate);
-              spIdx = candStartSp;
-              expIdx = 0;
-              ayahSwitched = true;
-              stateDirty = true;
-              latestStatus =
-                  'يتابع معك • سورة ${_surahByNumber(candidate.surahNumber).name} آية ${_toArabicDigits(candidate.numberInSurah)}';
-              if (candidate.page != _currentPage) {
-                _jumpToPage(candidate.page, animate: true);
-              }
-              _prefetchNextPageIfNeeded(candidate);
-              break;
             }
           }
+          if (jumped) break;
+          skipped.add(candidate);
           candidate = _findNextAyahInCache(candidate);
         }
         if (expIdx == 0 && ayahSwitched) {
@@ -3327,9 +3548,9 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         break;
       }
 
-      // التأكد من الخطأ الفعلي (تخفيف مقاطعة التلقين مع إبقاء آية بآية سريع الاستجابة)
+      // التأكد من الخطأ الحقيقي (أحمر) دون مقاطعة مبكرة من نتائج STT الجزئية
       final int requiredPartialTokens =
-          _reciteScopeMode == _ReciteScopeMode.ayahByAyah ? 2 : 3;
+          _reciteScopeMode == _ReciteScopeMode.ayahByAyah ? 3 : 4;
       final bool isConfirmedWrong =
           isFinal || remainingSpoken >= requiredPartialTokens;
       if (isConfirmedWrong) {
@@ -3340,6 +3561,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         _reciteMistakeStreak = 0;
         if (_reciteAutoCorrectOnMistake &&
             _reciteScopeMode != _ReciteScopeMode.guidedFollow) {
+          _speechConsumedTokenCount = lastConfirmedSp;
+          _speechAyahBaseMatched = lastConfirmedExp;
           if (expIdx > _reciteMatchedCount) {
             setState(() => _reciteMatchedCount = expIdx);
           }
@@ -3348,18 +3571,24 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         } else {
           final int safeIdx = expIdx.clamp(0, _reciteExpectedWords.length - 1);
           final String wrongWord = _reciteExpectedWords[safeIdx];
-          if (_reciteVibrateOnMistake) HapticFeedback.heavyImpact();
+          if (_reciteVibrateOnMistake) HapticFeedback.selectionClick();
           _reciteAyahMistakes++;
           _reciteSessionMistakes++;
+          _reciteSlightDiffIndices.remove(safeIdx);
           _reciteMistakeWordIndex = safeIdx;
-          latestStatus = 'تنبيه عند «$wrongWord» — أكمل القراءة';
+          latestStatus = 'خطأ في كلمة «$wrongWord» — أعدها أو تابع القراءة';
           stateDirty = true;
           spIdx++;
+          lastConfirmedSp = spIdx;
           continue;
         }
       }
       break;
     }
+
+    // حفظ المؤشر المؤكد O(1) لتسريع كل نتيجة صوتية جزئية قادمة داخل نفس الآية
+    _speechConsumedTokenCount = lastConfirmedSp;
+    _speechAyahBaseMatched = lastConfirmedExp;
 
     if (expIdx > _reciteMatchedCount || ayahSwitched || stateDirty) {
       setState(() {
@@ -3372,7 +3601,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         if (latestStatus != null) {
           _reciteStatusMsg = latestStatus;
         } else if (expIdx > 0 && _reciteMatchedCount < _reciteExpectedWords.length) {
-          _reciteStatusMsg = 'ممتاز... يتابع الاستماع بسلاسة';
+          _reciteStatusMsg = 'ممتاز... يتابع الكتابة والتسميع معك';
         }
       });
     }
@@ -3406,6 +3635,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                 _reciteAyahMistakes = 0;
                 _reciteMistakeWordIndex = null;
                 _reciteRevealedIndices.clear();
+                _reciteSlightDiffIndices.clear();
                 _speechAyahBaseMatched = 0;
                 _speechConsumedTokenCount = spIdx;
                 _reciteStatusMsg =
@@ -3487,14 +3717,15 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     }
     _reciteSessionMistakes++;
     _reciteAyahMistakes++;
+    _reciteSlightDiffIndices.remove(safeIdx);
     _reciteMistakeWordIndex = safeIdx;
     _reciteMatchedCount = safeIdx; // احتفظ بكل الكلمات الصحيحة السابقة باللون الأخضر!
 
     // التصحيح الصامت (بصري + اهتزاز فقط بدون صوت قارئ): نُبقي الاستماع جارياً بلا توقف!
     if (_reciteSilentCorrection) {
-      _reciteMistakeFreezeUntil = DateTime.now().add(const Duration(milliseconds: 900));
+      _reciteMistakeFreezeUntil = DateTime.now().add(const Duration(milliseconds: 700));
       setState(() {
-        _reciteStatusMsg = 'تصحيح: «$snippetWords» — أعد من مكانك أو اضغط التالية';
+        _reciteStatusMsg = 'انتبه لكلمة: «$snippetWords» — أكمل القراءة أو أعدها';
       });
       return;
     }
@@ -4646,6 +4877,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                                       }
                                       _reciteHideWords = hm != _ReciteHideMode.none;
                                       _reciteRevealedIndices.clear();
+                                      _reciteSlightDiffIndices.clear();
                                     });
                                     setSheetState(() {});
                                     unawaited(_persistRecitePrefs());
@@ -4822,6 +5054,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                                         _reciteLastNonZeroHideMode = hm;
                                         _reciteHideWords = true;
                                         _reciteRevealedIndices.clear();
+                                        _reciteSlightDiffIndices.clear();
                                       });
                                       setSheetState(() {});
                                       unawaited(_persistRecitePrefs());
@@ -5027,6 +5260,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     _speechConsumedTokenCount = 0;
     _speechAyahBaseMatched = 0;
     _reciteRevealedIndices.clear();
+    _reciteSlightDiffIndices.clear();
     _reciteCompletedKeys.clear();
     _reciteAwardedKeys.clear();
     _reciteSessionEarnedPoints = 0;
@@ -5305,11 +5539,11 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'اضغط على أي قارئ للتشغيل فوراً • «من هذه الصفحة» يبدأ آية بآية من صفحتك الحالية',
+                              '«من بداية السورة» بث متواصل بلا تقطيع ويعمل في الخلفية • اضغط على أي قارئ للتشغيل فوراً',
                               textAlign: TextAlign.center,
                               style: AppTheme.resolveFontStyle(
                                 widget.fontFamily,
-                                fontSize: 10.8,
+                                fontSize: 10.6,
                                 color: subColor,
                               ),
                             ),
@@ -5657,8 +5891,6 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     _eyeDimSaveDebounce?.cancel();
     _reciteSessionId++;
     _ayahCompleteSub?.cancel();
-    _ayahPosSub?.cancel();
-    _ayahDurSub?.cancel();
     _surahAudioSub?.cancel();
     unawaited(_LiteNoopOfflineAsr.instance.stopListening());
     unawaited(_speech.cancel());
@@ -5748,6 +5980,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         _reciteMistakeStop = false;
         _reciteCorrectionPlaying = false;
         _reciteRevealedIndices.removeWhere((i) => i >= safeIdx);
+        _reciteSlightDiffIndices.removeWhere((i) => i >= safeIdx);
         _speechConsumedTokenCount = 0;
         _speechAyahBaseMatched = safeIdx;
         _reciteStatusMsg = 'بدأ من الكلمة ${_toArabicDigits(safeIdx + 1)} — اقرأ الآن';
@@ -7857,7 +8090,13 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
           wordIdx++;
 
           final bool isMatched = isRecitingThis && currentWordIdx < _reciteMatchedCount;
+          final bool isSlightDiff = isRecitingThis && _reciteSlightDiffIndices.contains(currentWordIdx);
           final bool isMistake = isRecitingThis && _reciteMistakeWordIndex == currentWordIdx;
+          final bool isActiveCursor = isRecitingThis &&
+              currentWordIdx == _reciteMatchedCount &&
+              !isMistake &&
+              !isSlightDiff;
+          final bool isDarkPaper = _activePaperColor.computeLuminance() < 0.35;
           final bool shouldHide = _shouldMaskWord(
             ayah: ayah,
             wordIdx: currentWordIdx,
@@ -7872,8 +8111,29 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
               TextSpan(
                 text: '$token ',
                 style: TextStyle(
-                  color: const Color(0xFFDC2626),
+                  color: isDarkPaper
+                      ? const Color(0xFFFCA5A5)
+                      : const Color(0xFFDC2626),
                   backgroundColor: const Color(0xFFDC2626).withOpacity(0.18),
+                  decoration: TextDecoration.underline,
+                  decorationColor: const Color(0xFFDC2626),
+                  decorationThickness: 2.0,
+                ),
+                recognizer: _wordTapRecognizerFor(ayah, currentWordIdx),
+              ),
+            );
+          } else if (isSlightDiff) {
+            spans.add(
+              TextSpan(
+                text: '$token ',
+                style: TextStyle(
+                  color: isDarkPaper
+                      ? const Color(0xFFFDE68A)
+                      : const Color(0xFFB45309),
+                  backgroundColor: const Color(0xFFF59E0B).withOpacity(0.22),
+                  decoration: TextDecoration.underline,
+                  decorationColor: const Color(0xFFD97706),
+                  decorationThickness: 1.6,
                 ),
                 recognizer: _wordTapRecognizerFor(ayah, currentWordIdx),
               ),
@@ -7883,7 +8143,9 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
               TextSpan(
                 text: '$token ',
                 style: TextStyle(
-                  color: const Color(0xFF047857),
+                  color: isDarkPaper
+                      ? const Color(0xFF6EE7B7)
+                      : const Color(0xFF047857),
                   backgroundColor: const Color(0xFF10B981).withOpacity(0.16),
                 ),
                 recognizer: _wordTapRecognizerFor(ayah, currentWordIdx),
@@ -7905,10 +8167,16 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
             spans.add(
               TextSpan(
                 text: '$token ',
-                style: (isSacred || bg != null)
+                style: (isSacred || bg != null || isActiveCursor)
                     ? TextStyle(
                         color: isSacred ? _madinahSacredRed : null,
                         backgroundColor: bg,
+                        decoration:
+                            isActiveCursor ? TextDecoration.underline : null,
+                        decorationColor: isActiveCursor
+                            ? const Color(0xFF0F766E).withOpacity(0.6)
+                            : null,
+                        decorationThickness: isActiveCursor ? 1.8 : null,
                       )
                     : null,
                 recognizer: _wordTapRecognizerFor(ayah, currentWordIdx),
@@ -8127,8 +8395,11 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
             ? ' • صفحة ${_toArabicDigits(idxOnPage + 1)}/${_toArabicDigits(pageList.length)}'
             : '';
     final Color barBg = _reciteMistakeStop
-        ? const Color(0xFF7F1D1D)
-        : const Color(0xFF0F2926);
+        ? const Color(0xFF5B1B1B)
+        : const Color(0xFF0C2B27);
+    final double ayahProgress = _reciteExpectedWords.isEmpty
+        ? 0.0
+        : (_reciteMatchedCount / _reciteExpectedWords.length).clamp(0.0, 1.0);
 
     return GestureDetector(
       onVerticalDragEnd: (details) {
@@ -8144,11 +8415,28 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
       borderRadius: BorderRadius.circular(20),
       elevation: 10,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+        padding: const EdgeInsets.fromLTRB(12, 7, 12, 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: Container(
+                height: 3,
+                color: Colors.white.withOpacity(0.10),
+                alignment: Alignment.centerRight,
+                child: FractionallySizedBox(
+                  widthFactor: ayahProgress,
+                  child: Container(
+                    color: _reciteMistakeStop
+                        ? const Color(0xFFF87171)
+                        : const Color(0xFF34D399),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 5),
             Row(
               children: [
                 Expanded(
@@ -8557,160 +8845,99 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         : 'آية ${_toArabicDigits(_playingAyah?.numberInSurah ?? 1)} • سورة $surahName';
     final isLoading = isSurahMode ? _isSurahLoading : _isAyahLoading;
     final isPlaying = isSurahMode ? _isSurahPlaying : _isAyahPlaying;
-    final int maxMs = math.max(1, _ayahDuration.inMilliseconds);
-    final int curMs = _ayahPosition.inMilliseconds.clamp(0, maxMs);
 
     return Material(
       color: const Color(0xFF141D2B).withOpacity(0.95),
       borderRadius: BorderRadius.circular(20),
       elevation: 8,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => _openAudioReciterSheet(primary),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                      child: Row(
-                        children: [
-                          Icon(Icons.headphones_rounded, color: primary, size: 18),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTheme.resolveFontStyle(
-                                    widget.fontFamily,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                Text(
-                                  reciterName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTheme.resolveFontStyle(
-                                    widget.fontFamily,
-                                    fontSize: 10.6,
-                                    color: const Color(0xFF93C5FD),
-                                  ),
-                                ),
-                              ],
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => _openAudioReciterSheet(primary),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Row(
+                    children: [
+                      Icon(Icons.headphones_rounded, color: primary, size: 18),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
                             ),
-                          ),
-                        ],
+                            Text(
+                              reciterName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 10.6,
+                                color: const Color(0xFF93C5FD),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
-                if (!isSurahMode)
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.skip_previous_rounded, color: Colors.white),
-                    onPressed: () => unawaited(_stepAyah(-1)),
-                  ),
-                if (isLoading)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 10),
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
-                    ),
-                  )
-                else
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(
-                      isPlaying ? Icons.pause_circle_filled_rounded : Icons.play_circle_filled_rounded,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                    onPressed: () => isSurahMode
-                        ? unawaited(NotificationService.pauseOrResumeAudioTrack())
-                        : unawaited(_toggleAyahPauseResume()),
-                  ),
-                if (!isSurahMode)
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.skip_next_rounded, color: Colors.white),
-                    onPressed: () => unawaited(_stepAyah(1)),
-                  ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
-                  onPressed: () => isSurahMode
-                      ? unawaited(_stopSurahPlayback())
-                      : unawaited(_stopAyahPlayback()),
-                ),
-              ],
+              ),
             ),
-            if (!isSurahMode) ...[
-              if (isLoading)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 2),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      minHeight: 3,
-                      backgroundColor: Colors.white24,
-                      color: primary,
-                    ),
-                  ),
-                )
-              else if (_ayahDuration.inMilliseconds > 0)
-                Row(
-                  children: [
-                    Text(
-                      _formatAudioDuration(_ayahPosition),
-                      style: const TextStyle(color: Colors.white70, fontSize: 10),
-                    ),
-                    Expanded(
-                      child: SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          trackHeight: 2.6,
-                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5.5),
-                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 11),
-                          activeTrackColor: primary,
-                          inactiveTrackColor: Colors.white24,
-                          thumbColor: Colors.white,
-                        ),
-                        child: Slider(
-                          value: curMs.toDouble(),
-                          max: maxMs.toDouble(),
-                          onChanged: (val) {
-                            setState(() {
-                              _ayahPosition = Duration(milliseconds: val.round());
-                            });
-                          },
-                          onChangeEnd: (val) {
-                            unawaited(
-                              _ayahPlayer.seek(Duration(milliseconds: val.round())),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                    Text(
-                      _formatAudioDuration(_ayahDuration),
-                      style: const TextStyle(color: Colors.white70, fontSize: 10),
-                    ),
-                  ],
+            if (!isSurahMode)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.skip_previous_rounded, color: Colors.white),
+                onPressed: () => unawaited(_stepAyah(-1)),
+              ),
+            if (isLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
                 ),
-            ],
+              )
+            else
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  isPlaying ? Icons.pause_circle_filled_rounded : Icons.play_circle_filled_rounded,
+                  color: Colors.white,
+                  size: 28,
+                ),
+                onPressed: () => isSurahMode
+                    ? unawaited(NotificationService.pauseOrResumeAudioTrack())
+                    : unawaited(_toggleAyahPauseResume()),
+              ),
+            if (!isSurahMode)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.skip_next_rounded, color: Colors.white),
+                onPressed: () => unawaited(_stepAyah(1)),
+              ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
+              onPressed: () => isSurahMode
+                  ? unawaited(_stopSurahPlayback())
+                  : unawaited(_stopAyahPlayback()),
+            ),
           ],
         ),
       ),
@@ -8882,7 +9109,9 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                                   ),
                                 ),
                                 Text(
-                                  'ص ${_toArabicDigits(_currentPage)} • جزء ${_toArabicDigits(_juzForPage(_currentPage))}',
+                                  _isReciteMode
+                                      ? 'ص ${_toArabicDigits(_currentPage)} • جزء ${_toArabicDigits(_juzForPage(_currentPage))} • ${_reciteScopeMode == _ReciteScopeMode.talqeen ? 'تلقين' : 'تسميع'}'
+                                      : 'ص ${_toArabicDigits(_currentPage)} • جزء ${_toArabicDigits(_juzForPage(_currentPage))}',
                                   style: AppTheme.resolveFontStyle(
                                     widget.fontFamily,
                                     fontSize: 11,
