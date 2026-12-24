@@ -27,6 +27,8 @@ dependencies:
 
 dependency_overrides:
   geolocator_android: 4.6.1
+  record_linux: 1.2.1
+  record_platform_interface: 1.4.0
 
 dev_dependencies:
   flutter_test:
