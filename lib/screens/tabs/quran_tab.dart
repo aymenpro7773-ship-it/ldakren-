@@ -2299,7 +2299,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     final pageList = _pageMemoryCache[ayah.page];
     if (pageList == null || pageList.isEmpty) return;
     final idx = pageList.indexWhere((a) => a.key == ayah.key);
-    if (idx != -1 && pageList.length - idx <= 3 && ayah.page + 1 <= _totalPages) {
+    if (idx != -1 && pageList.length - idx <= 6 && ayah.page + 1 <= _totalPages) {
       if (!_pageMemoryCache.containsKey(ayah.page + 1)) {
         unawaited(_ensurePageLoaded(ayah.page + 1));
       }
@@ -3471,74 +3471,10 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         continue;
       }
 
-      // مزامنة تلقائية واسعة وذكية: يمسح حتى ١٠ كلمات قادمة عبر الآيات التالية (٠..٤)
-      // حتى لو أخطأ STT في أول كلمة (مثل «الم لام ميم») أو سبقه القارئ بآيات — يلحق به فوراً!
+      // لا نقفز تلقائياً إلى آيات لاحقة عند وجود تشويش في التعرف الصوتي.
+      // يبقى التسميع متسلسلاً؛ التصحيح يبدأ من أول كلمة غير مؤكدة.
+
       final int remainingSpoken = spokenTokens.length - spIdx;
-      if (remainingSpoken >= 2 &&
-          (_reciteScopeMode == _ReciteScopeMode.continuous ||
-              _reciteScopeMode == _ReciteScopeMode.fullPage ||
-              _reciteScopeMode == _ReciteScopeMode.fullSurah ||
-              _reciteScopeMode == _ReciteScopeMode.guidedFollow) &&
-          _reciteAyah != null) {
-        final List<_QuranAyah> skipped = <_QuranAyah>[_reciteAyah!];
-        _QuranAyah? candidate = _findNextAyahInCache(_reciteAyah!);
-        for (int hop = 0; hop < 4 && candidate != null; hop++) {
-          if (_reciteScopeMode == _ReciteScopeMode.fullSurah &&
-              candidate.surahNumber != _reciteAyah!.surahNumber) {
-            break;
-          }
-          final candWords = _extractReciteWords(candidate);
-          final int maxScan = math.min(10, remainingSpoken - 1);
-          bool jumped = false;
-          if (candWords.isNotEmpty) {
-            for (int off = 0; off <= maxScan; off++) {
-              final int probeIdx = spIdx + off;
-              if (probeIdx >= spokenTokens.length) break;
-              final int candStartSp =
-                  _skipOptionalBismillah(spokenTokens, probeIdx, candidate);
-              final int available = spokenTokens.length - candStartSp;
-              if (available < 2 || candWords.length < 2) continue;
-              if (_wordsMatchQuran(spokenTokens[candStartSp], candWords[0]) &&
-                  _wordsMatchQuran(spokenTokens[candStartSp + 1], candWords[1])) {
-                for (final sk in skipped) {
-                  _reciteCompletedKeys.add(sk.key);
-                  _awardAyahPoint(sk);
-                }
-                _reciteAyah = candidate;
-                _reciteExpectedWords = candWords;
-                _reciteMatchedCount = 0;
-                _reciteAyahMistakes = 0;
-                _reciteMistakeWordIndex = null;
-                _reciteRevealedIndices.clear();
-                _reciteSlightDiffIndices.clear();
-                _speechAyahBaseMatched = 0;
-                _speechConsumedTokenCount = candStartSp;
-                lastConfirmedSp = candStartSp;
-                lastConfirmedExp = 0;
-                _saveReciteResumeSpot(candidate);
-                spIdx = candStartSp;
-                expIdx = 0;
-                ayahSwitched = true;
-                stateDirty = true;
-                latestStatus =
-                    'يتابع معك • سورة ${_surahByNumber(candidate.surahNumber).name} آية ${_toArabicDigits(candidate.numberInSurah)}';
-                if (candidate.page != _currentPage) {
-                  _jumpToPage(candidate.page, animate: true);
-                }
-                _prefetchNextPageIfNeeded(candidate);
-                jumped = true;
-                break;
-              }
-            }
-          }
-          if (jumped) break;
-          skipped.add(candidate);
-          candidate = _findNextAyahInCache(candidate);
-        }
-        if (expIdx == 0 && ayahSwitched) {
-          continue;
-        }
-      }
 
       // تجميد احتساب الأخطاء لحظياً بعد انتهاء التلقين/التصحيح لتفادي صدى صوت الشيخ
       final bool mistakeFrozen =
@@ -3730,6 +3666,11 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
       return;
     }
 
+    // إعادة مؤشرات التفريغ فقط في التصحيح الصوتي؛ في الوضع الصامت نتركها كما هي
+    // حتى لا يعيد ASR تحليل العبارة نفسها ويتكرر التصحيح على نفس الكلمة.
+    _speechConsumedTokenCount = 0;
+    _speechAyahBaseMatched = safeIdx;
+
     // في البث المحلي نكتم بوابة الميكروفون فقط ونُبقيه مفتوحاً ليعود في 0ms دون busy!
     if (!_LiteNoopOfflineAsr.instance.isStreamAlive) {
       _speechIsTransitioning = true;
@@ -3743,8 +3684,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     _transitionReciteState(
       _ReciteEngineState.correctingMistake,
       statusMsg: useSnippet
-          ? 'التصحيح: «$snippetWords» — ثم أكمل من مكانك'
-          : 'التصحيح: «$snippetWords» (${_resolveAyahReciter().name})',
+          ? 'أعد من هنا: «$snippetWords» — استمع ثم اقرأ'
+          : 'موضع الإعادة: «$snippetWords» (${_resolveAyahReciter().name})',
     );
 
     await _playAyah(
