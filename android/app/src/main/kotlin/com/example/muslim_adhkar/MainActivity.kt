@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.provider.OpenableColumns
 import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -485,6 +486,18 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "setKeepScreenOn" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    runOnUiThread {
+                        if (enabled) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                    }
+                    result.success(true)
+                }
+
                 "hideFloatingDhikr",
                 "hideOverlay",
                 "stopOverlayService",
@@ -641,6 +654,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        try {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } catch (_: Exception) {
+        }
         AdhanPlaybackService.registerExternalStopListener(null)
         AdhanPlaybackService.registerExternalStartListener(null)
         super.onDestroy()
