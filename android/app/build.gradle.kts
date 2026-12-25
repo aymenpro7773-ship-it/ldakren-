@@ -68,10 +68,10 @@ android {
         }
     }
 
-    // يمنع تكرار فك مكتبات C++ (مثل libonnxruntime.so) على ذاكرة الهاتف بعد التثبيت
+    // ضغط مكتبات C++ داخل الـ APK والـ AAB لتقليص حجم الملف الفعلي إلى النصف تقريباً
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            useLegacyPackaging = true
         }
     }
 }
