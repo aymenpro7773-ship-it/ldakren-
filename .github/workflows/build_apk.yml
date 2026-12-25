@@ -160,7 +160,7 @@ jobs:
             git push origin "HEAD:$branch_name" || echo "Push skipped (check repository workflow permissions)"
           fi
 
-      - name: Verify dependencies, patch record_android if needed, and build Play Store AAB + arm64 APK
+      - name: Verify dependencies, patch record_android if needed, and build arm64
         run: |
           flutter pub get
           python3 - <<'EOF'
@@ -184,7 +184,7 @@ jobs:
                       print("Patched:", gradle_file)
           EOF
           mkdir -p build/app/outputs/symbols
-          flutter build appbundle --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build appbundle --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
+          flutter build appbundle --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build appbundle --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
           flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
           ls -lh build/app/outputs/bundle/release/*.aab build/app/outputs/flutter-apk/*.apk
 
@@ -208,13 +208,11 @@ jobs:
                 abi = "other";
                 if (match(path, /\/lib\/([^\/]+)\//, m)) abi = m[1];
                 abi_sum[abi] += size;
-                lib_sum[path] += size;
               }
               END {
                 printf "--- By ABI ---\n";
                 for (a in abi_sum) printf "%s: %.2f MB\n", a, abi_sum[a]/1048576;
                 printf "TOTAL .so: %.2f MB\n\n--- Largest .so files ---\n", total/1048576;
-                n = asorti(lib_sum, sorted);
               }
             '
             unzip -l "$AAB_PATH" | awk '/\.so$/ { printf "%.2f MB  %s\n", $1/1048576, $4 }' | sort -hr | head -n 25
