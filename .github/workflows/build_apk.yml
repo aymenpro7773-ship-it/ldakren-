@@ -69,7 +69,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.5'
+          flutter-version: '3.27.1'
           channel: 'stable'
           cache: true
 
@@ -145,35 +145,31 @@ jobs:
           printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n" \
             "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
 
-      - name: Update and commit pubspec.lock
-        shell: bash
+      - name: Verify dependencies, patch record_android if needed, and build
         run: |
-          set -e
           flutter pub upgrade record alarm || flutter pub get
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          if [ -f pubspec.lock ] && ! git diff --quiet -- pubspec.lock; then
-            git add pubspec.lock
-            git commit -m "Update pubspec.lock for record and alarm [skip ci]"
-            branch_name="${GITHUB_REF_NAME:-main}"
-            git pull --rebase origin "$branch_name" || git rebase --abort || true
-            git push origin "HEAD:$branch_name" || echo "Push skipped (check repository workflow permissions)"
-          fi
-
-      - name: Verify dependencies and build Play Store AAB + arm64 APK
-        run: |
-          flutter pub get
           python3 - <<'EOF'
           from pathlib import Path
+          import re
+
           pub_cache = Path.home() / ".pub-cache/hosted/pub.dev"
           if pub_cache.exists():
               for gradle_file in pub_cache.glob("record_android-1.5.*/android/build.gradle"):
                   text = gradle_file.read_text(encoding="utf-8")
-                  patched = (
-                      text.replace("compileSdkVersion flutter.compileSdkVersion", "compileSdk 35")
-                          .replace("minSdkVersion flutter.minSdkVersion", "minSdk 23")
-                          .replace("targetSdkVersion flutter.targetSdkVersion", "targetSdk 35")
-                  )
+                  lines = text.splitlines()
+                  print(f"=== {gradle_file} (lines={len(lines)}) ===")
+                  for idx in range(max(0, 25), min(len(lines), 45)):
+                      print(f"{idx+1}: {lines[idx]}")
+
+                  patched = text
+                  patched = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdk 35', patched)
+                  patched = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdk 23', patched)
+                  patched = re.sub(r'targetSdkVersion\s+flutter\.targetSdkVersion', 'targetSdk 35', patched)
+                  patched = re.sub(r'compileSdk\s+flutter\.compileSdkVersion', 'compileSdk 35', patched)
+                  patched = re.sub(r'flutter\.compileSdkVersion', '35', patched)
+                  patched = re.sub(r'flutter\.minSdkVersion', '23', patched)
+                  patched = re.sub(r'flutter\.targetSdkVersion', '35', patched)
+
                   if patched != text:
                       gradle_file.write_text(patched, encoding="utf-8")
                       print("Patched:", gradle_file)
@@ -208,7 +204,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.5'
+          flutter-version: '3.27.1'
           channel: 'stable'
           cache: true
 
