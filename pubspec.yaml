@@ -18,17 +18,15 @@ dependencies:
   path_provider: ^2.1.4
   flutter_compass: ^0.8.1
   geolocator: ^13.0.2
-  alarm: 5.1.0
+  alarm: ^5.1.5
   http: ^1.2.2
   speech_to_text: 7.3.0
   sherpa_onnx: 2.0.4
-  record: 5.2.0
+  record: ^6.0.0
   crypto: 3.0.6
 
 dependency_overrides:
   geolocator_android: 4.6.1
-  record_linux: 1.2.1
-  record_platform_interface: 1.4.0
 
 dev_dependencies:
   flutter_test:
