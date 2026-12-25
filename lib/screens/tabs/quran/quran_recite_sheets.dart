@@ -136,6 +136,9 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
     bool showAdvanced = false;
 
     bool settingsSheetOpen = true;
+    final scopeBefore = _reciteScopeMode;
+    final listenOnlyBefore = _reciteTalqeenListenOnly;
+    final wasListening = _isReciteListening;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -304,46 +307,6 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        // بطاقات الأوضاع الحديثة (2×2 واضحة وغير مكتظة)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _modernModeCard(
-                                title: 'التسميع الذكي',
-                                subtitle: 'شاشة بيضاء تخفي الآيات',
-                                icon: Icons.mic_rounded,
-                                color: teal,
-                                selected: _reciteScopeMode != _ReciteScopeMode.talqeen,
-                                isDark: isDark,
-                                onTap: () {
-                                  _applyState(() {
-                                    if (_reciteScopeMode == _ReciteScopeMode.talqeen) {
-                                      _reciteScopeMode = _ReciteScopeMode.continuous;
-                                    }
-                                  });
-                                  setSheetState(() {});
-                                  unawaited(_persistRecitePrefs());
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _modernModeCard(
-                                title: 'التلقين (المعلم)',
-                                subtitle: 'استمع ثم ردّد الآية',
-                                icon: Icons.school_rounded,
-                                color: const Color(0xFF2563EB),
-                                selected: _reciteScopeMode == _ReciteScopeMode.talqeen,
-                                isDark: isDark,
-                                onTap: () {
-                                  _applyState(() => _reciteScopeMode = _ReciteScopeMode.talqeen);
-                                  setSheetState(() {});
-                                  unawaited(_persistRecitePrefs());
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
                         if (_reciteScopeMode == _ReciteScopeMode.talqeen) ...[
                           const SizedBox(height: 10),
                           Container(
@@ -922,6 +885,7 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                               _ReciteScopeMode.fullPage,
                               _ReciteScopeMode.fullSurah,
                               _ReciteScopeMode.talqeen,
+                              _ReciteScopeMode.guidedFollow,
                             ])
                               ChoiceChip(
                                 selected: _reciteScopeMode == mode,
@@ -1095,27 +1059,6 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                         ),
                         if (showAdvanced) ...[
                           const Divider(height: 10),
-                          ChoiceChip(
-                            selected: _reciteScopeMode == _ReciteScopeMode.guidedFollow,
-                            label: Text(
-                              _ReciteScopeMode.guidedFollow.label,
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: _reciteScopeMode == _ReciteScopeMode.guidedFollow
-                                    ? Colors.white
-                                    : ink,
-                              ),
-                            ),
-                            selectedColor: teal,
-                            onSelected: (_) {
-                              _applyState(() => _reciteScopeMode = _ReciteScopeMode.guidedFollow);
-                              setSheetState(() {});
-                              unawaited(_persistRecitePrefs());
-                            },
-                          ),
-                          const SizedBox(height: 8),
                           if (_reciteScopeMode != _ReciteScopeMode.guidedFollow) ...[
                             Wrap(
                               spacing: 8,
@@ -1329,6 +1272,8 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                                 ),
                             ],
                           ),
+                          if (_reciteScopeMode == _ReciteScopeMode.talqeen &&
+                              _reciteTalqeenListenOnly) ...[
                           const SizedBox(height: 10),
                           Text(
                             'مهلة الترديد في الاستماع بدون مايك:',
@@ -1362,6 +1307,7 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                                 ),
                             ],
                           ),
+                          ],
                           const SizedBox(height: 6),
                           SwitchListTile.adaptive(
                             contentPadding: EdgeInsets.zero,
@@ -1399,6 +1345,7 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                               unawaited(_persistRecitePrefs());
                             },
                           ),
+                          if (_reciteScopeMode == _ReciteScopeMode.talqeen)
                           SwitchListTile.adaptive(
                             contentPadding: EdgeInsets.zero,
                             activeColor: teal,
@@ -1417,6 +1364,7 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                               unawaited(_persistRecitePrefs());
                             },
                           ),
+                          if (_reciteScopeMode == _ReciteScopeMode.talqeen)
                           SwitchListTile.adaptive(
                             contentPadding: EdgeInsets.zero,
                             activeColor: teal,
@@ -1519,8 +1467,14 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
       },
     ).whenComplete(() {
       settingsSheetOpen = false;
+      unawaited(_applyReciteSettingsAfterSheet(
+        scopeBefore: scopeBefore,
+        listenOnlyBefore: listenOnlyBefore,
+        wasListening: wasListening,
+      ));
     });
   }
+
 
   Widget _modernModeCard({
     required String title,
@@ -2436,6 +2390,7 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                                                 _reciteManualNextAfterAyah = m.$1;
                                               });
                                               setSheetState(() {});
+                                              unawaited(_persistRecitePrefs());
                                             },
                                           ),
                                       ],
@@ -2468,6 +2423,7 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                                             onSelected: (_) {
                                               _applyState(() => _reciteAdvanceDelayMs = opt.$1);
                                               setSheetState(() {});
+                                              unawaited(_persistRecitePrefs());
                                             },
                                           ),
                                       ],
