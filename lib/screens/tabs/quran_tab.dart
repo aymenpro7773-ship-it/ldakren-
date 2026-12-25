@@ -88,6 +88,9 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   bool _isAyahPlaying = false;
   bool _isAyahLoading = false;
   int _ayahPlayToken = 0;
+  final Map<String, String> _ayahAudioCachePaths = <String, String>{};
+  final List<String> _ayahAudioCacheOrder = <String>[];
+  final Set<String> _ayahAudioPrefetching = <String>{};
   int? _playingSurahNumber;
   bool _isSurahPlaying = false;
   bool _isSurahLoading = false;
@@ -181,12 +184,35 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   bool _reciteBarAtTop = false;
   bool _reciteVibrateOnMistake = true;
   bool _reciteSilentCorrection = false;
+  int _reciteAdvanceDelayMs = 550; // 0 فوري | 550 مريح | 1200 متمهّل | 2200 طويل
+  int _reciteRepeatWaitMs = 2400; // 1500 قصير | 2400 متوسط | 4000 طويل | 6000 هادئ جداً
+  bool _reciteManualNextAfterAyah = false; // انتظار زر التالية بعد كل آية
+  bool _reciteBeepOnTurn = true; // إشارة خفيفة عند دورك للترديد في التلقين
+  bool _reciteShowWhileListening = true; // إظهار النص أثناء استماع الشيخ وإخفاؤه عند الترديد
+  bool _reciteLenientMode = true; // وضع التسهيل المتسامح مع المدود والوقفات البسيطة
+  bool _reciteLessonDone = false;
   int? _reciteLastPage;
   String? _reciteLastAyahKey;
   int? _reciteLastSurahNum;
   int? _reciteLastAyahNum;
   bool _wasTabTickerActive = true;
   bool _isAppForeground = true;
+
+  // حالة شاشة التسميع البيضاء (Tarteel-style) ووضع "اختبر حفظك" و"القارئ المثالي"
+  bool _isMemTestMode = false;
+  final Set<String> _memTestRevealedAyahKeys = <String>{};
+  Timer? _reciteElapsedTimer;
+  int _reciteElapsedSeconds = 0;
+  final List<String> _reciteMistakesLog = <String>[];
+  bool _reciteActionBusy = false;
+  int _lastLocalUtteranceSeq = -1;
+  int _localSkipTokensForSeq = 0;
+  bool _isIdealReaderActive = false;
+  bool _idealReaderPaused = false;
+  double _idealReaderSpeed = 1.0; // 0.5 بطيء | 1.0 متوسط | 1.8 سريع
+  Timer? _idealReaderTimer;
+  final Map<int, ScrollController> _pageScrollControllers = <int, ScrollController>{};
+  ScrollController? _reciteOverlayScrollCtrl;
 
   String _reciteEngineLabel() {
     if (_localAsrActive) {
@@ -359,6 +385,14 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
       rec.dispose();
     }
     _wordRecognizers.clear();
+    _idealReaderTimer?.cancel();
+    _reciteElapsedTimer?.cancel();
+    for (final sc in _pageScrollControllers.values) {
+      sc.dispose();
+    }
+    _pageScrollControllers.clear();
+    _reciteOverlayScrollCtrl?.dispose();
+    _reciteOverlayScrollCtrl = null;
     _pageController?.dispose();
     super.dispose();
   }
@@ -448,6 +482,12 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                       if (p - 1 >= 1) unawaited(_ensurePageLoaded(p - 1));
                       _disposeRecognizersOutsideWindow(p);
                       _schedulePageReadDwell(p);
+                      if (_isReciteMode && _reciteAyah != null && _reciteAyah!.page != p) {
+                        // عند تقليب الصفحة أثناء التسميع لا ينهار المستمع — نوقف مؤقتاً بهدوء أو ننتقل للآية الجديدة
+                        _cancelReciteRestartTimer();
+                        _cancelTalqeenPauseTimer();
+                        _syncReciteToPageOnFlip(p);
+                      }
                     },
                     itemBuilder: (_, index) => _buildMushafPage(index + 1, primary),
                   ),
@@ -591,15 +631,14 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                   ),
                 ),
 
-                if (_isReciteMode)
+                if (_isIdealReaderActive && !_isReciteMode && !_isMemTestMode)
                   Positioned(
-                    top: _reciteBarAtTop ? (_showChrome ? 64 : 12) : null,
-                    bottom: _reciteBarAtTop ? null : (_selectedAyah != null ? 74 : 12),
-                    left: 12,
-                    right: 12,
-                    child: _buildReciteMiniBar(primary),
+                    bottom: _selectedAyah != null ? 76 : 14,
+                    left: 14,
+                    right: 14,
+                    child: _buildIdealReaderBar(primary),
                   )
-                else if (hasActiveAudio)
+                else if (hasActiveAudio && !_isReciteMode && !_isMemTestMode)
                   Positioned(
                     bottom: _selectedAyah != null ? 74 : 12,
                     left: 12,
@@ -659,7 +698,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                     ),
                   ),
 
-                if (_selectedAyah != null)
+                if (_selectedAyah != null && !_isReciteMode && !_isMemTestMode)
                   Positioned(
                     bottom: 12,
                     left: 12,
@@ -667,6 +706,12 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                     child: Center(
                       child: _buildSelectedAyahActionBar(_selectedAyah!, primary),
                     ),
+                  ),
+
+                // شاشة التسميع / اختبر حفظك البيضاء النقية (مستوحاة من التصميم الهادئ)
+                if (_isReciteMode || _isMemTestMode)
+                  Positioned.fill(
+                    child: _buildPureWhiteReciteOverlay(primary),
                   ),
               ],
             ),
