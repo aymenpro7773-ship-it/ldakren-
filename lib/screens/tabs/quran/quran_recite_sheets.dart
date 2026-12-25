@@ -332,40 +332,6 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _modernModeCard(
-                                title: 'اختبر حفظك',
-                                subtitle: 'صفحة فارغة بنقرة لكل آية',
-                                icon: Icons.visibility_off_rounded,
-                                color: const Color(0xFF7C3AED),
-                                selected: false,
-                                isDark: isDark,
-                                onTap: () {
-                                  Navigator.pop(ctx);
-                                  unawaited(_startMemTestMode());
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _modernModeCard(
-                                title: 'القارئ المثالي',
-                                subtitle: 'تمرير تلقائي صفحة بعد صفحة',
-                                icon: Icons.auto_stories_rounded,
-                                color: const Color(0xFFD97706),
-                                selected: _isIdealReaderActive,
-                                isDark: isDark,
-                                onTap: () {
-                                  Navigator.pop(ctx);
-                                  unawaited(_startIdealReader());
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
                         const SizedBox(height: 14),
                         if (_reciteLastPage != null &&
                             _reciteLastAyahKey != null &&
@@ -1763,41 +1729,6 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                           ),
                         );
                       },
-                    ),
-                    const SizedBox(height: 12),
-                    // ٦. اختبر حفظك (صفحة فارغة) + القارئ المثالي (تمرير تلقائي)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _modernModeCard(
-                            title: 'اختبر حفظك',
-                            subtitle: 'صفحة فارغة بنقرة لكل آية',
-                            icon: Icons.touch_app_rounded,
-                            color: const Color(0xFF7C3AED),
-                            selected: _isMemTestMode,
-                            isDark: isDark,
-                            onTap: () {
-                              Navigator.pop(ctx);
-                              unawaited(_startMemTestMode());
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _modernModeCard(
-                            title: 'القارئ المثالي',
-                            subtitle: 'تمرير تلقائي صفحة بعد صفحة',
-                            icon: Icons.auto_stories_rounded,
-                            color: const Color(0xFFD97706),
-                            selected: _isIdealReaderActive,
-                            isDark: isDark,
-                            onTap: () {
-                              Navigator.pop(ctx);
-                              unawaited(_startIdealReader());
-                            },
-                          ),
-                        ),
-                      ],
                     ),
                     const SizedBox(height: 14),
                     // البطاقة السفلية المميزة: درس التسميع والترتيل خطوة بخطوة + اختبار
