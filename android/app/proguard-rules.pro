@@ -22,3 +22,6 @@
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep class ai.onnxruntime.** { *; }
 -keepclasseswithmembernames class * { native <methods>; }
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-keep class com.llfbandit.record.** { *; }
+-keep class com.csdcorp.speech_to_text.** { *; }
