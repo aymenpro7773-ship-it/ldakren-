@@ -685,15 +685,27 @@ extension _QuranSheetsExt on _QuranScreenState {
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             IconButton(
-                                              tooltip: 'استماع للسورة كاملة',
+                                              tooltip: _surahDownloadedKeys.contains(
+                                                '${_selectedReciterId}_${s.number}',
+                                              )
+                                                  ? 'محمّلة بلا نت — استمع أو أدر التحميل'
+                                                  : 'استمع أو تحميل واستماع',
                                               icon: Icon(
-                                                Icons.headphones_rounded,
-                                                size: 19,
-                                                color: primary,
+                                                _surahDownloadedKeys.contains(
+                                                  '${_selectedReciterId}_${s.number}',
+                                                )
+                                                    ? Icons.offline_pin_rounded
+                                                    : Icons.headphones_rounded,
+                                                size: 20,
+                                                color: _surahDownloadedKeys.contains(
+                                                  '${_selectedReciterId}_${s.number}',
+                                                )
+                                                    ? const Color(0xFF0F766E)
+                                                    : primary,
                                               ),
                                               onPressed: () {
                                                 Navigator.pop(sheetCtx);
-                                                unawaited(_playSurahInBackground(s.number));
+                                                _openSurahActionSheet(primary, s.number);
                                               },
                                             ),
                                             Container(
@@ -936,6 +948,70 @@ extension _QuranSheetsExt on _QuranScreenState {
                           return ListView(
                             padding: const EdgeInsets.all(16),
                             children: [
+                              // أوضاع القراءة والحفظ (مرتّبة داخل الإعدادات بعيداً عن نافذة الاستماع)
+                              Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: cardBg,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(color: primary.withOpacity(0.22)),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(Icons.auto_awesome_rounded, color: primary, size: 20),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'أوضاع الحفظ والقراءة الذكية',
+                                          style: AppTheme.resolveFontStyle(
+                                            widget.fontFamily,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13.8,
+                                            color: textColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: _modernModeCard(
+                                            title: 'اختبر حفظك',
+                                            subtitle: 'صفحة فارغة بنقرة لكل آية',
+                                            icon: Icons.visibility_off_rounded,
+                                            color: const Color(0xFF7C3AED),
+                                            selected: _isMemTestMode,
+                                            isDark: isDark,
+                                            onTap: () {
+                                              Navigator.pop(sheetCtx);
+                                              unawaited(_startMemTestMode());
+                                            },
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: _modernModeCard(
+                                            title: 'القارئ المثالي',
+                                            subtitle: 'تمرير تلقائي صفحة بعد صفحة',
+                                            icon: Icons.auto_stories_rounded,
+                                            color: const Color(0xFFD97706),
+                                            selected: _isIdealReaderActive,
+                                            isDark: isDark,
+                                            onTap: () {
+                                              Navigator.pop(sheetCtx);
+                                              unawaited(_startIdealReader());
+                                            },
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 14),
                               Container(
                                 padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
