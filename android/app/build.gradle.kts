@@ -39,6 +39,9 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         multiDexEnabled = true
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     signingConfigs {
@@ -68,10 +71,14 @@ android {
         }
     }
 
-    // ضغط مكتبات C++ داخل الـ APK والـ AAB لتقليص حجم الملف الفعلي إلى النصف تقريباً
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            excludes += setOf(
+                "lib/armeabi-v7a/**",
+                "lib/x86/**",
+                "lib/x86_64/**"
+            )
         }
     }
 }
