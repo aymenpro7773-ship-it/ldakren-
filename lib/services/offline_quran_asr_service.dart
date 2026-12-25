@@ -288,18 +288,18 @@ class OfflineQuranAsrService {
 
   // تكيّف تلقائي مع سرعة المعالج لمنع التهنيج نهائياً
   int _avgDecodeMs = 260;
-  int _effectivePartialIntervalMs = 680;
+  int _effectivePartialIntervalMs = 450;
 
   // مخازن Float32List مخصّصة مسبقاً (بدون تخصيص ذاكرة لكل دفعة صوتية)
   static const int _preRollSamples = 6400; // 0.40 ثانية قبل أول حرف
-  static const int _minPartialSamples = 16000; // 1.00 ثانية قبل أول نتيجة مؤقتة حتى لا يسبق المتمهل
+  static const int _minPartialSamples = 11200; // 0.70 ثانية قبل أول نتيجة مؤقتة
   static const int _minFinalSamples = 6400; // 0.40 ثانية كحد أدنى لمقطع نهائي
-  static const int _maxUtteranceSamples = 96000; // 6.0 ثوانٍ للمدود والترتيل الهادئ بلا قصّ أول كلمة
-  static const int _maxDecodeSamples = 96000; // نافذة تفريغ مطابقة تماماً
-  static const int _silenceFinalizeSamples = 21600; // 1.35 ثانية صمت لاحترام المدود والتنفس والترتيل
-  static const int _minPartialStepSamples = 7200; // ~0.45 ثانية صوت جديد بين كل تفريغ مؤقت
-  static const double _minSpeechStartRms = 0.010;
-  static const double _minSpeechKeepRms = 0.0065;
+  static const int _maxUtteranceSamples = 192000; // 12 ثانية لتقليل قص الكلمات في المنتصف
+  static const int _maxDecodeSamples = 192000; // نافذة تفريغ مطابقة تماماً
+  static const int _silenceFinalizeSamples = 12800; // 0.80 ثانية صمت لإظهار النتيجة أسرع
+  static const int _minPartialStepSamples = 5600; // ~0.35 ثانية صوت جديد بين كل تفريغ مؤقت
+  static const double _minSpeechStartRms = 0.007; // التقاط الصوت الهادئ
+  static const double _minSpeechKeepRms = 0.0045;
 
   final Float32List _preRollBuf = Float32List(_preRollSamples);
   int _preRollWrite = 0;
@@ -323,6 +323,9 @@ class OfflineQuranAsrService {
   bool get isListening => _isListening;
   bool get isCaptureMuted => _isCaptureMuted;
   bool get isStreamAlive => _isListening && _audioSub != null;
+  DateTime _lastChunkAt = DateTime.now();
+  DateTime get lastChunkAt => _lastChunkAt;
+  Future<void> _stopChain = Future<void>.value();
   bool get isEngineReady => _engineReady;
   String get loadedSherpaVersion => _loadedSherpaVersion;
   String? get lastError => _lastError;
@@ -651,7 +654,7 @@ class OfflineQuranAsrService {
               _avgDecodeMs = ((_avgDecodeMs * 3) + decodeMs) ~/ 4;
               // تكيّف تلقائي يمنع التهنيج على الهواتف الأبطأ ولا يسبق القارئ المتمهل
               _effectivePartialIntervalMs =
-                  (_avgDecodeMs * 2).clamp(650, 1600);
+                  (_avgDecodeMs * 3 ~/ 2).clamp(400, 1400);
             }
             if (!_isListening || _isCaptureMuted) return;
             final int id = (message['id'] as int?) ?? 0;
@@ -781,9 +784,11 @@ class OfflineQuranAsrService {
         return false;
       }
 
+      _lastChunkAt = DateTime.now();
       _audioSub = stream.listen(
         (Uint8List chunk) {
           if (!_isListening || myEpoch != _sessionEpoch) return;
+          _lastChunkAt = DateTime.now();
           try {
             _handlePcm16Chunk(chunk);
           } catch (_) {}
@@ -796,12 +801,16 @@ class OfflineQuranAsrService {
         onDone: () {
           if (!_isListening || myEpoch != _sessionEpoch) return;
           _isListening = false;
+          _onErrorCb?.call('توقف الميكروفون مؤقتاً — جاري إعادة تشغيله');
         },
       );
       return true;
     } catch (e) {
       _lastError = e.toString();
       _isListening = false;
+      try {
+        await recorder.stop().timeout(const Duration(seconds: 2));
+      } catch (_) {}
       _onErrorCb?.call('تعذر فتح الميكروفون — سيعمل الوضع التلقائي');
       return false;
     }
@@ -993,7 +1002,7 @@ class OfflineQuranAsrService {
     final cmdPort = _workerCmdPort;
     if (cmdPort == null || length <= 0) return;
     if (!isFinal && _inFlightDecodes > 0) return;
-    if (isFinal && _inFlightDecodes >= 2) return;
+    if (isFinal && _inFlightDecodes >= 3) return;
 
     bool incremented = false;
     try {
@@ -1031,7 +1040,14 @@ class OfflineQuranAsrService {
     return t;
   }
 
-  Future<void> _stopStreamOnly() async {
+  /// عمليات الإيقاف متسلسلة حتى لا يغلق إيقافٌ متأخر جلسةً جديدة
+  Future<void> _stopStreamOnly() {
+    _isListening = false;
+    return _stopChain =
+        _stopChain.then((_) => _doStopStream()).catchError((_) {});
+  }
+
+  Future<void> _doStopStream() async {
     _isListening = false;
     final sub = _audioSub;
     _audioSub = null;
