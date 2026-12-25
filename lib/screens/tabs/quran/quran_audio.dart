@@ -1327,15 +1327,13 @@ extension _QuranAudioExt on _QuranScreenState {
       final int totalBytes = streamed.contentLength ?? 0;
       int received = 0;
       int lastPct = -1;
-      sink = partFile.openWrite();
+      final IOSink fileSink = partFile.openWrite();
+      sink = fileSink;
 
       await for (final chunk in streamed.stream.timeout(const Duration(seconds: 25))) {
         if (_surahDownloadCancelKeys.contains(key)) {
-          final cancelSink = sink;
           sink = null;
-          if (cancelSink != null) {
-            await cancelSink.close();
-          }
+          await fileSink.close();
           if (partFile.existsSync()) partFile.deleteSync();
           notify(() {
             _surahDownloadingKeys.remove(key);
@@ -1344,7 +1342,7 @@ extension _QuranAudioExt on _QuranScreenState {
           });
           return false;
         }
-        sink.add(chunk);
+        fileSink.add(chunk);
         received += chunk.length;
         if (totalBytes > 0) {
           final pct = ((received * 100) / totalBytes).floor();
