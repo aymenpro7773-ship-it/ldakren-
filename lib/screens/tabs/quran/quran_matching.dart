@@ -247,7 +247,17 @@ int _matchMuqattaatAt(
 }
 
 // توحيد الرسم العثماني مع الإملاء المعتاد للمقارنة الدقيقة أثناء التسميع
+// ذاكرة مؤقتة: تُستدعى الدالة مئات المرات لكل نتيجة صوتية
+final Map<String, List<String>> _quranFormsCache = <String, List<String>>{};
+
 List<String> _normalizeQuranWordForms(String raw) {
+  final cached = _quranFormsCache[raw];
+  if (cached != null) return cached;
+  if (_quranFormsCache.length > 4000) _quranFormsCache.clear();
+  return _quranFormsCache[raw] = _computeQuranWordForms(raw);
+}
+
+List<String> _computeQuranWordForms(String raw) {
   final base = raw
       .replaceAll('\ufeff', '')
       .replaceAll('۞', '')
@@ -413,6 +423,12 @@ bool _wordsMatchQuran(String spokenRaw, String expectedRaw) {
   for (final sf in spokenForms) {
     for (final ef in expectedForms) {
       if (sf == ef) return true;
+      // فروق الألف (الرسم العثماني) والهمزة والحروف المتقاربة مخرجاً
+      final sk = _quranPhoneticSkeleton(sf).replaceAll('ا', '');
+      if (sk.length >= 4 &&
+          sk == _quranPhoneticSkeleton(ef).replaceAll('ا', '')) {
+        return true;
+      }
       if (sf.length >= 4 && ef.length >= 4 && _editDistance(sf, ef) <= 1) {
         return true;
       }
