@@ -784,6 +784,21 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   int _localAsrReceivedBytes = 0;
   int _localAsrTotalBytes = OfflineQuranAsrService.totalModelBytes;
   String? _localAsrStatusMsg;
+  static const MethodChannel _screenWakeChannel =
+      MethodChannel('muslim_adhkar/overlay_channel');
+  bool _screenWakeActive = false;
+  void _setKeepScreenOn(bool keepOn) {
+    if (_screenWakeActive == keepOn) return;
+    _screenWakeActive = keepOn;
+    if (!Platform.isAndroid) return;
+    unawaited(
+      _screenWakeChannel
+          .invokeMethod<void>('setKeepScreenOn', <String, dynamic>{
+            'enabled': keepOn,
+          })
+          .catchError((_) {}),
+    );
+  }
   _ReciteEngineState _reciteEngineState = _ReciteEngineState.idle;
   int _reciteMistakeStreak = 0;
   DateTime _reciteMistakeFreezeUntil = DateTime.fromMillisecondsSinceEpoch(0);
@@ -817,8 +832,18 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   bool _wasTabTickerActive = true;
   bool _isAppForeground = true;
 
-  String _reciteEngineLabel() =>
-      'التعرّف الصوتي عبر خدمة الجهاز (يتطلب إنترنت أو حزمة لغة عربية مثبتة)';
+  String _reciteEngineLabel() {
+    if (_localAsrActive) {
+      final ver = OfflineQuranAsrService.instance.loadedSherpaVersion;
+      return ver.isNotEmpty
+          ? '🟢 يعمل الآن: المحرك القرآني المحلي (بدون نت • Sherpa $ver ✓)'
+          : '🟢 يعمل الآن: المحرك القرآني المحلي (بدون نت ✓)';
+    }
+    if (_localAsrDownloaded && _reciteUseLocalAsr) {
+      return '🟢 المحرك القرآني المحلي جاهز ومُفعّل (بدون نت ✓)';
+    }
+    return '⚠️ التعرّف الصوتي عبر خدمة الجهاز: لأفضل دقة وبدون إنترنت حمّل الحزمة القرآنية (~١٩ ميجا)';
+  }
 
   double? _pinchBaseDist;
   double? _pinchBaseFont;
@@ -1455,16 +1480,19 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     _cancelReciteRestartTimer();
     _cancelTalqeenPauseTimer();
     _correctionClipTimer?.cancel();
-    if (!_isReciteMode && !_speech.isListening) return;
+    if (!_isReciteMode && !_speech.isListening && !_localAsrActive) return;
+    _setKeepScreenOn(false);
     _reciteSessionId++;
     _speechIsTransitioning = false;
     _reciteUserPaused = true;
     _isReciteListening = false;
+    _localAsrActive = false;
     if (_isReciteMode) {
       _reciteEngineState = _ReciteEngineState.paused;
     }
     // استخدام cancel() لإغلاق الميكروفون وإطفاء المؤشر الأخضر فوراً على Android!
     // ولا نلمس إطلاقاً مشغّل القرآن العادي (_playingAyah / _playingSurahNumber) ليستمر بالعمل بسلاسة.
+    unawaited(OfflineQuranAsrService.instance.stopListening().catchError((_) {}));
     unawaited(_speech.cancel().catchError((_) {}));
     if (_reciteCorrectionPlaying) {
       _reciteCorrectionPlaying = false;
@@ -2210,12 +2238,25 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
       ready = false;
     }
     if (!mounted) return;
-    setState(() {
-      _localAsrDownloaded = ready;
-      if (ready && _localAsrStatusMsg == null) {
-        _localAsrStatusMsg = 'يعمل بدون نت ✓';
+    if (ready) {
+      // فور وجود الحزمة سليمة: اجعل التسميع يعتمد عليها حتى بوجود الإنترنت
+      final hasExplicitPref = _prefs?.containsKey(_prefReciteUseLocalAsr) ?? false;
+      if (!hasExplicitPref) {
+        _reciteUseLocalAsr = true;
+        unawaited(_prefs?.setBool(_prefReciteUseLocalAsr, true));
       }
-    });
+      final verify = await OfflineQuranAsrService.instance.verifyEngineHealth();
+      if (!mounted) return;
+      setState(() {
+        _localAsrDownloaded = verify.ok;
+        _localAsrStatusMsg = verify.summary;
+      });
+    } else {
+      setState(() {
+        _localAsrDownloaded = false;
+        _localAsrStatusMsg = null;
+      });
+    }
   }
 
   Future<void> _startLocalAsrDownload(
@@ -2262,13 +2303,29 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         _localAsrStatusMsg = 'تعذر إكمال التحميل — تأكد من الإنترنت وحاول مجدداً';
       });
     }
+    String verifiedMsg = 'تم التفعيل بنجاح — يعمل الآن بدون نت ✓';
+    if (ok) {
+      syncUi(() {
+        _localAsrStatusMsg = 'جاري فحص سلامة الحزمة وتشغيل المحرك...';
+      });
+      final verify = await OfflineQuranAsrService.instance.verifyEngineHealth();
+      if (!verify.ok) {
+        ok = false;
+        verifiedMsg = verify.summary;
+      } else {
+        verifiedMsg = verify.summary;
+      }
+    }
     syncUi(() {
       _localAsrDownloading = false;
       if (ok) {
         _localAsrDownloaded = true;
         _reciteUseLocalAsr = true;
         _localAsrDownloadProgress = 1.0;
-        _localAsrStatusMsg = 'تم التفعيل بنجاح — يعمل الآن بدون نت ✓';
+        _localAsrStatusMsg = verifiedMsg;
+      } else {
+        _localAsrDownloaded = false;
+        _localAsrStatusMsg = verifiedMsg;
       }
     });
     if (ok) {
@@ -2279,7 +2336,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
             behavior: SnackBarBehavior.floating,
             backgroundColor: const Color(0xFF0F766E),
             content: Text(
-              'تم تفعيل التسميع بدون نت بنجاح — لن تحتاج لتحميله مرة أخرى',
+              verifiedMsg,
               style: AppTheme.resolveFontStyle(
                 widget.fontFamily,
                 color: Colors.white,
@@ -2424,6 +2481,11 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     }
 
     final bool activeMode = next != _ReciteEngineState.idle;
+    final bool keepAwake = next == _ReciteEngineState.preparing ||
+        next == _ReciteEngineState.listening ||
+        next == _ReciteEngineState.talqeenPlaying ||
+        next == _ReciteEngineState.correctingMistake;
+    _setKeepScreenOn(keepAwake);
     final bool listening = next == _ReciteEngineState.listening;
     final bool playingAudio = next == _ReciteEngineState.talqeenPlaying ||
         next == _ReciteEngineState.correctingMistake;
@@ -4943,6 +5005,41 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                                     ),
                                   ],
                                 ),
+                                const SizedBox(height: 6),
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: teal,
+                                    side: BorderSide(color: teal.withOpacity(0.45)),
+                                    padding: const EdgeInsets.symmetric(vertical: 7),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.verified_user_rounded, size: 17),
+                                  label: Text(
+                                    'إثبات التعرّف على الحزمة وفحص المحرك الآن',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 11.8,
+                                      fontWeight: FontWeight.bold,
+                                      color: teal,
+                                    ),
+                                  ),
+                                  onPressed: () async {
+                                    setSheetState(() {
+                                      _localAsrStatusMsg = 'جاري فحص الملفات وتهيئة المحرك...';
+                                    });
+                                    final check = await OfflineQuranAsrService.instance
+                                        .verifyEngineHealth();
+                                    if (!mounted) return;
+                                    setState(() {
+                                      _localAsrStatusMsg = check.summary;
+                                    });
+                                    try {
+                                      setSheetState(() {});
+                                    } catch (_) {}
+                                  },
+                                ),
                               ] else ...[
                                 const SizedBox(height: 4),
                                 Text(
@@ -5443,6 +5540,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _stopReciting({bool updateUi = true}) async {
+    _setKeepScreenOn(false);
     _cancelReciteRestartTimer();
     _cancelTalqeenPauseTimer();
     _correctionClipTimer?.cancel();
@@ -6101,6 +6199,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     _fontSaveDebounce?.cancel();
     _eyeDimSaveDebounce?.cancel();
     _reciteSessionId++;
+    _setKeepScreenOn(false);
     _ayahCompleteSub?.cancel();
     _surahAudioSub?.cancel();
     unawaited(OfflineQuranAsrService.instance.stopListening());
@@ -8768,6 +8867,59 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 2),
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _openReciteSettingsSheet(primary),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: _localAsrActive
+                      ? const Color(0xFF10B981).withOpacity(0.18)
+                      : Colors.amber.withOpacity(0.18),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: _localAsrActive
+                        ? const Color(0xFF34D399).withOpacity(0.55)
+                        : Colors.amber.withOpacity(0.55),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _localAsrActive
+                          ? Icons.verified_rounded
+                          : Icons.download_for_offline_rounded,
+                      size: 13,
+                      color: _localAsrActive
+                          ? const Color(0xFF6EE7B7)
+                          : const Color(0xFFFDE68A),
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        _localAsrActive
+                            ? 'نشط: المحرك القرآني المحلي (بدون نت ✓)'
+                            : (_localAsrDownloaded
+                                ? 'يعمل بالوضع القياسي — فعّل المحلي من الإعدادات'
+                                : 'لأفضل دقة واستماع مستقر: اضغط لتحميل الحزمة (~١٩ ميجا)'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
+                          fontSize: 10.4,
+                          fontWeight: FontWeight.bold,
+                          color: _localAsrActive
+                              ? const Color(0xFFA7F3D0)
+                              : const Color(0xFFFDE68A),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
             if (_reciteLastHeardWords.isNotEmpty) ...[
               const SizedBox(height: 2),
