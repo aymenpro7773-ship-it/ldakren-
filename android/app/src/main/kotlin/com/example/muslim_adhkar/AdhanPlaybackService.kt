@@ -1034,7 +1034,6 @@ class AdhanPlaybackService : Service() {
                         openPendingIntent
                     )
                     setContentIntent(openPendingIntent)
-                    setFullScreenIntent(openPendingIntent, true)
                 }
             }
 
@@ -1115,7 +1114,6 @@ class AdhanPlaybackService : Service() {
                 .apply {
                     if (openPending != null) {
                         setContentIntent(openPending)
-                        setFullScreenIntent(openPending, true)
                     }
                 }
                 .build()
