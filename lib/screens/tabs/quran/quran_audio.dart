@@ -222,7 +222,19 @@ extension _QuranAudioExt on _QuranScreenState {
             : (_reciteMistakeWordIndex ?? 0).clamp(0, _reciteExpectedWords.length - 1);
         final String wordLabel =
             _reciteExpectedWords.isEmpty ? '' : _reciteExpectedWords[safeIdx];
-        if (!online) {
+        if (!isTalqeen && OfflineQuranAsrService.instance.isStreamAlive) {
+          _reciteMistakeFreezeUntil = DateTime.now().add(const Duration(milliseconds: 900));
+          _speechConsumedTokenCount = 0;
+          _localSkipTokensForSeq = 0;
+          _speechAyahBaseMatched = safeIdx;
+          _transitionReciteState(
+            _ReciteEngineState.listening,
+            statusMsg: wordLabel.isNotEmpty
+                ? 'انتبه عند «$wordLabel» — أكمل القراءة أو أعدها'
+                : 'تابع القراءة بهدوء — المحرك المحلي يستمع',
+            keepMistakeStop: true,
+          );
+        } else if (!online) {
           _transitionReciteState(
             _ReciteEngineState.paused,
             statusMsg: isTalqeen
@@ -557,11 +569,19 @@ extension _QuranAudioExt on _QuranScreenState {
       });
     }
 
+    await _ensureSurahDownloadsScanned();
+    final key = _surahDownloadKey(reciter.id, surahNumber);
+    final dirPath = await _ensureSurahDownloadsDir();
+    final localFile = File('$dirPath/$key.mp3');
+    final bool hasOffline = localFile.existsSync() && localFile.lengthSync() > 8192;
+
     try {
       await NotificationService.playAudioTrack(
         id: 'quran_surah_$surahNumber',
-        title: 'سورة ${surah.name} • ${reciter.name}',
-        url: reciter.surahUrl(surahNumber),
+        title: hasOffline
+            ? 'سورة ${surah.name} • ${reciter.name} (بلا نت)'
+            : 'سورة ${surah.name} • ${reciter.name}',
+        url: hasOffline ? localFile.uri.toString() : reciter.surahUrl(surahNumber),
       );
       if (!mounted) return;
       _applyState(() {
@@ -569,6 +589,10 @@ extension _QuranAudioExt on _QuranScreenState {
         _isSurahLoading = false;
         _isSurahPlaying = true;
       });
+      // أي سورة يتم الاستماع إليها تُحفظ رسمياً في خلفية التطبيق لتعمل بلا نت لاحقاً
+      if (!hasOffline && !_surahDownloadingKeys.contains(key)) {
+        unawaited(_downloadSurahForOffline(reciter, surahNumber, playAfter: false));
+      }
     } catch (_) {
       final online = await _hasInternetConnection(timeoutMs: 1600);
       if (!mounted) return;
@@ -1004,22 +1028,11 @@ extension _QuranAudioExt on _QuranScreenState {
                                   unawaited(_playAyah(activeAyah));
                                 } else if (activeSurah != null) {
                                   await _stopSurahPlayback();
-                                  unawaited(_playSurahInBackground(activeSurah));
-                                } else if (r.supportsAyah) {
-                                  if (!_pageMemoryCache.containsKey(_currentPage)) {
-                                    await _ensurePageLoaded(_currentPage);
+                                  if (mounted) {
+                                    _openSurahActionSheet(primary, activeSurah, reciter: r);
                                   }
-                                  final targetAyah = _firstAyahOfSurahOnPage(
-                                    _pageMemoryCache[_currentPage],
-                                    selectedSurahNum,
-                                  );
-                                  if (targetAyah != null) {
-                                    unawaited(_playAyah(targetAyah));
-                                  } else {
-                                    unawaited(_playSurahInBackground(selectedSurahNum));
-                                  }
-                                } else {
-                                  unawaited(_playSurahInBackground(selectedSurahNum));
+                                } else if (mounted) {
+                                  _openSurahActionSheet(primary, selectedSurahNum, reciter: r);
                                 }
                               },
                             );
@@ -1122,6 +1135,407 @@ extension _QuranAudioExt on _QuranScreenState {
       }
       cursor = next;
     }
+  }
+
+  // ===== تحميل السور رسمياً للعمل بلا نت + نافذة الخيارين (استمع / تحميل واستماع) =====
+
+  String _surahDownloadKey(String reciterId, int surahNumber) {
+    final safeRec = reciterId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    return '${safeRec}_$surahNumber';
+  }
+
+  Future<String> _ensureSurahDownloadsDir() async {
+    if (_surahDownloadsDirPath != null) return _surahDownloadsDirPath!;
+    final base = await getApplicationSupportDirectory();
+    final dir = Directory('${base.path}/azkari_surah_downloads');
+    if (!dir.existsSync()) {
+      await dir.create(recursive: true);
+    }
+    _surahDownloadsDirPath = dir.path;
+    return dir.path;
+  }
+
+  Future<void> _ensureSurahDownloadsScanned() async {
+    try {
+      final path = await _ensureSurahDownloadsDir();
+      final dir = Directory(path);
+      final found = <String>{};
+      for (final entity in dir.listSync()) {
+        if (entity is File && entity.path.endsWith('.mp3')) {
+          try {
+            if (entity.lengthSync() > 8192) {
+              final name = entity.uri.pathSegments.last;
+              found.add(name.substring(0, name.length - 4));
+            }
+          } catch (_) {}
+        }
+      }
+      _surahDownloadedKeys
+        ..clear()
+        ..addAll(found);
+    } catch (_) {}
+  }
+
+  Future<bool> _downloadSurahForOffline(
+    _QuranReciter reciter,
+    int surahNumber, {
+    bool playAfter = false,
+    void Function(VoidCallback)? onSheetState,
+  }) async {
+    final key = _surahDownloadKey(reciter.id, surahNumber);
+    if (_surahDownloadingKeys.contains(key)) return false;
+
+    void notify(VoidCallback fn) {
+      if (mounted) _applyState(fn);
+      if (onSheetState != null) {
+        try {
+          onSheetState(() {});
+        } catch (_) {}
+      }
+    }
+
+    _surahDownloadCancelKeys.remove(key);
+    notify(() {
+      _surahDownloadingKeys.add(key);
+      _surahDownloadProgress[key] = 0.0;
+    });
+
+    final client = http.Client();
+    IOSink? sink;
+    File? partFile;
+    try {
+      final dirPath = await _ensureSurahDownloadsDir();
+      final finalFile = File('$dirPath/$key.mp3');
+      if (finalFile.existsSync() && finalFile.lengthSync() > 8192) {
+        notify(() {
+          _surahDownloadedKeys.add(key);
+          _surahDownloadingKeys.remove(key);
+          _surahDownloadProgress[key] = 1.0;
+        });
+        if (playAfter && mounted) {
+          await _playSurahInBackground(surahNumber);
+        }
+        return true;
+      }
+
+      partFile = File('$dirPath/$key.mp3.part');
+      if (partFile.existsSync()) {
+        try {
+          partFile.deleteSync();
+        } catch (_) {}
+      }
+
+      final request = http.Request('GET', Uri.parse(reciter.surahUrl(surahNumber)));
+      final streamed = await client.send(request).timeout(const Duration(seconds: 30));
+      if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
+        throw HttpException('HTTP ${streamed.statusCode}');
+      }
+      final int totalBytes = streamed.contentLength ?? 0;
+      int received = 0;
+      int lastPct = -1;
+      sink = partFile.openWrite();
+
+      await for (final chunk in streamed.stream.timeout(const Duration(seconds: 25))) {
+        if (_surahDownloadCancelKeys.contains(key)) {
+          await sink.close();
+          sink = null;
+          if (partFile.existsSync()) partFile.deleteSync();
+          notify(() {
+            _surahDownloadingKeys.remove(key);
+            _surahDownloadProgress.remove(key);
+            _surahDownloadCancelKeys.remove(key);
+          });
+          return false;
+        }
+        sink.add(chunk);
+        received += chunk.length;
+        if (totalBytes > 0) {
+          final pct = ((received * 100) / totalBytes).floor();
+          if (pct != lastPct) {
+            lastPct = pct;
+            notify(() {
+              _surahDownloadProgress[key] = (received / totalBytes).clamp(0.0, 0.99);
+            });
+          }
+        }
+      }
+      await sink.flush();
+      await sink.close();
+      sink = null;
+
+      if (partFile.existsSync() && partFile.lengthSync() > 8192) {
+        await partFile.rename(finalFile.path);
+        notify(() {
+          _surahDownloadedKeys.add(key);
+          _surahDownloadingKeys.remove(key);
+          _surahDownloadProgress[key] = 1.0;
+        });
+        if (playAfter && mounted) {
+          await _playSurahInBackground(surahNumber);
+        }
+        return true;
+      }
+      throw const FileSystemException('Empty audio file');
+    } catch (_) {
+      try {
+        await sink?.close();
+      } catch (_) {}
+      try {
+        if (partFile != null && partFile.existsSync()) partFile.deleteSync();
+      } catch (_) {}
+      notify(() {
+        _surahDownloadingKeys.remove(key);
+        _surahDownloadProgress.remove(key);
+      });
+      return false;
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> _deleteOfflineSurah(String reciterId, int surahNumber) async {
+    final key = _surahDownloadKey(reciterId, surahNumber);
+    try {
+      final dirPath = await _ensureSurahDownloadsDir();
+      final f = File('$dirPath/$key.mp3');
+      if (f.existsSync()) await f.delete();
+    } catch (_) {}
+    if (mounted) {
+      _applyState(() {
+        _surahDownloadedKeys.remove(key);
+        _surahDownloadProgress.remove(key);
+      });
+    }
+  }
+
+  void _openSurahActionSheet(
+    Color primary,
+    int surahNumber, {
+    _QuranReciter? reciter,
+  }) {
+    final activeReciter = reciter ?? _currentReciter;
+    final surah = _surahByNumber(surahNumber);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? const Color(0xFF111827) : Colors.white;
+    final ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
+    final sub = isDark ? Colors.white60 : const Color(0xFF64748B);
+    const teal = Color(0xFF0F766E);
+    final key = _surahDownloadKey(activeReciter.id, surahNumber);
+
+    unawaited(_ensureSurahDownloadsScanned());
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: sheetBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (sheetCtx, setSheetState) {
+            final isDownloaded = _surahDownloadedKeys.contains(key);
+            final isDownloading = _surahDownloadingKeys.contains(key);
+            final progress = _surahDownloadProgress[key] ?? 0.0;
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: sub.withOpacity(0.3),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: (isDownloaded ? teal : primary).withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          isDownloaded
+                              ? Icons.offline_pin_rounded
+                              : Icons.headphones_rounded,
+                          color: isDownloaded ? teal : primary,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'سورة ${surah.name}',
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.bold,
+                                color: ink,
+                              ),
+                            ),
+                            Text(
+                              isDownloaded
+                                  ? '${activeReciter.name} • محمّلة بلا نت ✓'
+                                  : activeReciter.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 12.2,
+                                color: isDownloaded ? teal : sub,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (isDownloaded && !isDownloading)
+                        IconButton(
+                          tooltip: 'حذف النسخة المحفوظة',
+                          icon: Icon(Icons.delete_outline_rounded, color: sub),
+                          onPressed: () async {
+                            await _deleteOfflineSurah(activeReciter.id, surahNumber);
+                            if (sheetCtx.mounted) setSheetState(() {});
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (isDownloading) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: progress > 0 ? progress : null,
+                        minHeight: 8,
+                        backgroundColor: teal.withOpacity(0.16),
+                        valueColor: const AlwaysStoppedAnimation<Color>(teal),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            progress > 0
+                                ? 'جاري التحميل الرسمي بلا نت... ${_toArabicDigits((progress * 100).round())}%'
+                                : 'جاري الاتصال وبدء التحميل...',
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
+                              fontSize: 12.2,
+                              color: sub,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => _surahDownloadCancelKeys.add(key),
+                          child: const Text(
+                            'إلغاء',
+                            style: TextStyle(color: Colors.redAccent),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else if (isDownloaded) ...[
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: teal,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 22),
+                      label: Text(
+                        'استمع الآن (بلا نت ✓)',
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        unawaited(_playSurahInBackground(surahNumber));
+                      },
+                    ),
+                  ] else ...[
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 22),
+                      label: Text(
+                        'استمع الآن (تُحفظ تلقائياً بلا نت)',
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
+                          fontSize: 13.8,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        unawaited(_playSurahInBackground(surahNumber));
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: teal,
+                        side: const BorderSide(color: teal, width: 1.3),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.download_for_offline_rounded, size: 21),
+                      label: Text(
+                        'تحميل واستماع (حفظ رسمي بلا نت)',
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
+                          fontSize: 13.8,
+                          fontWeight: FontWeight.bold,
+                          color: teal,
+                        ),
+                      ),
+                      onPressed: () {
+                        unawaited(
+                          _downloadSurahForOffline(
+                            activeReciter,
+                            surahNumber,
+                            playAfter: true,
+                            onSheetState: setSheetState,
+                          ).then((ok) {
+                            if (ok && ctx.mounted) Navigator.pop(ctx);
+                          }),
+                        );
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 
 }
