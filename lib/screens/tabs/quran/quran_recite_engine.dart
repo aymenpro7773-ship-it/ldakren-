@@ -7,6 +7,8 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     _cancelReciteRestartTimer();
     _cancelTalqeenPauseTimer();
     _correctionClipTimer?.cancel();
+    _stopReciteWatchdog();
+    _resumeAfterInterruption = false;
     if (!_isReciteMode &&
         !_isReciteListening &&
         !_speech.isListening &&
@@ -39,6 +41,177 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     }
   }
 
+
+  // ===== مراقب الجلسة (Watchdog) =====
+
+  /// هل الشاشة ظاهرة فعلاً؟ يغطي التبويبات المبنية بـ IndexedStack / Offstage / PageView
+  bool _isScreenOnStage() {
+    if (!mounted) return false;
+    try {
+      bool visible = true;
+      context.visitAncestorElements((element) {
+        final w = element.widget;
+        if ((w is Offstage && w.offstage) ||
+            (w is Visibility && !w.visible) ||
+            (w is TickerMode && !w.enabled)) {
+          visible = false;
+          return false;
+        }
+        return true;
+      });
+      if (!visible) return false;
+      final box = context.findRenderObject();
+      final size = MediaQuery.maybeOf(context)?.size;
+      if (size != null && box is RenderBox && box.attached && box.hasSize) {
+        final dx = box.localToGlobal(Offset.zero).dx;
+        if (dx >= size.width - 1 || dx + box.size.width <= 1) return false;
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _startReciteWatchdog() {
+    if (_reciteWatchdogTimer?.isActive == true) return;
+    _reciteWatchdogTimer = Timer.periodic(
+      const Duration(milliseconds: 800),
+      (_) => _onReciteWatchdogTick(),
+    );
+  }
+
+  void _stopReciteWatchdog() {
+    _reciteWatchdogTimer?.cancel();
+    _reciteWatchdogTimer = null;
+    _watchdogStallTicks = 0;
+  }
+
+  void _onReciteWatchdogTick() {
+    if (!mounted || !_isReciteMode) {
+      _stopReciteWatchdog();
+      return;
+    }
+    if (!_isScreenOnStage()) {
+      _pauseRecitingOnLeave(updateUi: true);
+      return;
+    }
+    final state = _reciteEngineState;
+    final int inStateMs =
+        DateTime.now().difference(_watchdogStateSince).inMilliseconds;
+    bool stalled = false;
+
+    if (state == _ReciteEngineState.preparing) {
+      // لا تبقَ في "جاري التجهيز" إلى الأبد
+      if (inStateMs > 20000 && _talqeenPauseTimer?.isActive != true) {
+        _reciteSessionId++;
+        _transitionReciteState(
+          _ReciteEngineState.paused,
+          statusMsg: 'تعذر بدء الاستماع — اضغط 🎙️ للمحاولة مجدداً',
+        );
+      }
+      return;
+    }
+    if (state == _ReciteEngineState.listening) {
+      if (_reciteRestartTimer?.isActive == true || _speechIsTransitioning) {
+        return;
+      }
+      final asr = OfflineQuranAsrService.instance;
+      if (_localAsrActive) {
+        // انقطاع تدفق الصوت (مكالمة/إشعار/تطبيق آخر أخذ الميكروفون)
+        stalled = !asr.isStreamAlive ||
+            DateTime.now().difference(asr.lastChunkAt).inMilliseconds > 3500;
+      } else {
+        stalled = !_speech.isListening && inStateMs > 1500;
+      }
+    } else if (state == _ReciteEngineState.talqeenPlaying ||
+        state == _ReciteEngineState.correctingMistake) {
+      // انتهاء/مقاطعة صوت القارئ دون وصول حدث الاكتمال
+      stalled = inStateMs > 7000 &&
+          !_isAyahLoading &&
+          _talqeenPauseTimer?.isActive != true &&
+          _ayahPlayer.state != PlayerState.playing;
+    }
+
+    _watchdogStallTicks = stalled ? _watchdogStallTicks + 1 : 0;
+    if (_watchdogStallTicks < 3) return;
+    _watchdogStallTicks = 0;
+
+    if (state != _ReciteEngineState.listening) {
+      unawaited(_handleAyahCompleted());
+      return;
+    }
+    _localAsrActive = false;
+    if (!_reciteAutoRestart) {
+      _transitionReciteState(
+        _ReciteEngineState.paused,
+        statusMsg: 'توقف الميكروفون — اضغط 🎙️ للمتابعة',
+      );
+      return;
+    }
+    unawaited(() async {
+      try {
+        await OfflineQuranAsrService.instance.stopListening();
+      } catch (_) {}
+      _scheduleAutoRestartListen(
+        delayMs: 300,
+        statusHint: 'انقطع الميكروفون — جاري إعادة تشغيله...',
+      );
+    }());
+  }
+
+  Future<void> _resumeReciteAfterInterruption() async {
+    _resumeAfterInterruption = false;
+    if (DateTime.now().difference(_interruptedAt).inMinutes >= 2) return;
+    // مهلة قصيرة ليعيد النظام تحرير الميكروفون بعد المقاطعة
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (!mounted ||
+        !_isAppForeground ||
+        !_isReciteMode ||
+        _reciteEngineState != _ReciteEngineState.paused ||
+        !_isScreenOnStage()) {
+      return;
+    }
+    await _resumeReciteSession();
+  }
+
+  Future<void> _resumeReciteSession() async {
+    final ayah = _reciteAyah;
+    if (ayah == null) return;
+    if (_reciteScopeMode == _ReciteScopeMode.talqeen &&
+        !_talqeenAwaitingRepeat) {
+      await _startRecitingFromAyah(ayah, keepCompletedSet: true);
+      return;
+    }
+    _reciteRestartAttempts = 0;
+    _transitionReciteState(
+      _ReciteEngineState.preparing,
+      statusMsg: 'جاري استئناف الاستماع...',
+    );
+    await _beginSpeechListen(isRestart: true);
+  }
+
+  /// يطبّق تغيير الوضع من ورقة الإعدادات على الجلسة الجارية فعلياً
+  Future<void> _applyReciteSettingsAfterSheet({
+    required _ReciteScopeMode scopeBefore,
+    required bool listenOnlyBefore,
+    required bool wasListening,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final ayah = _reciteAyah;
+    if (!mounted ||
+        !_isReciteMode ||
+        ayah == null ||
+        _reciteEngineState != _ReciteEngineState.paused ||
+        !_isScreenOnStage()) {
+      return;
+    }
+    if (scopeBefore != _reciteScopeMode ||
+        listenOnlyBefore != _reciteTalqeenListenOnly) {
+      await _startRecitingFromAyah(ayah, keepCompletedSet: true);
+    } else if (wasListening) {
+      await _resumeReciteSession();
+    }
+  }
 
   // ===== التسميع والتلقين والتصحيح الصوتي المتواصل =====
 
@@ -353,6 +526,23 @@ extension _QuranReciteEngineExt on _QuranScreenState {
           DateTime.now().add(const Duration(milliseconds: 280));
     }
 
+    if (prev != next) {
+      _watchdogStateSince = DateTime.now();
+      _watchdogStallTicks = 0;
+    }
+    if (next == _ReciteEngineState.idle || next == _ReciteEngineState.paused) {
+      _stopReciteWatchdog();
+      // الإيقاف يعني إغلاق الميكروفون فعلياً لا مجرد كتمه
+      _localAsrActive = false;
+      unawaited(
+          OfflineQuranAsrService.instance.stopListening().catchError((_) {}));
+      if (_speech.isListening) {
+        unawaited(_speech.cancel().catchError((_) {}));
+      }
+    } else {
+      _startReciteWatchdog();
+    }
+
     final bool activeMode = next != _ReciteEngineState.idle;
     final bool keepAwake = next == _ReciteEngineState.preparing ||
         next == _ReciteEngineState.listening ||
@@ -403,6 +593,9 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     if (utteranceSeq > 0 && utteranceSeq != _lastLocalUtteranceSeq) {
       _lastLocalUtteranceSeq = utteranceSeq;
       _localSkipTokensForSeq = 0;
+      // مقطع صوتي جديد يبدأ دائماً من آخر كلمة مؤكدة
+      _utteranceAnchorAyahKey = _reciteAyah?.key;
+      _utteranceAnchorWordIdx = _reciteMatchedCount;
     }
     try {
       _processReciteTranscript(
@@ -455,10 +648,10 @@ extension _QuranReciteEngineExt on _QuranScreenState {
         (_reciteScopeMode == _ReciteScopeMode.talqeen && !_talqeenAwaitingRepeat)) {
       return;
     }
-    if (_reciteRestartAttempts >= 30) {
+    if (_reciteRestartAttempts >= 8) {
       _transitionReciteState(
         _ReciteEngineState.paused,
-        statusMsg: 'توقف الميكروفون بعد صمت طويل — اضغط 🎙️ للمتابعة',
+        statusMsg: 'تعذر سماعك بعد عدة محاولات — اقترب من الميكروفون ثم اضغط 🎙️',
       );
       return;
     }
@@ -467,7 +660,8 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     if (statusHint != null && mounted) {
       _applyState(() => _reciteStatusMsg = statusHint);
     }
-    _reciteRestartTimer = Timer(Duration(milliseconds: delayMs), () {
+    _reciteRestartTimer = Timer(
+        Duration(milliseconds: delayMs + _reciteRestartAttempts * 180), () {
       if (!mounted ||
           !_wasTabTickerActive ||
           !_isAppForeground ||
@@ -632,7 +826,12 @@ extension _QuranReciteEngineExt on _QuranScreenState {
             }
             return;
           }
-          if (!_isReciteMode || _reciteUserPaused) return;
+          if (!_isReciteMode || _reciteUserPaused) {
+            if (status == 'listening') {
+              unawaited(_speech.cancel().catchError((_) {}));
+            }
+            return;
+          }
           if (status == 'listening') {
             _speechIsTransitioning = false;
             _lastListenStartedAt = DateTime.now();
@@ -649,7 +848,8 @@ extension _QuranReciteEngineExt on _QuranScreenState {
             return;
           }
           if (status == 'done' || status == 'notListening') {
-            if (_speechIsTransitioning) return;
+            // حدث متأخر من جلسة قديمة بينما الجلسة الجديدة تعمل
+            if (_speechIsTransitioning || _speech.isListening) return;
             final startedAt = _lastListenStartedAt;
             if (status == 'notListening' &&
                 startedAt != null &&
@@ -828,8 +1028,10 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     if (words.isEmpty) return;
 
     if (!mounted || mySession != _reciteSessionId) return;
-    if (ayah.page != _currentPage) {
-      _jumpToPage(ayah.page);
+    if (!_wasTabTickerActive) {
+      // عند البدء من ورقة سفلية: انتظر إطاراً حتى تعود الشاشة نشطة
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || mySession != _reciteSessionId) return;
     }
     _prefetchNextPageIfNeeded(ayah);
     _saveReciteResumeSpot(ayah);
@@ -869,6 +1071,10 @@ extension _QuranReciteEngineExt on _QuranScreenState {
       _reciteRestartAttempts = 0;
       _selectedAyah = null;
     });
+    // الانتقال بعد تحديث الآية حتى لا يعيد onPageChanged المؤشر لأول الصفحة
+    if (ayah.page != _currentPage) {
+      _jumpToPage(ayah.page);
+    }
 
     if (!autoStartListen) {
       _transitionReciteState(
@@ -996,7 +1202,7 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     // 2) إيقاف أي جلسة احتياطية سابقة قبل فتح جلسة جديدة
     try {
       if (_speech.isListening) {
-        await _speech.stop().timeout(const Duration(seconds: 2));
+        await _speech.cancel().timeout(const Duration(seconds: 2));
         await Future<void>.delayed(const Duration(milliseconds: 120));
       }
     } catch (_) {}
@@ -1036,7 +1242,15 @@ extension _QuranReciteEngineExt on _QuranScreenState {
       }
 
       _speechIsTransitioning = false;
-      if (!mounted || mySession != _reciteSessionId) return;
+      if (!mounted || mySession != _reciteSessionId) {
+        // أُلغيت الجلسة أثناء الفتح: لا تترك الميكروفون مفتوحاً
+        if (!mounted ||
+            !_isReciteMode ||
+            _reciteEngineState == _ReciteEngineState.paused) {
+          unawaited(OfflineQuranAsrService.instance.stopListening());
+        }
+        return;
+      }
       if (started) {
         _transitionReciteState(
           _ReciteEngineState.listening,
@@ -1171,6 +1385,14 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     }
     if (!launched) {
       launched = await tryStart(null, !firstModeOffline);
+    }
+
+    if (!mounted ||
+        !_isReciteMode ||
+        _reciteEngineState == _ReciteEngineState.paused) {
+      _speechIsTransitioning = false;
+      unawaited(_speech.cancel().catchError((_) {}));
+      return;
     }
 
     if (!launched) {
@@ -1608,6 +1830,18 @@ extension _QuranReciteEngineExt on _QuranScreenState {
       // لا نقفز تلقائياً إلى آيات لاحقة عند وجود تشويش في التعرف الصوتي.
       // يبقى التسميع متسلسلاً؛ التصحيح يبدأ من أول كلمة غير مؤكدة.
 
+      // القارئ تجاوز الكلمة المعلّمة كخطأ وتابع: علّمها وأكمل دون إعادة الآية
+      if (_reciteMistakeWordIndex == expIdx &&
+          expIdx + 1 < _reciteExpectedWords.length &&
+          _wordsMatchQuran(sp, _reciteExpectedWords[expIdx + 1])) {
+        _reciteSlightDiffIndices.add(expIdx);
+        _reciteMistakeStop = false;
+        expIdx++;
+        lastConfirmedExp = expIdx;
+        stateDirty = true;
+        continue;
+      }
+
       final int remainingSpoken = spokenTokens.length - spIdx;
 
       // تجميد احتساب الأخطاء لحظياً بعد انتهاء التلقين/التصحيح لتفادي صدى صوت الشيخ
@@ -1619,10 +1853,8 @@ extension _QuranReciteEngineExt on _QuranScreenState {
       }
 
       // التأكد من الخطأ الحقيقي (أحمر) دون مقاطعة القارئ أثناء المدود أو النتائج الجزئية
-      final int lenientBonus = _reciteLenientMode ? 2 : 0;
-      final int requiredPartialTokens =
-          (fromLocalAsr ? 5 : (_reciteScopeMode == _ReciteScopeMode.ayahByAyah ? 3 : 4)) +
-              lenientBonus;
+      final int lenientBonus = _reciteLenientMode ? 1 : 0;
+      final int requiredPartialTokens = (fromLocalAsr ? 3 : 2) + lenientBonus;
       final int requiredStreak = _reciteLenientMode ? 2 : 1;
       final bool isConfirmedWrong =
           isFinal || remainingSpoken >= requiredPartialTokens;
@@ -1644,9 +1876,11 @@ extension _QuranReciteEngineExt on _QuranScreenState {
         } else {
           final int safeIdx = expIdx.clamp(0, _reciteExpectedWords.length - 1);
           final String wrongWord = _reciteExpectedWords[safeIdx];
-          if (_reciteVibrateOnMistake) HapticFeedback.selectionClick();
-          _reciteAyahMistakes++;
-          _reciteSessionMistakes++;
+          if (_reciteMistakeWordIndex != safeIdx) {
+            if (_reciteVibrateOnMistake) HapticFeedback.selectionClick();
+            _reciteAyahMistakes++;
+            _reciteSessionMistakes++;
+          }
           _reciteSlightDiffIndices.remove(safeIdx);
           _reciteMistakeWordIndex = safeIdx;
           latestStatus = 'خطأ في كلمة «$wrongWord» — أعدها أو تابع القراءة';
@@ -1793,11 +2027,17 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     final snippetWords = _reciteExpectedWords.sublist(safeIdx, snippetEnd).join(' ');
     final bool useSnippet = wordOnlyMode && total >= 3;
 
-    if (_reciteVibrateOnMistake) {
-      HapticFeedback.heavyImpact();
+    // أوقف استقبال النتائج أثناء تجهيز التصحيح حتى لا يُحتسب الخطأ مرتين
+    if (OfflineQuranAsrService.instance.isStreamAlive) {
+      OfflineQuranAsrService.instance.setCaptureMuted(true);
     }
-    _reciteSessionMistakes++;
-    _reciteAyahMistakes++;
+    if (_reciteMistakeWordIndex != safeIdx) {
+      if (_reciteVibrateOnMistake) {
+        HapticFeedback.heavyImpact();
+      }
+      _reciteSessionMistakes++;
+      _reciteAyahMistakes++;
+    }
     _reciteSlightDiffIndices.remove(safeIdx);
     _reciteMistakeWordIndex = safeIdx;
     _reciteMatchedCount = safeIdx; // احتفظ بكل الكلمات الصحيحة السابقة!
@@ -1824,11 +2064,15 @@ extension _QuranReciteEngineExt on _QuranScreenState {
             ? 'انتبه لكلمة «$snippetWords» — أعدها الآن أو من قبلها بكلمة'
             : 'انتبه عند: «$snippetWords» — أعد القراءة بهدوء';
       });
+      // خدمة الجهاز مربوطة برقم الجلسة القديمة: أعد فتحها وإلا تجاهلت صوتك
+      if (!OfflineQuranAsrService.instance.isStreamAlive) {
+        await _beginSpeechListen(isRestart: true);
+      }
       return;
     }
 
     // عند استخدام المحرك المحلي بدون إنترنت: لا نوقف الميكروفون ولا نقفل الاستقبال (keepMistakeStop: false)!
-    final bool hasNetForCorrection = await _hasInternetConnection(timeoutMs: 900);
+    final bool hasNetForCorrection = await _hasInternetConnection(timeoutMs: 450);
     if (!mounted || mySession != _reciteSessionId || !_isReciteMode) return;
     if (!hasNetForCorrection) {
       _reciteMistakeFreezeUntil = DateTime.now().add(const Duration(milliseconds: 300));
@@ -1847,6 +2091,9 @@ extension _QuranReciteEngineExt on _QuranScreenState {
             : 'انتبه عند «$snippetWords» — أعد القراءة (بلا نت)',
         keepMistakeStop: false,
       );
+      if (!OfflineQuranAsrService.instance.isStreamAlive) {
+        await _beginSpeechListen(isRestart: true);
+      }
       return;
     }
 
@@ -1913,9 +2160,10 @@ extension _QuranReciteEngineExt on _QuranScreenState {
 
     final targetPage = current.page + delta;
     if (targetPage < 1 || targetPage > _totalPages) {
-      _applyState(() {
-        _reciteStatusMsg = delta > 0 ? 'وصلت إلى نهاية المصحف' : 'وصلت إلى بداية المصحف';
-      });
+      _transitionReciteState(
+        _ReciteEngineState.paused,
+        statusMsg: delta > 0 ? 'وصلت إلى نهاية المصحف' : 'وصلت إلى بداية المصحف',
+      );
       return;
     }
 
@@ -1923,7 +2171,6 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     if (!mounted || mySession != _reciteSessionId) return;
     final nextList = _pageMemoryCache[targetPage] ?? const <_QuranAyah>[];
     if (nextList.isNotEmpty) {
-      _jumpToPage(targetPage);
       await _startRecitingFromAyah(
         delta > 0 ? nextList.first : nextList.last,
         resetProgress: true,
@@ -1942,6 +2189,9 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     final int mySession = ++_reciteSessionId;
     final completed = _reciteAyah!;
 
+    if (OfflineQuranAsrService.instance.isStreamAlive) {
+      OfflineQuranAsrService.instance.setCaptureMuted(true);
+    }
     final bool keepLocalStreamAlive =
         OfflineQuranAsrService.instance.isStreamAlive &&
         _reciteScopeMode != _ReciteScopeMode.ayahByAyah;
@@ -2054,7 +2304,6 @@ extension _QuranReciteEngineExt on _QuranScreenState {
           );
           return;
         }
-        _jumpToPage(nextPage, animate: true);
         await _startRecitingFromAyah(
           nextList.first,
           resetProgress: true,
@@ -2521,7 +2770,10 @@ extension _QuranReciteEngineExt on _QuranScreenState {
       _reciteMistakeStop = false;
       _reciteCorrectionPlaying = false;
       _reciteUserPaused = false;
+      _stopReciteWatchdog();
+      _stopReciteElapsedTimer();
     }
+    _resumeAfterInterruption = false;
   }
 
   // ===== عداد شاشة التسميع البيضاء + منع تجمد زر التسجيل + تزامن تقليب الصفحة =====
@@ -2557,6 +2809,10 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     final nextAyah = list.first;
     final words = _extractReciteWords(nextAyah);
     if (words.isEmpty) return;
+    // تحديث آلي لنفس الآية/الصفحة الحالية لا يعيد المؤشر
+    if (_reciteAyah?.page == newPage) return;
+    final bool wasListening =
+        _reciteEngineState == _ReciteEngineState.listening;
     _lastLocalUtteranceSeq = -1;
     _localSkipTokensForSeq = 0;
     _utteranceAnchorAyahKey = nextAyah.key;
@@ -2570,6 +2826,13 @@ extension _QuranReciteEngineExt on _QuranScreenState {
       _reciteSlightDiffIndices.clear();
       _reciteStatusMsg = 'جاهز من صفحة ${_toArabicDigits(newPage)} — اقرأ أو اضغط الميكروفون';
     });
+    // جلسة جديدة حتى لا تُطابق كلمات الصفحة السابقة مع الآية الجديدة
+    if (wasListening) {
+      OfflineQuranAsrService.instance.setCaptureMuted(true);
+      _speechConsumedTokenCount = 0;
+      _speechAyahBaseMatched = 0;
+      unawaited(_beginSpeechListen(isRestart: true));
+    }
   }
 
   Future<void> _handleReciteMicButtonTap() async {
