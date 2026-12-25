@@ -5,12 +5,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa_onnx;
 
-/// مستقبل بسيط لتجميع قيمة SHA-256 أثناء التحميل المتدفق بدون استهلاك ذاكرة إضافية
 class _DigestCollectorSink implements Sink<Digest> {
   Digest? value;
 
@@ -23,7 +23,6 @@ class _DigestCollectorSink implements Sink<Digest> {
   void close() {}
 }
 
-/// وصف ملف واحد من ملفات نموذج التعرّف الصوتي القرآني (Abdou/quran-asr-tiny INT8)
 class _AsrModelFileSpec {
   const _AsrModelFileSpec({
     required this.fileName,
@@ -38,7 +37,6 @@ class _AsrModelFileSpec {
   final String expectedSha256;
 }
 
-/// بيانات التقدم أثناء تحميل النموذج لمرة واحدة من داخل التطبيق
 class OfflineAsrDownloadProgress {
   const OfflineAsrDownloadProgress({
     required this.progress,
@@ -56,7 +54,6 @@ class OfflineAsrDownloadProgress {
   double get totalMb => totalBytes / (1024 * 1024);
 }
 
-/// طلب مرسل إلى Isolate الخلفي لتفريغ مقطع صوتي دون تجميد الواجهة
 class _IsolateDecodeRequest {
   _IsolateDecodeRequest({
     required this.id,
@@ -71,13 +68,11 @@ class _IsolateDecodeRequest {
   final int sampleCount;
 }
 
-/// أمر إيقاف/تنظيف الـ Isolate الخلفي
 class _IsolateDisposeCommand {
   const _IsolateDisposeCommand();
 }
 
-/// نقطة دخول الـ Isolate الخلفي لتشغيل نموذج Abdou/quran-asr-tiny (Zipformer CTC INT8)
-/// بعيداً تماماً عن واجهة المستخدم مع عزل كامل للأخطاء لمنع أي خروج مفاجئ من التطبيق.
+@pragma('vm:entry-point')
 void _asrIsolateEntry(Map<String, dynamic> initArgs) {
   final SendPort mainPort = initArgs['replyPort'] as SendPort;
   final String modelPath = initArgs['model'] as String;
@@ -88,7 +83,6 @@ void _asrIsolateEntry(Map<String, dynamic> initArgs) {
   sherpa_onnx.OfflineRecognizer? recognizer;
 
   try {
-    // فحص مسبق لوجود الملفات وسلامتها لتجنب أي خطأ داخل الكود الأصلي C++
     final modelFile = File(modelPath);
     final tokensFile = File(tokensPath);
     if (!modelFile.existsSync() || modelFile.lengthSync() < 1000000) {
@@ -116,9 +110,18 @@ void _asrIsolateEntry(Map<String, dynamic> initArgs) {
     );
     recognizer = sherpa_onnx.OfflineRecognizer(recognizerConfig);
 
+    String sherpaVer = '';
+    String ortVer = '';
+    try {
+      sherpaVer = sherpa_onnx.getVersion();
+      ortVer = sherpa_onnx.getOnnxruntimeVersion();
+    } catch (_) {}
+
     mainPort.send(<String, dynamic>{
       'type': 'ready',
       'cmdPort': cmdPort.sendPort,
+      'sherpaVer': sherpaVer,
+      'ortVer': ortVer,
     });
   } catch (e) {
     try {
@@ -186,12 +189,6 @@ void _asrIsolateEntry(Map<String, dynamic> initArgs) {
   });
 }
 
-/// خدمة التسميع والتعرّف الصوتي العربي القرآني بدون نت (نسخة خفيفة ومحسّنة)
-///
-/// تستخدم نموذج `Abdou/quran-asr-tiny` (رخصة MIT، معمارية Zipformer-CTC INT8)
-/// بحجم إجمالي **~18.9 ميجابايت فقط** (أخف بـ 5 مرات من نموذج Whisper السابق 98.8 ميجا).
-/// - يُحمَّل اختيارياً لمرة واحدة من داخل التطبيق (لا يُدمج داخل الـ APK).
-/// - عزل كامل لكل الأخطاء في أي وضع (بنت أو بدون نت) لمنع تعليق أو خروج التطبيق.
 class OfflineQuranAsrService {
   OfflineQuranAsrService._();
 
@@ -201,8 +198,6 @@ class OfflineQuranAsrService {
   static const String _legacyWhisperFolderName = 'quran_offline_asr_v1';
   static const int _sampleRate = 16000;
 
-  /// إجمالي الحجم الفعلي: 18,850,986 بايت (~18.0 MiB / 18.9 MB)
-  /// تم التحقق من الأحجام وبصمات SHA-256 مباشرة من مستودع Abdou/quran-asr-tiny على HuggingFace.
   static const List<_AsrModelFileSpec> _modelFiles = <_AsrModelFileSpec>[
     _AsrModelFileSpec(
       fileName: 'model.int8.onnx',
@@ -228,23 +223,23 @@ class OfflineQuranAsrService {
   static double get totalModelMb => totalModelBytes / (1024 * 1024);
 
   static bool get isSupportedPlatform =>
-      !identical(0, 0.0) && (Platform.isAndroid || Platform.isIOS);
+      !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
-  // حالة التحميل
   bool _isDownloading = false;
   bool _cancelDownloadRequested = false;
   http.Client? _downloadClient;
 
-  // حالة المحرك والـ Isolate
   Isolate? _workerIsolate;
   ReceivePort? _mainReceivePort;
   StreamSubscription<dynamic>? _workerSub;
   SendPort? _workerCmdPort;
   Completer<bool>? _initCompleter;
   bool _engineReady = false;
+  bool _mainBindingsInited = false;
+  String _loadedSherpaVersion = '';
+  String _loadedOrtVersion = '';
   String? _lastError;
 
-  // حالة الميكروفون والبث المستمر (جلسة واحدة مستقرة بلا إطفاء/تشغيل متكرر)
   AudioRecorder? _recorder;
   StreamSubscription<Uint8List>? _audioSub;
   bool _isListening = false;
@@ -257,12 +252,11 @@ class OfflineQuranAsrService {
   int _muteEpoch = 0;
   int? _pendingOddByte;
 
-  // مخازن VAD التكيّفي والتدفق الصوتي (16kHz mono float32 — ذاكرة خفيفة جداً)
-  static const int _preRollSamples = 3600; // 0.225 ثانية قبل بدء الكلام
-  static const int _minPartialSamples = 11200; // 0.70 ثانية قبل أول تفريغ مؤقت
-  static const int _maxUtteranceSamples = 96000; // 6.0 ثوانٍ كحد أقصى لكل مقطع
-  static const int _silenceFinalizeSamples = 9600; // 0.60 ثانية صمت لانتقال أسرع
-  static const int _partialIntervalMs = 950; // تحديث مؤقت سريع كل ~0.95 ثانية
+  static const int _preRollSamples = 3600;
+  static const int _minPartialSamples = 11200;
+  static const int _maxUtteranceSamples = 96000;
+  static const int _silenceFinalizeSamples = 9600;
+  static const int _partialIntervalMs = 950;
   static const double _minSpeechStartRms = 0.012;
   static const double _minSpeechKeepRms = 0.008;
 
@@ -282,6 +276,8 @@ class OfflineQuranAsrService {
   bool get isCaptureMuted => _isCaptureMuted;
   bool get isStreamAlive => _isListening && _audioSub != null;
   bool get isEngineReady => _engineReady;
+  String get loadedSherpaVersion => _loadedSherpaVersion;
+  String get loadedOrtVersion => _loadedOrtVersion;
   String? get lastError => _lastError;
 
   AudioRecorder? _ensureRecorder() {
@@ -340,7 +336,34 @@ class OfflineQuranAsrService {
     }
   }
 
-  /// تحميل ملفات نموذج quran-asr-tiny لمرة واحدة (~18.9 ميجابايت) مع حفظ ذرّي وإمكانية الإلغاء
+  /// إثبات فعلي لتحقق الملفات وتهيئة محرك ONNX / Sherpa-ONNX على الجهاز
+  Future<({bool ok, String summary})> verifyEngineHealth() async {
+    final downloaded = await isModelDownloaded();
+    if (!downloaded) {
+      return (
+        ok: false,
+        summary:
+            'الحزمة غير محمّلة بعد — اضغط «تحميل» (~١٩ ميجا) لتفعيل التسميع القرآني بدون نت',
+      );
+    }
+    final ok = await initEngine();
+    if (!ok) {
+      return (
+        ok: false,
+        summary:
+            'تم العثور على الملفات لكن تعذر تهيئة المحرك (${_lastError ?? 'خطأ غير معروف'})',
+      );
+    }
+    final verTag = _loadedSherpaVersion.isNotEmpty
+        ? 'Sherpa $_loadedSherpaVersion / ONNX $_loadedOrtVersion'
+        : 'ONNX Runtime';
+    return (
+      ok: true,
+      summary:
+          'تم التحقق ✓ • الحزمة سليمة ($verTag) • جاهز للعمل بدون نت',
+    );
+  }
+
   Future<bool> downloadModel({
     required void Function(OfflineAsrDownloadProgress progress) onProgress,
     void Function(String message)? onError,
@@ -508,7 +531,6 @@ class OfflineQuranAsrService {
     } catch (_) {}
   }
 
-  /// حذف النموذج المحمّل (وأي مخلفات من النموذج الثقيل القديم إن وُجدت) لتوفير المساحة
   Future<void> deleteModel() async {
     await stopListening();
     await _disposeEngine();
@@ -526,13 +548,22 @@ class OfflineQuranAsrService {
     } catch (_) {}
   }
 
-  /// تهيئة محرك Sherpa-ONNX (Zipformer-CTC) داخل Isolate مستقل مرة واحدة فقط
   Future<bool> initEngine() async {
     if (!isSupportedPlatform) return false;
     if (_engineReady && _workerCmdPort != null) return true;
     if (_initCompleter != null) return _initCompleter!.future;
 
     if (!await isModelDownloaded()) return false;
+
+    if (!_mainBindingsInited) {
+      try {
+        sherpa_onnx.initBindings();
+        _mainBindingsInited = true;
+      } catch (e) {
+        _lastError = 'initBindings failed: $e';
+        return false;
+      }
+    }
 
     final completer = Completer<bool>();
     _initCompleter = completer;
@@ -558,6 +589,8 @@ class OfflineQuranAsrService {
           final type = message['type'] as String?;
           if (type == 'ready') {
             _workerCmdPort = message['cmdPort'] as SendPort?;
+            _loadedSherpaVersion = (message['sherpaVer'] as String?) ?? '';
+            _loadedOrtVersion = (message['ortVer'] as String?) ?? '';
             _engineReady = _workerCmdPort != null;
             if (!completer.isCompleted) completer.complete(_engineReady);
             return;
@@ -595,15 +628,14 @@ class OfflineQuranAsrService {
         }
       });
 
-      final int threads =
-          Platform.numberOfProcessors >= 6 ? 2 : 1;
+      // خيط واحد (numThreads: 1) أكثر ثباتاً على معالجات أندرويد المتوسطة والضعيفة
       _workerIsolate = await Isolate.spawn<Map<String, dynamic>>(
         _asrIsolateEntry,
         <String, dynamic>{
           'replyPort': receivePort.sendPort,
           'model': modelPath,
           'tokens': tokensPath,
-          'numThreads': threads,
+          'numThreads': 1,
         },
         errorsAreFatal: false,
         onError: receivePort.sendPort,
@@ -628,7 +660,6 @@ class OfflineQuranAsrService {
     }
   }
 
-  /// بدء الاستماع المتواصل عبر الميكروفون وتحويله إلى نص عربي قرآني بدون نت
   Future<bool> startListening({
     required void Function(String text, bool isFinal) onResult,
     void Function(String error)? onError,
@@ -668,16 +699,31 @@ class OfflineQuranAsrService {
     _isListening = true;
 
     try {
-      final stream = await recorder.startStream(
-        const RecordConfig(
-          encoder: AudioEncoder.pcm16bits,
-          sampleRate: _sampleRate,
-          numChannels: 1,
-          autoGain: true,
-          echoCancel: true,
-          noiseSuppress: true,
-        ),
-      );
+      Stream<Uint8List> stream;
+      try {
+        stream = await recorder.startStream(
+          const RecordConfig(
+            encoder: AudioEncoder.pcm16bits,
+            sampleRate: _sampleRate,
+            numChannels: 1,
+            autoGain: false,
+            echoCancel: true,
+            noiseSuppress: true,
+          ),
+        );
+      } catch (_) {
+        // احتياطي آمن للهواتف التي لا تدعم مؤثرات AudioRecord العتادية
+        stream = await recorder.startStream(
+          const RecordConfig(
+            encoder: AudioEncoder.pcm16bits,
+            sampleRate: _sampleRate,
+            numChannels: 1,
+            autoGain: false,
+            echoCancel: false,
+            noiseSuppress: false,
+          ),
+        );
+      }
 
       if (myEpoch != _sessionEpoch) {
         try {
@@ -712,7 +758,6 @@ class OfflineQuranAsrService {
     }
   }
 
-  /// كتم أو استئناف التقاط الصوت فورياً داخل نفس جلسة الميكروفون (دون إغلاق أو إعادة فتح!)
   void setCaptureMuted(bool muted, {int unmuteGraceMs = 240}) {
     _isCaptureMuted = muted;
     _muteEpoch = _nextDecodeId - 1;
@@ -727,7 +772,6 @@ class OfflineQuranAsrService {
     }
   }
 
-  /// تحديث دوال الاستقبال عند انتقال الحالة بدون إعادة تشغيل الميكروفون
   void updateCallbacks({
     void Function(String text, bool isFinal)? onResult,
     void Function(String error)? onError,
@@ -867,10 +911,8 @@ class OfflineQuranAsrService {
     } catch (_) {}
   }
 
-  /// تنظيف مخرجات CTC من SentencePiece (`▁` فاصل الكلمات) وأي وسوم خاصة
   String _sanitizeCtcText(String raw) {
     if (raw.isEmpty) return '';
-    // مهم جداً: نموذج Abdou/quran-asr-tiny يستخدم الحرف U+2581 (▁) كفاصل بين الكلمات!
     var t = raw.replaceAll('\u2581', ' ');
     t = t.replaceAll(RegExp(r'\[[^\]]*\]'), ' ');
     t = t.replaceAll(RegExp(r'\([^\)]*\)'), ' ');
