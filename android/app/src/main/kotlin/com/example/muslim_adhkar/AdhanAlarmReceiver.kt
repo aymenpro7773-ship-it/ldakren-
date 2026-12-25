@@ -18,6 +18,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
+import java.util.Calendar
 import java.util.Locale
 
 class AdhanAlarmReceiver : BroadcastReceiver() {
@@ -66,9 +67,53 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         private const val FLUTTER_PREFS =
             "FlutterSharedPreferences"
 
+        // إذا تأخر التنبيه أكثر من 3 دقائق يُعرض إشعار "فات الأذان" مع زر تشغيل يدوي فقط.
+        // خلال 3 دقائق أو أقل يبقى المسار الطبيعي (بما في ذلك Samsung) دون تغيير.
+        private const val MAX_AUTO_PLAY_DELAY_MINUTES = 3
+
+        private const val PRE_ADHAN_STALE_AFTER_MINUTES = 5
+
+        private fun parsePrayerTimePair(
+            hour: Int,
+            minute: Int,
+            rawPrayerTime: String
+        ): Pair<Int, Int>? {
+            if (hour in 0..23 && minute in 0..59) {
+                return hour to minute
+            }
+            val match = Regex("""^(\d{1,2}):(\d{2})$""").matchEntire(rawPrayerTime.trim())
+                ?: return null
+            val parsedH = match.groupValues[1].toIntOrNull() ?: return null
+            val parsedM = match.groupValues[2].toIntOrNull() ?: return null
+            return if (parsedH in 0..23 && parsedM in 0..59) {
+                parsedH to parsedM
+            } else {
+                null
+            }
+        }
+
+        /**
+         * يحسب الفارق الزمني بالدقائق (الوقت الحالي - وقت الصلاة) مع معالجة عبور منتصف الليل.
+         * يُرجع قيمة ضمن [-720, +719]:
+         * - موجبة تعني أن التنبيه وصل بعد موعد الصلاة.
+         * - سالبة تعني أنه وصل قبل موعد الصلاة.
+         */
+        private fun computeSignedDelayMinutes(
+            prayerHour: Int,
+            prayerMinute: Int
+        ): Int? {
+            if (prayerHour !in 0..23 || prayerMinute !in 0..59) return null
+            val now = Calendar.getInstance()
+            val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+            val prayerMinutes = prayerHour * 60 + prayerMinute
+            var diff = nowMinutes - prayerMinutes
+            if (diff > 720) diff -= 1440
+            if (diff < -720) diff += 1440
+            return diff
+        }
+
         private fun resolveAdhanFallbackSound(context: Context): Pair<Uri?, Boolean> {
             return try {
-                // 1) إذا كان ملف res/raw/adhan_call.mp3 موجوداً، استخدم صوت الأذان الحقيقي مباشرة عبر النظام
                 val rawResId = context.resources.getIdentifier(
                     "adhan_call",
                     "raw",
@@ -77,7 +122,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 if (rawResId != 0) {
                     Uri.parse("android.resource://${context.packageName}/$rawResId") to true
                 } else {
-                    // 2) بديل طارئ فقط (ليس نغمة إشعار قصيرة): نغمة المنبّه الافتراضية للهاتف
                     val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                         ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
                     fallbackUri to false
@@ -103,10 +147,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         }
 
         /**
-         * إشعار احتياطي حازم يُستخدم فقط وفقط عند فشل بدء خدمة الأذان الأمامية
-         * (مثل بعض هواتف Infinix / Tecno / Xiaomi / Oppo / أندرويد 14-15 المقيّدة).
-         * لا يعمل أبداً إذا نجح AdhanPlaybackService.startForeground().
-         * يعيد true فقط إذا نُشر الإشعار فعلياً بنجاح.
+         * إشعار احتياطي حازم يُستخدم فقط وفقط عند فشل بدء خدمة الأذان الأمامية.
          */
         fun showAlarmFallbackNotification(
             context: Context,
@@ -378,8 +419,26 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                         AUDIO_KEY,
                         true
                     )
+                    val parsedTime = parsePrayerTimePair(hour, minute, prayerTime)
+                    val signedDelayMin = parsedTime?.let { (h, m) ->
+                        computeSignedDelayMinutes(h, m)
+                    }
+                    val isLateDelivery =
+                        signedDelayMin != null && signedDelayMin > MAX_AUTO_PLAY_DELAY_MINUTES
 
-                    if (soundEnabled) {
+                    if (isLateDelivery) {
+                        Log.w(
+                            TAG,
+                            "Late adhan alarm skipped auto-play ($signedDelayMin min late) for $prayerName $prayerTime"
+                        )
+                        showSilentPrayerNotification(
+                            context,
+                            prayerName,
+                            prayerTime,
+                            offerPlayButton = soundEnabled,
+                            lateMinutes = signedDelayMin
+                        )
+                    } else if (soundEnabled) {
                         startAdhanPlayback(
                             context,
                             prayerName,
@@ -400,12 +459,14 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                         )
                     }
 
-                    // عرض التنبيه العائم مباشرة قبل pendingResult.finish() تماماً كما في النسخة المستقرة على Samsung
-                    showOverlayIfAllowed(
-                        context,
-                        prayerName,
-                        prayerTime
-                    )
+                    // عرض التنبيه العائم مباشرة قبل pendingResult.finish() فقط إذا لم يكن التنبيه متأخراً
+                    if (!isLateDelivery) {
+                        showOverlayIfAllowed(
+                            context,
+                            prayerName,
+                            prayerTime
+                        )
+                    }
 
                     Log.d(
                         TAG,
@@ -505,14 +566,12 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 "Unable to start adhan playback service — using single alarm fallback",
                 e
             )
-            // فقط عند فشل تشغيل الخدمة الأساسية: يعمل إشعار الأذان الاحتياطي (USAGE_ALARM)
             val fallbackPosted = showAlarmFallbackNotification(
                 context,
                 prayerName,
                 prayerTime,
                 offerPlayButton = true
             )
-            // إذا فشل الاثنان معاً (الخدمة + الإشعار الاحتياطي) نحرّر خانة الصلاة حتى لا تُغلق 3 دقائق بلا تنبيه
             if (releaseSlotOnTotalFailure && !fallbackPosted) {
                 AdhanPlaybackService.releasePrayerSlot(context, prayerName, prayerTime)
             }
@@ -608,7 +667,8 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         context: Context,
         prayerName: String,
         prayerTime: String,
-        offerPlayButton: Boolean
+        offerPlayButton: Boolean,
+        lateMinutes: Int? = null
     ) {
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -682,22 +742,33 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             ALERT_CHANNEL_ID
         )
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("حان الآن موعد أذان $prayerName")
-            .setContentText(
-                if (prayerTime.isNotEmpty()) {
-                    "وقت الصلاة: $prayerTime"
+            .setContentTitle(
+                if (lateMinutes != null && lateMinutes > 0) {
+                    "فات موعد أذان $prayerName"
                 } else {
-                    "حان وقت الصلاة"
+                    "حان الآن موعد أذان $prayerName"
+                }
+            )
+            .setContentText(
+                when {
+                    lateMinutes != null && lateMinutes > 0 && prayerTime.isNotEmpty() ->
+                        "موعد الصلاة كان $prayerTime (تأخر $lateMinutes د) — يمكنك التشغيل يدوياً"
+                    lateMinutes != null && lateMinutes > 0 ->
+                        "تأخر التنبيه $lateMinutes د بسبب توفير الطاقة — يمكنك التشغيل يدوياً"
+                    prayerTime.isNotEmpty() ->
+                        "وقت الصلاة: $prayerTime"
+                    else ->
+                        "حان وقت الصلاة"
                 }
             )
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setAutoCancel(false)
-            .setOngoing(true)
+            .setAutoCancel(lateMinutes != null)
+            .setOngoing(lateMinutes == null)
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
-                "إغلاق الأذان",
+                "إغلاق",
                 dismissPending
             )
 
@@ -754,6 +825,17 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             String.format(Locale.US, "%02d:%02d", hour, minute)
         } else {
             ""
+        }
+
+        if (prayerTime.isNotEmpty()) {
+            val signedDelay = computeSignedDelayMinutes(hour, minute)
+            if (signedDelay != null && signedDelay > PRE_ADHAN_STALE_AFTER_MINUTES) {
+                Log.d(
+                    TAG,
+                    "Ignoring stale 5-min pre-adhan alert ($signedDelay min late) for $prayerName $prayerTime"
+                )
+                return
+            }
         }
 
         val prefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
