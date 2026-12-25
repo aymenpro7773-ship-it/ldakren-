@@ -25,13 +25,6 @@ subprojects {
                 compileSdk = 35
             }
         }
-        afterEvaluate {
-            extensions.configure<LibraryExtension> {
-                if ((compileSdk ?: 0) < 35) {
-                    compileSdk = 35
-                }
-            }
-        }
     }
 }
 
