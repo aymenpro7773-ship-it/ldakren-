@@ -143,7 +143,7 @@ jobs:
             exit 1
           fi
           printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n" \
-            "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+            "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" > android/key.properties
 
       - name: Update and commit pubspec.lock
         shell: bash
@@ -187,6 +187,40 @@ jobs:
           flutter build appbundle --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build appbundle --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
           flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
           ls -lh build/app/outputs/bundle/release/*.aab build/app/outputs/flutter-apk/*.apk
+
+      - name: Size breakdown (AAB, APK, assets, native .so)
+        shell: bash
+        run: |
+          echo "=== APK / AAB sizes ==="
+          ls -lh build/app/outputs/bundle/release/*.aab build/app/outputs/flutter-apk/*.apk 2>/dev/null || true
+
+          echo "=== Top assets ==="
+          du -sh assets assets/* 2>/dev/null | sort -hr | head -n 20
+
+          echo "=== Native libs inside AAB ==="
+          AAB_PATH="build/app/outputs/bundle/release/app-release.aab"
+          if [ -f "$AAB_PATH" ] && command -v unzip >/dev/null 2>&1; then
+            unzip -l "$AAB_PATH" | awk '
+              /\.so$/ {
+                size = $1;
+                path = $4;
+                total += size;
+                abi = "other";
+                if (match(path, /\/lib\/([^\/]+)\//, m)) abi = m[1];
+                abi_sum[abi] += size;
+                lib_sum[path] += size;
+              }
+              END {
+                printf "--- By ABI ---\n";
+                for (a in abi_sum) printf "%s: %.2f MB\n", a, abi_sum[a]/1048576;
+                printf "TOTAL .so: %.2f MB\n\n--- Largest .so files ---\n", total/1048576;
+                n = asorti(lib_sum, sorted);
+              }
+            '
+            unzip -l "$AAB_PATH" | awk '/\.so$/ { printf "%.2f MB  %s\n", $1/1048576, $4 }' | sort -hr | head -n 25
+          else
+            echo "AAB not found or unzip unavailable."
+          fi
 
       - name: Upload Play Store AAB Artifact
         uses: actions/upload-artifact@v4
