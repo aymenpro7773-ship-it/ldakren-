@@ -304,6 +304,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   static const String _prefRecitePreferOffline = 'quran_recite_prefer_offline_v2';
   static const String _prefReciteFullAyahOnMistake = 'quran_recite_full_ayah_mistake_v1';
   static const String _prefReciteUseLocalAsr = 'quran_recite_use_local_asr_v1';
+  static const String _prefReciteLocalAsrUserDisabled = 'quran_recite_local_asr_user_disabled_v1';
   static const String _prefReciteReplyReciterId = 'quran_recite_reply_reciter_v1';
   static const String _prefReciteTotalPoints = 'quran_recite_total_points_v1';
   static const String _prefReciteLastPage = 'quran_recite_last_page_v1';
@@ -771,12 +772,15 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   bool _reciteFullAyahOnMistake = false;
   int _speechConsumedTokenCount = 0;
   int _speechAyahBaseMatched = 0;
+  String? _utteranceAnchorAyahKey;
+  int _utteranceAnchorWordIdx = 0;
   String? _speechOfflineStatusMsg;
   bool _speechCheckingLocales = false;
   bool _speechIsTransitioning = false;
   bool _speechUseSystemLocale = false;
   DateTime? _lastListenStartedAt;
   bool _reciteUseLocalAsr = false;
+  bool _localAsrUserDisabled = false;
   bool _localAsrDownloaded = false;
   bool _localAsrActive = false;
   bool _localAsrDownloading = false;
@@ -836,13 +840,13 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     if (_localAsrActive) {
       final ver = OfflineQuranAsrService.instance.loadedSherpaVersion;
       return ver.isNotEmpty
-          ? '🟢 يعمل الآن: المحرك القرآني المحلي (بدون نت • Sherpa $ver ✓)'
-          : '🟢 يعمل الآن: المحرك القرآني المحلي (بدون نت ✓)';
+          ? '🟢 يعمل الآن: المحرك القرآني المحلي (بنت وبدون نت • Sherpa $ver ✓)'
+          : '🟢 يعمل الآن: المحرك القرآني المحلي (بنت وبدون نت ✓)';
     }
     if (_localAsrDownloaded && _reciteUseLocalAsr) {
-      return '🟢 المحرك القرآني المحلي جاهز ومُفعّل (بدون نت ✓)';
+      return '🟢 المحرك القرآني المحلي جاهز ومُفعّل (بنت وبدون نت ✓)';
     }
-    return '⚠️ التعرّف الصوتي عبر خدمة الجهاز: لأفضل دقة وبدون إنترنت حمّل الحزمة القرآنية (~١٩ ميجا)';
+    return '⚠️ التعرّف الصوتي عبر خدمة الجهاز: لأفضل دقة بنت وبدون نت حمّل الحزمة القرآنية (~١٩ ميجا)';
   }
 
   double? _pinchBaseDist;
@@ -965,6 +969,27 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     'لكن': 'لاكن',
     'اله': 'الاه',
     'الاله': 'الالاه',
+    'الصلت': 'الصلاه',
+    'زكوت': 'زكاه',
+    'هذا': 'هاذا',
+    'هاذا': 'هذا',
+    'ذالك': 'ذلك',
+    'لاكن': 'لكن',
+    'الرحمان': 'الرحمن',
+    'العالمين': 'العلمين',
+    'السماوات': 'السموت',
+    'سماوات': 'سموت',
+    'ابراهيم': 'ابرهيم',
+    'اسماعيل': 'اسمعيل',
+    'اسحاق': 'اسحق',
+    'سليمان': 'سليمن',
+    'هارون': 'هرون',
+    'الصالحين': 'الصلحين',
+    'الصالحات': 'الصلحت',
+    'الكافرين': 'الكفرين',
+    'الظالمين': 'الظلمين',
+    'الخالدين': 'الخلدين',
+    'الصابرين': 'الصبرين',
   };
 
   static final RegExp _reQuranDiacritics =
@@ -1300,8 +1325,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         }
       }
     }
-    // مطابقة صوتية مقيّدة بالرسم القرآني (عتبة عالية لمنع قبول كلمات مختلفة)
-    return _quranPhoneticScore(spokenRaw, expectedRaw) >= 0.78;
+    // مطابقة صوتية مقيّدة بالرسم القرآني (عتبة عالية لمنع القفز على كلمات مختلفة)
+    return _quranPhoneticScore(spokenRaw, expectedRaw) >= 0.82;
   }
 
   _QuranReciter get _currentReciter {
@@ -1592,7 +1617,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     final savedReciteLastAyahKey = prefs.getString(_prefReciteLastAyahKey);
     final savedReciteLastSurah = prefs.getInt(_prefReciteLastSurahNum);
     final savedReciteLastAyahNum = prefs.getInt(_prefReciteLastAyahNum);
-    final savedUseLocalAsr = prefs.getBool(_prefReciteUseLocalAsr) ?? false;
+    final savedLocalAsrUserDisabled = prefs.getBool(_prefReciteLocalAsrUserDisabled) ?? false;
+    final savedUseLocalAsr = !savedLocalAsrUserDisabled;
 
     final rawHighlights = prefs.getString(_prefHighlights);
     if (rawHighlights != null && rawHighlights.isNotEmpty) {
@@ -1689,6 +1715,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
       _reciteAudioRate = savedAudioRate;
       _recitePreferOffline = savedPreferOffline;
       _reciteFullAyahOnMistake = savedFullAyahMistake;
+      _localAsrUserDisabled = savedLocalAsrUserDisabled;
       _reciteUseLocalAsr = savedUseLocalAsr;
       _playingSurahNumber = activeSurah;
       _isSurahPlaying = activeSurahPlaying;
@@ -2195,6 +2222,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     await prefs.setBool(_prefRecitePreferOffline, _recitePreferOffline);
     await prefs.setBool(_prefReciteFullAyahOnMistake, _reciteFullAyahOnMistake);
     await prefs.setBool(_prefReciteUseLocalAsr, _reciteUseLocalAsr);
+    await prefs.setBool(_prefReciteLocalAsrUserDisabled, _localAsrUserDisabled);
     await prefs.setString(_prefReciteReplyReciterId, _reciteReplyReciterId);
     await prefs.setInt(_prefReciteTotalPoints, _reciteTotalPoints);
     await prefs.setBool(_prefReciteVibrateOnMistake, _reciteVibrateOnMistake);
@@ -2239,16 +2267,17 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     if (ready) {
-      // فور وجود الحزمة سليمة: اجعل التسميع يعتمد عليها حتى بوجود الإنترنت
-      final hasExplicitPref = _prefs?.containsKey(_prefReciteUseLocalAsr) ?? false;
-      if (!hasExplicitPref) {
+      final verify = await OfflineQuranAsrService.instance.verifyEngineHealth();
+      if (!mounted) return;
+      // بمجرد ثبوت سلامة الحزمة: فعّلها تلقائياً بنت وبدون نت ما لم يوقفها المستخدم يدوياً من الإعدادات!
+      final bool autoEnable = verify.ok && !_localAsrUserDisabled;
+      if (autoEnable && !_reciteUseLocalAsr) {
         _reciteUseLocalAsr = true;
         unawaited(_prefs?.setBool(_prefReciteUseLocalAsr, true));
       }
-      final verify = await OfflineQuranAsrService.instance.verifyEngineHealth();
-      if (!mounted) return;
       setState(() {
         _localAsrDownloaded = verify.ok;
+        if (autoEnable) _reciteUseLocalAsr = true;
         _localAsrStatusMsg = verify.summary;
       });
     } else {
@@ -2320,6 +2349,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
       _localAsrDownloading = false;
       if (ok) {
         _localAsrDownloaded = true;
+        _localAsrUserDisabled = false;
         _reciteUseLocalAsr = true;
         _localAsrDownloadProgress = 1.0;
         _localAsrStatusMsg = verifiedMsg;
@@ -2955,6 +2985,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         _reciteSlightDiffIndices.clear();
         _speechConsumedTokenCount = 0;
         _speechAyahBaseMatched = clampedStart;
+        _utteranceAnchorAyahKey = ayah.key;
+        _utteranceAnchorWordIdx = clampedStart;
         _reciteLastHeardWords = '';
         _reciteAyahMistakes = 0;
         if (!keepCompletedSet) {
@@ -3023,9 +3055,11 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
       return;
     }
 
-    // إذا كان النموذج القرآني المحلي محمّلاً ومفعلاً، ابدأ/استأنف نفس الجلسة فوراً!
+    // إذا كان النموذج القرآني المحلي محمّلاً ولم يوقفه المستخدم يدوياً، اعتمد عليه دائماً (بنت وبدون نت)!
     final bool localReady =
-        _reciteUseLocalAsr && await OfflineQuranAsrService.instance.isModelDownloaded();
+        !_localAsrUserDisabled &&
+        _reciteUseLocalAsr &&
+        await OfflineQuranAsrService.instance.isModelDownloaded();
     if (!mounted || !_isReciteMode || mySession != _reciteSessionId) return;
     if (localReady) {
       _localAsrDownloaded = true;
@@ -3062,7 +3096,9 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
 
     // 1) المسار الأسرع والأكثر استقراراً: إعادة فتح بوابة نفس جلسة البث المحلي بدون إغلاق الميكروفون!
     final bool canUseLocal =
-        _reciteUseLocalAsr && await OfflineQuranAsrService.instance.isModelDownloaded();
+        !_localAsrUserDisabled &&
+        _reciteUseLocalAsr &&
+        await OfflineQuranAsrService.instance.isModelDownloaded();
     if (!mounted || !_isReciteMode || mySession != _reciteSessionId) {
       _speechIsTransitioning = false;
       return;
@@ -3086,7 +3122,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         _ReciteEngineState.listening,
         statusMsg: _reciteScopeMode == _ReciteScopeMode.talqeen
             ? 'دورك الآن 🎙️ (بدون نت) ردّد الآية'
-            : 'يستمع بدون نت 🎙️ اقرأ براحتك',
+            : 'يستمع بالمحرك القرآني 🎙️ اقرأ براحتك',
       );
       return;
     }
@@ -3135,7 +3171,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
           _ReciteEngineState.listening,
           statusMsg: _reciteScopeMode == _ReciteScopeMode.talqeen
               ? 'دورك الآن 🎙️ (بدون نت) ردّد الآية'
-              : 'يستمع بدون نت 🎙️ اقرأ براحتك',
+              : 'يستمع بالمحرك القرآني 🎙️ اقرأ براحتك',
         );
         return;
       }
@@ -3338,6 +3374,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
           // في البث المحلي المستمر، الصمت بين الآيات طبيعي ولا يتطلب إعادة تشغيل
           _speechConsumedTokenCount = 0;
           _speechAyahBaseMatched = _reciteMatchedCount;
+          _utteranceAnchorAyahKey = _reciteAyah?.key;
+          _utteranceAnchorWordIdx = _reciteMatchedCount;
           return;
         }
         if (_reciteAutoRestart && !_reciteUserPaused) {
@@ -3357,24 +3395,29 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
 
     _reciteRestartAttempts = 0;
 
-    // اعرض آخر كلمات التقطها الميكروفون فوراً ليشعر القارئ أن الصوت مسموع بدقة
-    final int previewStart =
-        spokenTokens.length > 8 ? spokenTokens.length - 8 : 0;
-    final String heardPreview = spokenTokens.sublist(previewStart).join(' ');
+    // لا نُطلق setState() بسبب نص خام متقلّب حتى نمنع التهنيج أثناء الترتيل،
+    // ولا نعرض نص ASR غير المشكّل في الشريط (نُظهر نص المصحف العثماني المؤكد فقط!)
     bool stateDirty = false;
-    if (heardPreview != _reciteLastHeardWords) {
-      _reciteLastHeardWords = heardPreview;
-      stateDirty = true;
-    }
 
-    // إذا قلّص نظام Android قائمة الكلمات المعترف بها بعد إعادة تصفية داخلية، اضبط المؤشر بأمان
-    if (_speechConsumedTokenCount > spokenTokens.length) {
-      _speechConsumedTokenCount = 0;
-      _speechAyahBaseMatched = _reciteMatchedCount;
+    int spIdx;
+    int expIdx;
+    if (fromLocalAsr) {
+      // في المحرك المحلي، كل نتيجة مؤقتة تُعيد تفريغ نفس المقطع من بدايته:
+      // نُعيد المحاذاة من نقطة ارتكاز المقطع الحالية حتى لا تقفز الكلمات أو تتراكم أخطاء النتائج الجزئية!
+      if (_utteranceAnchorAyahKey != _reciteAyah!.key) {
+        _utteranceAnchorAyahKey = _reciteAyah!.key;
+        _utteranceAnchorWordIdx = _reciteMatchedCount.clamp(0, _reciteExpectedWords.length);
+      }
+      spIdx = 0;
+      expIdx = _utteranceAnchorWordIdx.clamp(0, _reciteExpectedWords.length);
+    } else {
+      if (_speechConsumedTokenCount > spokenTokens.length) {
+        _speechConsumedTokenCount = 0;
+        _speechAyahBaseMatched = _reciteMatchedCount;
+      }
+      spIdx = _speechConsumedTokenCount;
+      expIdx = _speechAyahBaseMatched.clamp(0, _reciteExpectedWords.length);
     }
-
-    int spIdx = _speechConsumedTokenCount;
-    int expIdx = _speechAyahBaseMatched.clamp(0, _reciteExpectedWords.length);
     int lastConfirmedSp = spIdx;
     int lastConfirmedExp = expIdx;
     bool ayahSwitched = false;
@@ -3400,6 +3443,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
             _reciteSlightDiffIndices.clear();
             _speechAyahBaseMatched = 0;
             _speechConsumedTokenCount = spIdx;
+            _utteranceAnchorAyahKey = f2.key;
+            _utteranceAnchorWordIdx = 0;
             lastConfirmedSp = spIdx;
             lastConfirmedExp = 0;
             _saveReciteResumeSpot(f2);
@@ -3469,6 +3514,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         _reciteSlightDiffIndices.clear();
         _speechAyahBaseMatched = 0;
         _speechConsumedTokenCount = spIdx;
+        _utteranceAnchorAyahKey = nextAyah.key;
+        _utteranceAnchorWordIdx = 0;
         lastConfirmedSp = spIdx;
         lastConfirmedExp = 0;
         _saveReciteResumeSpot(nextAyah);
@@ -3563,27 +3610,28 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         continue;
       }
 
-      // اختلاف نطق أو تجويد عادي/مدّ خفيف -> كهرماني فوري وتقدّم بلا توقف (الأخضر يبقى دقيقاً والأحمر للخطأ الحقيقي)
+      // اختلاف تجويد/نطق طفيف جداً (كهرماني فقط مع تحقق صارم لمنع القفز العشوائي للأمام!)
       final double directScore = _quranPhoneticScore(sp, exp);
       final double mildScore = _mildTajweedScore(sp, exp);
-      if (directScore >= 0.52 || mildScore >= 0.62) {
-        final bool isTailPartial = !isFinal &&
-            spIdx + 1 >= spokenTokens.length &&
-            expIdx + 1 >= _reciteExpectedWords.length;
+      final bool isStrongMild = directScore >= 0.70 || mildScore >= 0.78;
+      if (isStrongMild) {
+        final bool nextWordConfirmed =
+            spIdx + 1 < spokenTokens.length &&
+            expIdx + 1 < _reciteExpectedWords.length &&
+            _wordsMatchQuran(spokenTokens[spIdx + 1], _reciteExpectedWords[expIdx + 1]);
+        final bool canAdvanceMild = isFinal || nextWordConfirmed;
         if (_reciteSlightDiffIndices.add(expIdx)) {
           stateDirty = true;
         }
         _reciteMistakeStreak = 0;
-        if (isTailPartial) {
-          // آخر كلمة في الآية ونتيجة جزئية: أظهرها كهرمانية فوراً وانتظر اكتمالها قبل إنهاء الآية
+        if (!canAdvanceMild) {
+          // لا تقفز للأمام في نتيجة مؤقتة غير مؤكدة — انتظر الكلمة التالية أو نهاية المقطع
           break;
         }
         spIdx++;
         expIdx++;
-        if (isFinal || spIdx < spokenTokens.length) {
-          lastConfirmedSp = spIdx;
-          lastConfirmedExp = expIdx;
-        }
+        lastConfirmedSp = spIdx;
+        lastConfirmedExp = expIdx;
         stateDirty = true;
         continue;
       }
@@ -3596,16 +3644,11 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         continue;
       }
 
-      // بحث مرن للأمام (١–٤ كلمات) داخل نفس الآية عند سقوط أو تشويه كلمة أثناء النطق
+      // بحث مرن ومحافظ للأمام (١–٣ كلمات) يمنع القفز على الكلمات القصيرة المتكررة (الله/من/في/لا/على)
       bool lookaheadMatched = false;
-      for (int look = 1; look <= 4 && expIdx + look < _reciteExpectedWords.length; look++) {
+      for (int look = 1; look <= 3 && expIdx + look < _reciteExpectedWords.length; look++) {
         final String targetWord = _reciteExpectedWords[expIdx + look];
-        final bool exactTarget = _wordsMatchQuran(sp, targetWord);
-        final bool strongSingleSkip = !exactTarget &&
-            look == 1 &&
-            sp.length >= 3 &&
-            _quranPhoneticScore(sp, targetWord) >= 0.85;
-        if (!exactTarget && !strongSingleSkip) continue;
+        if (!_wordsMatchQuran(sp, targetWord)) continue;
 
         final bool nextAlsoMatches =
             expIdx + look + 1 < _reciteExpectedWords.length &&
@@ -3614,21 +3657,17 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
               spokenTokens[spIdx + 1],
               _reciteExpectedWords[expIdx + look + 1],
             );
-        final bool isShortFinalSkip = look == 1 &&
-            (strongSingleSkip ||
-                isFinal ||
-                spIdx + 1 < spokenTokens.length ||
-                expIdx + look + 1 >= _reciteExpectedWords.length);
-        if (nextAlsoMatches || isShortFinalSkip) {
+        final bool isFinalUniqueLongSkip =
+            isFinal &&
+            look == 1 &&
+            _normBasicWord(targetWord).length >= 5 &&
+            _quranPhoneticScore(sp, targetWord) >= 0.90;
+        if (nextAlsoMatches || isFinalUniqueLongSkip) {
           _reciteMistakeStreak = 0;
           for (int k = expIdx; k < expIdx + look; k++) {
             _reciteSlightDiffIndices.add(k);
           }
-          if (strongSingleSkip) {
-            _reciteSlightDiffIndices.add(expIdx + look);
-          } else {
-            _reciteSlightDiffIndices.remove(expIdx + look);
-          }
+          _reciteSlightDiffIndices.remove(expIdx + look);
           spIdx += nextAlsoMatches ? 2 : 1;
           expIdx += nextAlsoMatches ? (look + 2) : (look + 1);
           lastConfirmedSp = spIdx;
@@ -3655,9 +3694,9 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         break;
       }
 
-      // التأكد من الخطأ الحقيقي (أحمر) دون مقاطعة مبكرة من نتائج STT الجزئية
+      // التأكد من الخطأ الحقيقي (أحمر) دون مقاطعة القارئ أثناء المدود أو النتائج الجزئية
       final int requiredPartialTokens =
-          _reciteScopeMode == _ReciteScopeMode.ayahByAyah ? 3 : 4;
+          fromLocalAsr ? 5 : (_reciteScopeMode == _ReciteScopeMode.ayahByAyah ? 3 : 4);
       final bool isConfirmedWrong =
           isFinal || remainingSpoken >= requiredPartialTokens;
       if (isConfirmedWrong) {
@@ -3745,8 +3784,10 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                 _reciteSlightDiffIndices.clear();
                 _speechAyahBaseMatched = 0;
                 _speechConsumedTokenCount = spIdx;
+                _utteranceAnchorAyahKey = nextAyah.key;
+                _utteranceAnchorWordIdx = 0;
                 _reciteStatusMsg =
-                    'أحسنت ✓ — اقرأ آية ${_toArabicDigits(nextAyah.numberInSurah)} (الميكروفون مستمر)';
+                    'أحسنت ✓ — اقرأ آية ${_toArabicDigits(nextAyah.numberInSurah)}';
               });
               if (nextAyah.page != _currentPage) {
                 _jumpToPage(nextAyah.page, animate: true);
@@ -3771,9 +3812,11 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
 
     if (isFinal && !_reciteMistakeStop) {
       if (fromLocalAsr) {
-        // المقطع المحلي اكتمل: صفّر مؤشر المقطع فقط مع إبقاء الميكروفون متواصلاً تماماً
+        // المقطع المحلي اكتمل: ثبّت نقطة ارتكاز المقطع القادم عند آخر كلمة مؤكدة تماماً
         _speechConsumedTokenCount = 0;
         _speechAyahBaseMatched = _reciteMatchedCount;
+        _utteranceAnchorAyahKey = _reciteAyah?.key;
+        _utteranceAnchorWordIdx = _reciteMatchedCount;
         return;
       }
       if (_reciteAutoRestart && !_reciteUserPaused) {
@@ -3839,6 +3882,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
 
     _speechConsumedTokenCount = 0;
     _speechAyahBaseMatched = safeIdx;
+    _utteranceAnchorAyahKey = targetAyah.key;
+    _utteranceAnchorWordIdx = safeIdx;
 
     // في البث المحلي نكتم بوابة الميكروفون فقط ونُبقيه مفتوحاً ليعود في 0ms دون busy!
     if (!OfflineQuranAsrService.instance.isStreamAlive) {
@@ -4985,8 +5030,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                                     Expanded(
                                       child: Text(
                                         _reciteUseLocalAsr
-                                            ? 'يعمل محلياً داخل التطبيق (~١٩ ميجا) — ومع التحويل التلقائي للإنترنت عند الحاجة.'
-                                            : 'مُحمّل — يعمل الآن بالوضع القياسي.',
+                                            ? 'مفعّل تلقائياً بنت وبدون نت (~١٩ ميجا) بدقة قرآنية مخصّصة.'
+                                            : 'مُحمّل — موقوف مؤقتاً باختيارك (يعمل الآن بمحرك الجهاز).',
                                         style: AppTheme.resolveFontStyle(
                                           widget.fontFamily,
                                           fontSize: 11.2,
@@ -4998,7 +5043,10 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                                       activeColor: teal,
                                       value: _reciteUseLocalAsr,
                                       onChanged: (v) {
-                                        setState(() => _reciteUseLocalAsr = v);
+                                        setState(() {
+                                          _reciteUseLocalAsr = v;
+                                          _localAsrUserDisabled = !v;
+                                        });
                                         setSheetState(() {});
                                         unawaited(_persistRecitePrefs());
                                       },
@@ -6293,6 +6341,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         _reciteSlightDiffIndices.removeWhere((i) => i >= safeIdx);
         _speechConsumedTokenCount = 0;
         _speechAyahBaseMatched = safeIdx;
+        _utteranceAnchorAyahKey = ayah.key;
+        _utteranceAnchorWordIdx = safeIdx;
         _reciteStatusMsg = 'بدأ من الكلمة ${_toArabicDigits(safeIdx + 1)} — اقرأ الآن';
       });
       unawaited(_stopAyahPlayback(updateUi: false));
@@ -8901,9 +8951,9 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                     Flexible(
                       child: Text(
                         _localAsrActive
-                            ? 'نشط: المحرك القرآني المحلي (بدون نت ✓)'
+                            ? 'نشط: المحرك القرآني المحلي (بنت وبدون نت ✓)'
                             : (_localAsrDownloaded
-                                ? 'يعمل بالوضع القياسي — فعّل المحلي من الإعدادات'
+                                ? 'المحرك المحلي جاهز — اضغط لتفعيله بنت وبدون نت'
                                 : 'لأفضل دقة واستماع مستقر: اضغط لتحميل الحزمة (~١٩ ميجا)'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -8921,21 +8971,28 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            if (_reciteLastHeardWords.isNotEmpty) ...[
+            if (_reciteMatchedCount > 0 && _reciteExpectedWords.isNotEmpty) ...[
               const SizedBox(height: 2),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
-                child: Text(
-                  _reciteLastHeardWords,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.resolveFontStyle(
-                    widget.fontFamily,
-                    fontSize: 11.4,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFF6EE7B7),
-                  ),
-                ),
+              Builder(
+                builder: (_) {
+                  final int endIdx = _reciteMatchedCount.clamp(0, _reciteExpectedWords.length);
+                  final int startIdx = endIdx > 7 ? endIdx - 7 : 0;
+                  final String mushafSnippet = _reciteExpectedWords.sublist(startIdx, endIdx).join(' ');
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+                    child: Text(
+                      '✓ $mushafSnippet',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _mushafTextStyle(
+                        size: 13.5,
+                        height: 1.35,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFFA7F3D0),
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
             const SizedBox(height: 4),
