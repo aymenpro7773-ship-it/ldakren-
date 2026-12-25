@@ -145,6 +145,21 @@ jobs:
           printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n" \
             "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
 
+      - name: Update and commit pubspec.lock
+        shell: bash
+        run: |
+          set -e
+          flutter pub upgrade record alarm || flutter pub get
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ -f pubspec.lock ] && ! git diff --quiet -- pubspec.lock; then
+            git add pubspec.lock
+            git commit -m "Update pubspec.lock for record and alarm [skip ci]"
+            branch_name="${GITHUB_REF_NAME:-main}"
+            git pull --rebase origin "$branch_name" || git rebase --abort || true
+            git push origin "HEAD:$branch_name" || echo "Push skipped (check repository workflow permissions)"
+          fi
+
       - name: Verify dependencies and build Play Store AAB + arm64 APK
         run: |
           flutter pub get
