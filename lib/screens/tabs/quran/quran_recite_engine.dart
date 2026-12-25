@@ -7,18 +7,25 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     _cancelReciteRestartTimer();
     _cancelTalqeenPauseTimer();
     _correctionClipTimer?.cancel();
-    if (!_isReciteMode && !_speech.isListening && !_localAsrActive) return;
+    if (!_isReciteMode &&
+        !_isReciteListening &&
+        !_speech.isListening &&
+        !_localAsrActive &&
+        !OfflineQuranAsrService.instance.isStreamAlive) {
+      return;
+    }
     _setKeepScreenOn(false);
     _reciteSessionId++;
     _speechIsTransitioning = false;
+    _reciteActionBusy = false;
     _reciteUserPaused = true;
     _isReciteListening = false;
     _localAsrActive = false;
     if (_isReciteMode) {
       _reciteEngineState = _ReciteEngineState.paused;
     }
-    // استخدام cancel() لإغلاق الميكروفون وإطفاء المؤشر الأخضر فوراً على Android!
-    // ولا نلمس إطلاقاً مشغّل القرآن العادي (_playingAyah / _playingSurahNumber) ليستمر بالعمل بسلاسة.
+    _stopReciteElapsedTimer();
+    // استخدام stopListening/cancel لإغلاق الميكروفون وإطفاء المؤشر الأخضر فوراً عند الخروج من التبويب!
     unawaited(OfflineQuranAsrService.instance.stopListening().catchError((_) {}));
     unawaited(_speech.cancel().catchError((_) {}));
     if (_reciteCorrectionPlaying) {
@@ -1748,9 +1755,34 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     // التصحيح الصامت (بصري + اهتزاز فقط بدون صوت قارئ): نُبقي الاستماع جارياً بهدوء!
     if (_reciteSilentCorrection) {
       _reciteMistakeFreezeUntil = DateTime.now().add(const Duration(milliseconds: 900));
+      _speechConsumedTokenCount = 0;
+      _localSkipTokensForSeq = 0;
+      _speechAyahBaseMatched = safeIdx;
+      if (OfflineQuranAsrService.instance.isStreamAlive) {
+        OfflineQuranAsrService.instance.setCaptureMuted(false, unmuteGraceMs: 220);
+      }
       _applyState(() {
         _reciteStatusMsg = 'انتبه لكلمة: «$snippetWords» — أكمل القراءة أو أعدها';
       });
+      return;
+    }
+
+    // عند استخدام المحرك المحلي بدون إنترنت: لا نوقف الميكروفون أبداً لتشغيل صوت غير متوفر!
+    final bool hasNetForCorrection = await _hasInternetConnection(timeoutMs: 900);
+    if (!mounted || mySession != _reciteSessionId || !_isReciteMode) return;
+    if (!hasNetForCorrection) {
+      _reciteMistakeFreezeUntil = DateTime.now().add(const Duration(milliseconds: 900));
+      _speechConsumedTokenCount = 0;
+      _localSkipTokensForSeq = 0;
+      _speechAyahBaseMatched = safeIdx;
+      if (OfflineQuranAsrService.instance.isStreamAlive) {
+        OfflineQuranAsrService.instance.setCaptureMuted(false, unmuteGraceMs: 260);
+      }
+      _transitionReciteState(
+        _ReciteEngineState.listening,
+        statusMsg: 'انتبه لكلمة: «$snippetWords» — أعدها بهدوء (بدون نت)',
+        keepMistakeStop: true,
+      );
       return;
     }
 
@@ -2491,17 +2523,20 @@ extension _QuranReciteEngineExt on _QuranScreenState {
           statusMsg: 'توقف مؤقت — اضغط الميكروفون للمتابعة',
         );
         unawaited(_stopAyahPlayback());
+        unawaited(OfflineQuranAsrService.instance.stopListening().catchError((_) {}));
+        _localAsrActive = false;
         return;
       }
       if (_isReciteListening) {
         _reciteSessionId++;
+        _localAsrActive = false;
         _transitionReciteState(
           _ReciteEngineState.paused,
           statusMsg: 'متوقف مؤقتاً — اضغط الميكروفون للاستمرار',
         );
-        if (!OfflineQuranAsrService.instance.isStreamAlive) {
-          unawaited(_speech.stop().catchError((_) {}));
-        }
+        // أغلق الميكروفون فعلياً عند الإيقاف المؤقت حتى لا يظل مفتوحاً أو متجمداً
+        unawaited(OfflineQuranAsrService.instance.stopListening().catchError((_) {}));
+        unawaited(_speech.stop().catchError((_) {}));
         return;
       }
       // استجابة بصرية فورية (<16ms) حتى لا يبدو الزر متجمداً أبداً!
