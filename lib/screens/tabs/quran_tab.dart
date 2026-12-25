@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_recognition_error.dart';
@@ -91,6 +92,11 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   final Map<String, String> _ayahAudioCachePaths = <String, String>{};
   final List<String> _ayahAudioCacheOrder = <String>[];
   final Set<String> _ayahAudioPrefetching = <String>{};
+  final Set<String> _surahDownloadedKeys = <String>{};
+  final Set<String> _surahDownloadingKeys = <String>{};
+  final Map<String, double> _surahDownloadProgress = <String, double>{};
+  final Set<String> _surahDownloadCancelKeys = <String>{};
+  String? _surahDownloadsDirPath;
   int? _playingSurahNumber;
   bool _isSurahPlaying = false;
   bool _isSurahLoading = false;
@@ -318,7 +324,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final bool active = TickerMode.of(context);
+    final routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    final bool active = TickerMode.of(context) && routeCurrent;
     if (_wasTabTickerActive && !active) {
       _pauseRecitingOnLeave(updateUi: true);
     }
