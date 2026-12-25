@@ -1,85 +1,60 @@
-name: Build Android (AAB + APK) & iOS
+name: muslim_adhkar
+description: تطبيق الأذكار والقصص والمسبحة والإشعارات المنبثقة.
+publish_to: 'none'
+version: 1.0.2+4
 
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
-  workflow_dispatch:
+environment:
+  sdk: '^3.5.0'
 
-jobs:
-  android:
-    name: Android Play Store (AAB) & arm64 APK
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash
+dependencies:
+  flutter:
+    sdk: flutter
+  google_fonts: ^6.2.1
+  shared_preferences: ^2.3.2
+  flutter_local_notifications: ^17.2.3
+  timezone: ^0.9.4
+  share_plus: ^10.0.2
+  audioplayers: ^6.0.0
+  path_provider: ^2.1.4
+  flutter_compass: ^0.8.1
+  geolocator: ^13.0.2
+  alarm: ^5.1.5
+  http: ^1.2.2
+  speech_to_text: 7.3.0
+  sherpa_onnx: 2.0.4
+  record: ^6.0.0
+  crypto: 3.0.6
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+dependency_overrides:
+  geolocator_android: 4.6.1
 
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.3
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-          cache-key: "flutter-:os:-:arch:-:version:-:channel:-${{ hashFiles('pubspec.yaml', 'pubspec.lock') }}-v2"
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  remove_alpha_ios: true
+  image_path: "assets/icon/app_icon.png"
+  min_sdk_android: 23
+  adaptive_icon_background: "#0F766E"
+  adaptive_icon_foreground: "assets/icon/app_icon.png"
 
-      - name: Upgrade record & alarm and refresh lockfile
-        run: |
-          rm -f pubspec.lock
-          flutter pub get
-          flutter pub upgrade record alarm
-
-      - name: Patch legacy record_android build.gradle (fallback)
-        run: |
-          python3 - <<'EOF'
-          from pathlib import Path
-          pub_cache = Path.home() / ".pub-cache/hosted/pub.dev"
-          if pub_cache.exists():
-              for gradle_file in pub_cache.glob("record_android-1.5.*/android/build.gradle"):
-                  text = gradle_file.read_text(encoding="utf-8")
-                  patched = (
-                      text.replace("compileSdkVersion flutter.compileSdkVersion", "compileSdk 35")
-                          .replace("minSdkVersion flutter.minSdkVersion", "minSdk 23")
-                          .replace("targetSdkVersion flutter.targetSdkVersion", "targetSdk 35")
-                  )
-                  if patched != text:
-                      gradle_file.write_text(patched, encoding="utf-8")
-                      print("Patched:", gradle_file)
-          EOF
-
-      - name: Decode release keystore (if configured)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEY_PROPERTIES_CONTENT: ${{ secrets.KEY_PROPERTIES_CONTENT }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEY_PROPERTIES_CONTENT" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
-            echo "$KEY_PROPERTIES_CONTENT" > android/key.properties
-          fi
-
-      - name: Build Android App Bundle (AAB)
-        run: flutter build appbundle --release
-
-      - name: Build Android arm64 APK
-        run: flutter build apk --release --target-platform android-arm64
-
-      - name: Upload AAB artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-release-aab
-          path: build/app/outputs/bundle/release/app-release.aab
-
-      - name: Upload arm64 APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-arm64-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: KFGQPCUthmanicHafs
+      fonts:
+        - asset: assets/fonts/KFGQPC Hafs V30.ttf
+  assets:
+    - assets/data/adhkar.json
+    - assets/audio/morning_adhkar.mp3
+    - assets/audio/evening_adhkar.mp3
+    - assets/audio/ruqyah.mp3
+    - assets/audio/kahf_dibrov.mp3
+    - assets/audio/adhan_call.mp3
+    - assets/quran/quran_uthmani.json.gz
+    - assets/quran/tafsir_muyassar.json.gz
