@@ -97,6 +97,10 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   final Map<String, double> _surahDownloadProgress = <String, double>{};
   final Set<String> _surahDownloadCancelKeys = <String>{};
   String? _surahDownloadsDirPath;
+  final List<({String reciterId, int surahNumber})> _surahDownloadQueue =
+      <({String reciterId, int surahNumber})>[];
+  bool _surahDownloadWorkerRunning = false;
+  final Set<VoidCallback> _downloadManagerListeners = <VoidCallback>{};
   int? _playingSurahNumber;
   bool _isSurahPlaying = false;
   bool _isSurahLoading = false;
@@ -218,6 +222,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   double _idealReaderSpeed = 1.0; // 0.5 بطيء | 1.0 متوسط | 1.8 سريع
   Timer? _idealReaderTimer;
   final Map<int, ScrollController> _pageScrollControllers = <int, ScrollController>{};
+  ScrollController? _idealReaderListController;
+  int _idealReaderStartPage = 1;
   ScrollController? _reciteOverlayScrollCtrl;
 
   String _reciteEngineLabel() {
@@ -398,6 +404,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
       sc.dispose();
     }
     _pageScrollControllers.clear();
+    _idealReaderListController?.dispose();
+    _idealReaderListController = null;
     _reciteOverlayScrollCtrl?.dispose();
     _reciteOverlayScrollCtrl = null;
     _pageController?.dispose();
@@ -470,6 +478,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
               children: [
                 if (!_prefsLoaded || _pageController == null)
                   Center(child: CircularProgressIndicator(color: primary))
+                else if (_isIdealReaderActive && !_isReciteMode && !_isMemTestMode)
+                  _buildIdealReaderVerticalMushaf(primary)
                 else
                   PageView.builder(
                     controller: _pageController,
@@ -612,8 +622,57 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                             ),
                             onPressed: () => _openAudioReciterSheet(primary),
                           ),
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              IconButton(
+                                tooltip: 'التحميلات بلا نت',
+                                visualDensity: VisualDensity.compact,
+                                icon: Icon(
+                                  _surahDownloadingKeys.isNotEmpty
+                                      ? Icons.downloading_rounded
+                                      : Icons.download_for_offline_rounded,
+                                  color: _surahDownloadingKeys.isNotEmpty
+                                      ? const Color(0xFFFDE68A)
+                                      : Colors.white,
+                                ),
+                                onPressed: () => _openOfflineDownloadsSheet(primary),
+                              ),
+                              if (_surahDownloadingKeys.isNotEmpty ||
+                                  _surahDownloadQueue.isNotEmpty)
+                                Positioned(
+                                  top: 4,
+                                  right: 4,
+                                  child: IgnorePointer(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFD97706),
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                      child: Text(
+                                        _toArabicDigits(
+                                          _surahDownloadingKeys.length +
+                                              _surahDownloadQueue.length,
+                                        ),
+                                        style: const TextStyle(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.white,
+                                          height: 1.0,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                           IconButton(
                             tooltip: 'بحث في القرآن',
+                            visualDensity: VisualDensity.compact,
                             icon: const Icon(Icons.search_rounded, color: Colors.white),
                             onPressed: () => _openMenuSheet(initialTab: 2),
                           ),
