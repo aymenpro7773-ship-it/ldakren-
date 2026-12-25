@@ -145,9 +145,24 @@ jobs:
           printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n" \
             "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
 
-      - name: Verify dependencies, patch record_android if needed, and build
+      - name: Update and commit pubspec.lock
+        shell: bash
         run: |
+          set -e
           flutter pub upgrade record alarm || flutter pub get
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ -f pubspec.lock ] && ! git diff --quiet -- pubspec.lock; then
+            git add pubspec.lock
+            git commit -m "Update pubspec.lock for record and alarm [skip ci]"
+            branch_name="${GITHUB_REF_NAME:-main}"
+            git pull --rebase origin "$branch_name" || git rebase --abort || true
+            git push origin "HEAD:$branch_name" || echo "Push skipped (check repository workflow permissions)"
+          fi
+
+      - name: Verify dependencies, patch record_android if needed, and build arm64
+        run: |
+          flutter pub get
           python3 - <<'EOF'
           from pathlib import Path
           import re
@@ -156,11 +171,6 @@ jobs:
           if pub_cache.exists():
               for gradle_file in pub_cache.glob("record_android-1.5.*/android/build.gradle"):
                   text = gradle_file.read_text(encoding="utf-8")
-                  lines = text.splitlines()
-                  print(f"=== {gradle_file} (lines={len(lines)}) ===")
-                  for idx in range(max(0, 25), min(len(lines), 45)):
-                      print(f"{idx+1}: {lines[idx]}")
-
                   patched = text
                   patched = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdk 35', patched)
                   patched = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdk 23', patched)
@@ -169,13 +179,12 @@ jobs:
                   patched = re.sub(r'flutter\.compileSdkVersion', '35', patched)
                   patched = re.sub(r'flutter\.minSdkVersion', '23', patched)
                   patched = re.sub(r'flutter\.targetSdkVersion', '35', patched)
-
                   if patched != text:
                       gradle_file.write_text(patched, encoding="utf-8")
                       print("Patched:", gradle_file)
           EOF
           mkdir -p build/app/outputs/symbols
-          flutter build appbundle --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build appbundle --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
+          flutter build appbundle --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build appbundle --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
           flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
           ls -lh build/app/outputs/bundle/release/*.aab build/app/outputs/flutter-apk/*.apk
 
