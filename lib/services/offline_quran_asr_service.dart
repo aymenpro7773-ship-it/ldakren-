@@ -291,15 +291,15 @@ class OfflineQuranAsrService {
   int _effectivePartialIntervalMs = 680;
 
   // مخازن Float32List مخصّصة مسبقاً (بدون تخصيص ذاكرة لكل دفعة صوتية)
-  static const int _preRollSamples = 4800; // 0.30 ثانية قبل أول حرف
-  static const int _minPartialSamples = 12800; // 0.80 ثانية قبل أول نتيجة مؤقتة
+  static const int _preRollSamples = 6400; // 0.40 ثانية قبل أول حرف
+  static const int _minPartialSamples = 16000; // 1.00 ثانية قبل أول نتيجة مؤقتة حتى لا يسبق المتمهل
   static const int _minFinalSamples = 6400; // 0.40 ثانية كحد أدنى لمقطع نهائي
-  static const int _maxUtteranceSamples = 64000; // 4.0 ثوانٍ كحد أقصى لكل مقطع (تطابق نافذة التفريغ بلا قصّ أول كلمة!)
-  static const int _maxDecodeSamples = 64000; // نافذة التفريغ ≤ 4.0 ثوانٍ لمنع أي تهنيج!
-  static const int _silenceFinalizeSamples = 12800; // 0.80 ثانية صمت لاحترام المدود والتنفس
-  static const int _minPartialStepSamples = 5600; // ~0.35 ثانية صوت جديد بين كل تفريغ مؤقت
-  static const double _minSpeechStartRms = 0.011;
-  static const double _minSpeechKeepRms = 0.007;
+  static const int _maxUtteranceSamples = 96000; // 6.0 ثوانٍ للمدود والترتيل الهادئ بلا قصّ أول كلمة
+  static const int _maxDecodeSamples = 96000; // نافذة تفريغ مطابقة تماماً
+  static const int _silenceFinalizeSamples = 21600; // 1.35 ثانية صمت لاحترام المدود والتنفس والترتيل
+  static const int _minPartialStepSamples = 7200; // ~0.45 ثانية صوت جديد بين كل تفريغ مؤقت
+  static const double _minSpeechStartRms = 0.010;
+  static const double _minSpeechKeepRms = 0.0065;
 
   final Float32List _preRollBuf = Float32List(_preRollSamples);
   int _preRollWrite = 0;
@@ -315,6 +315,7 @@ class OfflineQuranAsrService {
   int _lastPartialSampleCount = 0;
 
   void Function(String text, bool isFinal)? _onResultCb;
+  void Function(String text, bool isFinal, int utteranceSeq)? _onResultWithSeqCb;
   void Function(String error)? _onErrorCb;
 
   bool get isDownloading => _isDownloading;
@@ -647,12 +648,13 @@ class OfflineQuranAsrService {
             final int decodeMs = (message['decodeMs'] as int?) ?? 0;
             if (decodeMs > 0) {
               _avgDecodeMs = ((_avgDecodeMs * 3) + decodeMs) ~/ 4;
-              // تكيّف تلقائي يمنع التهنيج على الهواتف الأبطأ ويسرّع الاستجابة على الأقوى
+              // تكيّف تلقائي يمنع التهنيج على الهواتف الأبطأ ولا يسبق القارئ المتمهل
               _effectivePartialIntervalMs =
-                  (_avgDecodeMs * 2).clamp(520, 1500);
+                  (_avgDecodeMs * 2).clamp(650, 1600);
             }
             if (!_isListening || _isCaptureMuted) return;
             final int id = (message['id'] as int?) ?? 0;
+            final int uSeq = (message['utteranceSeq'] as int?) ?? 0;
             final bool isFinal = message['isFinal'] == true;
             if (id <= _lastHandledFinalId) return;
             if (id <= _muteEpoch) return;
@@ -662,7 +664,11 @@ class OfflineQuranAsrService {
             final String cleaned =
                 _sanitizeCtcText(message['text'] as String? ?? '');
             if (cleaned.isNotEmpty || isFinal) {
-              _onResultCb?.call(cleaned, isFinal);
+              if (_onResultWithSeqCb != null) {
+                _onResultWithSeqCb!.call(cleaned, isFinal, uSeq);
+              } else {
+                _onResultCb?.call(cleaned, isFinal);
+              }
             }
             return;
           }
@@ -711,9 +717,11 @@ class OfflineQuranAsrService {
   /// بدء الاستماع المتواصل عبر الميكروفون وتحويله إلى نص عربي قرآني محلياً
   Future<bool> startListening({
     required void Function(String text, bool isFinal) onResult,
+    void Function(String text, bool isFinal, int utteranceSeq)? onResultWithSeq,
     void Function(String error)? onError,
   }) async {
     _onResultCb = onResult;
+    _onResultWithSeqCb = onResultWithSeq;
     _onErrorCb = onError;
 
     final int myEpoch = ++_sessionEpoch;
@@ -727,7 +735,9 @@ class OfflineQuranAsrService {
 
     bool hasPerm = false;
     try {
-      hasPerm = await recorder.hasPermission();
+      hasPerm = await recorder
+          .hasPermission()
+          .timeout(const Duration(seconds: 5), onTimeout: () => false);
     } catch (e) {
       _lastError = e.toString();
       hasPerm = false;
@@ -750,16 +760,18 @@ class OfflineQuranAsrService {
     try {
       // صوت خام نقي 16kHz mono بدون تشويه autoGain / noiseSuppress / echoCancel
       // لأن خوارزميات المكالمات تقطع المدود والغنن وتُضعف دقة نموذج quran-asr-tiny بشدة!
-      final stream = await recorder.startStream(
-        const RecordConfig(
-          encoder: AudioEncoder.pcm16bits,
-          sampleRate: _sampleRate,
-          numChannels: 1,
-          autoGain: false,
-          echoCancel: false,
-          noiseSuppress: false,
-        ),
-      );
+      final stream = await recorder
+          .startStream(
+            const RecordConfig(
+              encoder: AudioEncoder.pcm16bits,
+              sampleRate: _sampleRate,
+              numChannels: 1,
+              autoGain: false,
+              echoCancel: false,
+              noiseSuppress: false,
+            ),
+          )
+          .timeout(const Duration(seconds: 6));
 
       if (myEpoch != _sessionEpoch) {
         try {
@@ -814,9 +826,11 @@ class OfflineQuranAsrService {
   /// تحديث دوال الاستقبال عند انتقال الحالة بدون إعادة تشغيل الميكروفون
   void updateCallbacks({
     void Function(String text, bool isFinal)? onResult,
+    void Function(String text, bool isFinal, int utteranceSeq)? onResultWithSeq,
     void Function(String error)? onError,
   }) {
     if (onResult != null) _onResultCb = onResult;
+    if (onResultWithSeq != null) _onResultWithSeqCb = onResultWithSeq;
     if (onError != null) _onErrorCb = onError;
   }
 
@@ -1007,14 +1021,17 @@ class OfflineQuranAsrService {
     _audioSub = null;
     if (sub != null) {
       try {
-        await sub.cancel();
+        await sub.cancel().timeout(const Duration(seconds: 2));
       } catch (_) {}
     }
     final recorder = _recorder;
     if (recorder != null) {
       try {
-        if (await recorder.isRecording()) {
-          await recorder.stop();
+        final recording = await recorder
+            .isRecording()
+            .timeout(const Duration(seconds: 2), onTimeout: () => false);
+        if (recording) {
+          await recorder.stop().timeout(const Duration(seconds: 3));
         }
       } catch (_) {}
     }
@@ -1024,6 +1041,7 @@ class OfflineQuranAsrService {
   Future<void> stopListening() async {
     _sessionEpoch++;
     _onResultCb = null;
+    _onResultWithSeqCb = null;
     _onErrorCb = null;
     await _stopStreamOnly();
   }
