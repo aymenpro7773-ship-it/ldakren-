@@ -2,7 +2,6 @@
 package com.example.muslim_adhkar
 
 import android.Manifest
-import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -52,7 +51,6 @@ class AdhanPlaybackService : Service() {
         private const val DUA_NOTIFICATION_ID = 7309
 
         private const val DUPLICATE_GUARD_MS = 180_000L
-        private const val SAME_PRAYER_GUARD_MS = 45 * 60_000L
         private const val TEST_GUARD_MS = 3000L
 
         private const val VOLUMES_PREF_PREFIX =
@@ -133,7 +131,6 @@ class AdhanPlaybackService : Service() {
             return true
         }
 
-        @Suppress("DEPRECATION")
         fun stopExternalAlarmPluginServices(context: Context) {
             try {
                 context.stopService(
@@ -142,27 +139,6 @@ class AdhanPlaybackService : Service() {
                         "com.gdelataillade.alarm.alarm.AlarmService"
                     )
                 )
-            } catch (_: Exception) {
-            }
-
-            try {
-                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-                val running = am?.getRunningServices(100) ?: emptyList()
-                for (info in running) {
-                    val comp = info.service
-                    if (comp.packageName == context.packageName) {
-                        val cls = comp.className
-                        if (
-                            cls.contains("AlarmService", ignoreCase = true) ||
-                            cls.contains("com.gdelataillade.alarm", ignoreCase = true)
-                        ) {
-                            try {
-                                context.stopService(Intent().setComponent(comp))
-                            } catch (_: Exception) {
-                            }
-                        }
-                    }
-                }
             } catch (_: Exception) {
             }
 
@@ -301,10 +277,10 @@ class AdhanPlaybackService : Service() {
                         lastKey == slotKey &&
                         (nowMs - lastMs) in 0L until DUPLICATE_GUARD_MS
 
-                    // منع تكرار نفس الأذان لمدة 45 دقيقة حتى لو تغيّر الوقت بدقيقة أو دقيقتين
+                    // إذا تغيّر وقت نفس الصلاة يدوياً (مثلاً 13:30 ثم 13:32) نمنع التكرار الفوري فقط خلال 10 ثوانٍ
                     val samePrayerRapidDuplicate = prayerName.isNotBlank() &&
                         lastPrayer == prayerName &&
-                        (nowMs - lastPrayerMs) in 0L until SAME_PRAYER_GUARD_MS
+                        (nowMs - lastPrayerMs) in 0L until 10_000L
 
                     if (sameSlotDuplicate || samePrayerRapidDuplicate) {
                         false
@@ -322,9 +298,35 @@ class AdhanPlaybackService : Service() {
                 }
             }
         }
+
+        fun releasePrayerSlot(
+            context: Context,
+            prayerName: String,
+            prayerTime: String
+        ) {
+            synchronized(slotLock) {
+                try {
+                    val slotKey = "$prayerName|$prayerTime"
+                    val prefs = context.getSharedPreferences(
+                        "FlutterSharedPreferences",
+                        Context.MODE_PRIVATE
+                    )
+                    if (prefs.getString(LAST_SLOT_KEY, null) == slotKey) {
+                        prefs.edit()
+                            .remove(LAST_SLOT_KEY)
+                            .remove(LAST_TIME_MS_KEY)
+                            .remove(LAST_PRAYER_NAME_KEY)
+                            .remove(LAST_PRAYER_MS_KEY)
+                            .commit()
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     private var mediaPlayer: MediaPlayer? = null
+    private var activeAssetDescriptor: AssetFileDescriptor? = null
     private var playbackWakeLock: PowerManager.WakeLock? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -490,25 +492,34 @@ class AdhanPlaybackService : Service() {
     }
 
     private fun openAdhanAssetDescriptor(): AssetFileDescriptor? {
-        // جرّب المسار المباشر أولاً دون تهيئة محرّك Flutter في الخلفية (أسرع وأكثر ثباتاً على Infinix وباقي الأجهزة)
-        val fastPaths = listOf(
-            "flutter_assets/assets/audio/adhan_call.mp3",
-            "assets/audio/adhan_call.mp3"
-        )
-        for (path in fastPaths) {
+
+        val candidates = mutableListOf<String>()
+
+        try {
+            val loader =
+                FlutterInjector.instance().flutterLoader()
+
+            loader.ensureInitializationComplete(
+                applicationContext,
+                null
+            )
+
+            candidates.add(
+                loader.getLookupKeyForAsset(
+                    "assets/audio/adhan_call.mp3"
+                )
+            )
+        } catch (_: Exception) {
+        }
+
+        candidates.add("flutter_assets/assets/audio/adhan_call.mp3")
+        candidates.add("assets/audio/adhan_call.mp3")
+
+        for (path in candidates.distinct()) {
             try {
                 return assets.openFd(path)
             } catch (_: Exception) {
             }
-        }
-
-        // احتياطي أخير فقط إذا لم يُعثر على الملف مباشرة
-        try {
-            val loader = FlutterInjector.instance().flutterLoader()
-            loader.ensureInitializationComplete(applicationContext, null)
-            val key = loader.getLookupKeyForAsset("assets/audio/adhan_call.mp3")
-            return assets.openFd(key)
-        } catch (_: Exception) {
         }
 
         return null
@@ -829,11 +840,35 @@ class AdhanPlaybackService : Service() {
         }
 
         val safeVol = volume.coerceIn(0.0f, 1.0f)
+        if (safeVol <= 0.0f) {
+            try {
+                descriptor.close()
+            } catch (_: Exception) {
+            }
+            Log.d("AdhanPlaybackService", "SKIP $prayerName vol=0")
+            stopAdhan(showPostDua = false)
+            return
+        }
+
+        if (descriptor.length != AssetFileDescriptor.UNKNOWN_LENGTH && descriptor.length <= 0L) {
+            try {
+                descriptor.close()
+            } catch (_: Exception) {
+            }
+            Log.e("AdhanPlaybackService", "EMPTY_ADHAN_ASSET $prayerName $prayerTime")
+            stopAdhan(showPostDua = false)
+            return
+        }
+
         acquirePlaybackWakeLock()
 
-        Thread {
+        mainHandler.post {
+            closeActiveAssetDescriptor()
+            activeAssetDescriptor = descriptor
+
+            var player: MediaPlayer? = null
             try {
-                val player = MediaPlayer().apply {
+                player = MediaPlayer().apply {
                     setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
 
                     setAudioAttributes(
@@ -852,58 +887,71 @@ class AdhanPlaybackService : Service() {
                     setVolume(safeVol, safeVol)
 
                     setOnCompletionListener {
+                        closeActiveAssetDescriptor()
                         stopAdhan(showPostDua = true)
                     }
 
-                    setOnErrorListener { _, _, _ ->
-                        stopAdhan(showPostDua = false)
+                    setOnErrorListener { mp, _, _ ->
+                        if (activeAssetDescriptor === descriptor) {
+                            closeActiveAssetDescriptor()
+                        }
+                        if (mediaPlayer === mp) {
+                            stopAdhan(showPostDua = false)
+                        }
                         true
                     }
 
-                    prepare()
-                    setVolume(safeVol, safeVol)
-                }
-
-                mainHandler.post {
-                    try {
-                        if (safeVol > 0.0f) {
-                            mediaPlayer = player
+                    setOnPreparedListener { mp ->
+                        if (activeAssetDescriptor === descriptor) {
+                            closeActiveAssetDescriptor()
+                        }
+                        if (mediaPlayer !== mp) {
+                            try {
+                                mp.release()
+                            } catch (_: Exception) {
+                            }
+                            return@setOnPreparedListener
+                        }
+                        try {
+                            mp.setVolume(safeVol, safeVol)
                             isPlayingNow = true
                             playbackStartedElapsedMs = SystemClock.elapsedRealtime()
                             acquireAdhanAudioFocus()
                             registerVolumeButtonObserver()
-                            player.start()
+                            mp.start()
                             Log.d("AdhanPlaybackService", "PLAYING $prayerName $prayerTime vol=$safeVol")
                             mainHandler.removeCallbacks(safetyAutoStopRunnable)
                             mainHandler.postDelayed(safetyAutoStopRunnable, 5 * 60 * 1000L)
                             notifyFlutterStart(prayerName, prayerTime, true)
-                        } else {
-                            Log.d("AdhanPlaybackService", "SKIP $prayerName vol=0")
-                            try {
-                                player.release()
-                            } catch (_: Exception) {
-                            }
+                        } catch (e: Exception) {
+                            Log.e("AdhanPlaybackService", "START_ERR ${e.message}", e)
                             stopAdhan(showPostDua = false)
                         }
-                    } catch (e: Exception) {
-                        Log.e("AdhanPlaybackService", "START_ERR ${e.message}", e)
-                        try {
-                            player.release()
-                        } catch (_: Exception) {
-                        }
-                        stopAdhan(showPostDua = false)
                     }
                 }
+
+                mediaPlayer = player
+                player.prepareAsync()
             } catch (e: Exception) {
                 Log.e("AdhanPlaybackService", "PREP_ERR ${e.message}", e)
-                mainHandler.post { stopAdhan(showPostDua = false) }
-            } finally {
+                if (mediaPlayer === player) {
+                    mediaPlayer = null
+                }
                 try {
-                    descriptor.close()
+                    player?.release()
                 } catch (_: Exception) {
                 }
+                if (activeAssetDescriptor === descriptor) {
+                    closeActiveAssetDescriptor()
+                } else {
+                    try {
+                        descriptor.close()
+                    } catch (_: Exception) {
+                    }
+                }
+                stopAdhan(showPostDua = false)
             }
-        }.start()
+        }
     }
 
     private fun createNotification(
@@ -1207,6 +1255,16 @@ class AdhanPlaybackService : Service() {
         }
 
         mediaPlayer = null
+        closeActiveAssetDescriptor()
+    }
+
+    private fun closeActiveAssetDescriptor() {
+        val desc = activeAssetDescriptor ?: return
+        activeAssetDescriptor = null
+        try {
+            desc.close()
+        } catch (_: Exception) {
+        }
     }
 
     private fun stopAdhan(
