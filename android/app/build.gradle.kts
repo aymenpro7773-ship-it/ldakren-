@@ -68,10 +68,10 @@ android {
         }
     }
 
+    // يمنع تكرار فك مكتبات C++ (مثل libonnxruntime.so) على ذاكرة الهاتف بعد التثبيت
     packaging {
         jniLibs {
             useLegacyPackaging = false
-            excludes += listOf("lib/x86/**", "lib/x86_64/**")
         }
     }
 }
