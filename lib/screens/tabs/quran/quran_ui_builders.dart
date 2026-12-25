@@ -379,26 +379,94 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                                           ),
                                         ),
                                     ],
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 4),
-                                      child: RichText(
-                                        textAlign: isShortCenterPage
-                                            ? TextAlign.center
-                                            : TextAlign.justify,
-                                        textDirection: TextDirection.rtl,
-                                        text: TextSpan(
-                                          style: _mushafTextStyle(
-                                            size: _fontSize,
-                                            color: inkColor,
-                                            height: 1.88,
+                                    Builder(
+                                      builder: (_) {
+                                        final sInfo = _surahByNumber(group.first.surahNumber);
+                                        final bool isEndsHere =
+                                            group.last.numberInSurah == sInfo.ayahsCount;
+                                        final bool isWholeShortGroup =
+                                            isShortCenterPage ||
+                                            group.length == 1 ||
+                                            (isEndsHere &&
+                                                group.first.numberInSurah == 1 &&
+                                                sInfo.ayahsCount <= 7);
+                                        final bool hasCenteredSingleTail = !isWholeShortGroup &&
+                                            isEndsHere &&
+                                            group.length >= 2 &&
+                                            _cleanAyahText(group.last)
+                                                    .split(RegExp(r'\s+'))
+                                                    .where((w) => w.isNotEmpty)
+                                                    .length <=
+                                                12;
+                                        if (hasCenteredSingleTail) {
+                                          final bodyAyahs = group.sublist(0, group.length - 1);
+                                          final tailAyah = <_QuranAyah>[group.last];
+                                          return Padding(
+                                            padding: const EdgeInsets.only(top: 4),
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                                              children: [
+                                                RichText(
+                                                  textAlign: TextAlign.justify,
+                                                  textDirection: TextDirection.rtl,
+                                                  text: TextSpan(
+                                                    style: _mushafTextStyle(
+                                                      size: _fontSize,
+                                                      color: inkColor,
+                                                      height: 1.92,
+                                                    ),
+                                                    children: _buildAyahSpans(
+                                                      bodyAyahs,
+                                                      primary,
+                                                      pageAyahs: ayahs,
+                                                    ),
+                                                  ),
+                                                ),
+                                                Padding(
+                                                  padding: const EdgeInsets.only(top: 2),
+                                                  child: RichText(
+                                                    textAlign: TextAlign.center,
+                                                    textDirection: TextDirection.rtl,
+                                                    text: TextSpan(
+                                                      style: _mushafTextStyle(
+                                                        size: _fontSize,
+                                                        color: inkColor,
+                                                        height: 1.92,
+                                                      ),
+                                                      children: _buildAyahSpans(
+                                                        tailAyah,
+                                                        primary,
+                                                        pageAyahs: ayahs,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        }
+                                        return Padding(
+                                          padding: const EdgeInsets.only(top: 4),
+                                          child: RichText(
+                                            textAlign: isWholeShortGroup
+                                                ? TextAlign.center
+                                                : TextAlign.justify,
+                                            textDirection: TextDirection.rtl,
+                                            text: TextSpan(
+                                              style: _mushafTextStyle(
+                                                size: _fontSize,
+                                                color: inkColor,
+                                                height: 1.92,
+                                              ),
+                                              children: _buildAyahSpans(
+                                                group,
+                                                primary,
+                                                pageAyahs: ayahs,
+                                              ),
+                                            ),
                                           ),
-                                          children: _buildAyahSpans(
-                                            group,
-                                            primary,
-                                            pageAyahs: ayahs,
-                                          ),
-                                        ),
-                                      ),
+                                        );
+                                      },
                                     ),
                                     const SizedBox(height: 8),
                                   ],
