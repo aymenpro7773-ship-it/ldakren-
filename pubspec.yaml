@@ -20,8 +20,8 @@ dependencies:
   geolocator: ^13.0.2
   alarm: 5.1.0
   http: ^1.2.2
-  speech_to_text: 7.0.0
-  sherpa_onnx: 1.12.20
+  speech_to_text: 7.3.0
+  sherpa_onnx: 2.0.4
   record: 5.2.0
   crypto: 3.0.6
 
