@@ -208,6 +208,13 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   bool _wasTabTickerActive = true;
   bool _isAppForeground = true;
 
+  // مراقب صحة جلسة الاستماع + الاستئناف بعد مقاطعات النظام
+  Timer? _reciteWatchdogTimer;
+  int _watchdogStallTicks = 0;
+  DateTime _watchdogStateSince = DateTime.now();
+  bool _resumeAfterInterruption = false;
+  DateTime _interruptedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
   // حالة شاشة التسميع البيضاء (Tarteel-style) ووضع "اختبر حفظك" و"القارئ المثالي"
   bool _isMemTestMode = false;
   final Set<String> _memTestRevealedAyahKeys = <String>{};
@@ -348,15 +355,23 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _isAppForeground = true;
+      if (_resumeAfterInterruption) {
+        unawaited(_resumeReciteAfterInterruption());
+      }
       return;
     }
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached ||
-        state == AppLifecycleState.hidden) {
-      _isAppForeground = false;
-      _pauseRecitingOnLeave(updateUi: true);
+    // نافذة إذن الميكروفون تجعل التطبيق inactive أثناء التجهيز: لا نلغي البدء بسببها
+    if (state == AppLifecycleState.inactive &&
+        _reciteEngineState == _ReciteEngineState.preparing) {
+      return;
     }
+    final bool wasActive = _resumeAfterInterruption ||
+        _reciteEngineState == _ReciteEngineState.listening ||
+        _reciteEngineState == _ReciteEngineState.talqeenPlaying;
+    if (!_resumeAfterInterruption) _interruptedAt = DateTime.now();
+    _isAppForeground = false;
+    _pauseRecitingOnLeave(updateUi: true);
+    _resumeAfterInterruption = wasActive && _isReciteMode;
   }
 
 
@@ -375,6 +390,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _readDwellTimer?.cancel();
     _reciteRestartTimer?.cancel();
+    _reciteWatchdogTimer?.cancel();
     _talqeenPauseTimer?.cancel();
     _correctionClipTimer?.cancel();
     _fontSaveDebounce?.cancel();
