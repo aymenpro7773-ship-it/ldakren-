@@ -312,6 +312,7 @@ class OfflineQuranAsrService {
   bool _speechActive = false;
   int _trailingSilenceSamples = 0;
   DateTime _lastPartialSentAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastDecodeDispatchedAt = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastPartialSampleCount = 0;
 
   void Function(String text, bool isFinal)? _onResultCb;
@@ -818,8 +819,13 @@ class OfflineQuranAsrService {
     _trailingSilenceSamples = 0;
     _lastPartialSampleCount = 0;
     if (!muted) {
+      // استعادة صافية عند فتح البوابة تمنع تجمد الاستماع بعد خطأ أو تبديل آية
+      if (_inFlightDecodes > 0 &&
+          DateTime.now().difference(_lastDecodeDispatchedAt).inMilliseconds > 3200) {
+        _inFlightDecodes = 0;
+      }
       _unmuteGraceUntil = DateTime.now().add(Duration(milliseconds: unmuteGraceMs));
-      _lastPartialSentAt = DateTime.now();
+      _lastPartialSentAt = DateTime.now().subtract(const Duration(milliseconds: 500));
     }
   }
 
@@ -953,8 +959,13 @@ class OfflineQuranAsrService {
       return;
     }
 
-    // إرسال تحديث مؤقت فقط عند عدم وجود تفريغ قيد التنفيذ (صفر تراكم / صفر تهنيج)
+    // حارس يمنع تجمد الميكروفون لو تأخرت أو ضاعت رسالة فك التشفير من الخيط المعزول
     final now = DateTime.now();
+    if (_inFlightDecodes > 0 &&
+        now.difference(_lastDecodeDispatchedAt).inMilliseconds > 4500) {
+      _inFlightDecodes = 0;
+    }
+    // إرسال تحديث مؤقت فقط عند عدم وجود تفريغ قيد التنفيذ (صفر تراكم / صفر تهنيج)
     if (_inFlightDecodes == 0 &&
         _utteranceLen >= _minPartialSamples &&
         _utteranceLen - _lastPartialSampleCount >= _minPartialStepSamples &&
@@ -984,6 +995,7 @@ class OfflineQuranAsrService {
     if (!isFinal && _inFlightDecodes > 0) return;
     if (isFinal && _inFlightDecodes >= 2) return;
 
+    bool incremented = false;
     try {
       final f32 = Float32List(length);
       f32.setRange(0, length, src, startOffset);
@@ -991,6 +1003,8 @@ class OfflineQuranAsrService {
         Uint8List.view(f32.buffer, f32.offsetInBytes, f32.lengthInBytes),
       ]);
       _inFlightDecodes++;
+      incremented = true;
+      _lastDecodeDispatchedAt = DateTime.now();
       cmdPort.send(
         _IsolateDecodeRequest(
           id: _nextDecodeId++,
@@ -1000,7 +1014,9 @@ class OfflineQuranAsrService {
           utteranceSeq: _utteranceSeq,
         ),
       );
-    } catch (_) {}
+    } catch (_) {
+      if (incremented && _inFlightDecodes > 0) _inFlightDecodes--;
+    }
   }
 
   /// تنظيف مخرجات CTC من SentencePiece (`▁` فاصل الكلمات) وأي وسوم خاصة
