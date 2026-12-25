@@ -12,8 +12,6 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
@@ -39,9 +37,16 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         private const val ALERT_CHANNEL_ID =
             "adhan_alert_actions_v2"
 
-        // قناة احتياطية بصوت الأذان/المنبّه الحقيقي — لا تُستخدم إلا إذا تعذّر تشغيل خدمة الأذان الأمامية
+        // قنوات احتياطية منفصلة حتى يتحدّث الصوت تلقائياً في Android 8+ عند إضافة res/raw/adhan_call.mp3 لاحقاً
+        const val ALARM_FALLBACK_RAW_CHANNEL_ID =
+            "adhan_alarm_fallback_raw_v4"
+
+        const val ALARM_FALLBACK_TONE_CHANNEL_ID =
+            "adhan_alarm_fallback_tone_v4"
+
+        // اسم متوافق مع أي مراجع قديمة
         const val ALARM_FALLBACK_CHANNEL_ID =
-            "adhan_alarm_fallback_v3"
+            ALARM_FALLBACK_RAW_CHANNEL_ID
 
         const val PRE_ADHAN_CHANNEL_ID =
             "adhan_pre_alert_v1"
@@ -61,7 +66,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         private const val FLUTTER_PREFS =
             "FlutterSharedPreferences"
 
-        private fun resolveAdhanFallbackSoundUri(context: Context): Uri? {
+        private fun resolveAdhanFallbackSound(context: Context): Pair<Uri?, Boolean> {
             return try {
                 // 1) إذا كان ملف res/raw/adhan_call.mp3 موجوداً، استخدم صوت الأذان الحقيقي مباشرة عبر النظام
                 val rawResId = context.resources.getIdentifier(
@@ -70,18 +75,20 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     context.packageName
                 )
                 if (rawResId != 0) {
-                    Uri.parse("android.resource://${context.packageName}/$rawResId")
+                    Uri.parse("android.resource://${context.packageName}/$rawResId") to true
                 } else {
                     // 2) بديل طارئ فقط (ليس نغمة إشعار قصيرة): نغمة المنبّه الافتراضية للهاتف
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                         ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                    fallbackUri to false
                 }
             } catch (_: Exception) {
-                try {
+                val fallbackUri = try {
                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 } catch (_: Exception) {
                     null
                 }
+                fallbackUri to false
             }
         }
 
@@ -99,13 +106,14 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
          * إشعار احتياطي حازم يُستخدم فقط وفقط عند فشل بدء خدمة الأذان الأمامية
          * (مثل بعض هواتف Infinix / Tecno / Xiaomi / Oppo / أندرويد 14-15 المقيّدة).
          * لا يعمل أبداً إذا نجح AdhanPlaybackService.startForeground().
+         * يعيد true فقط إذا نُشر الإشعار فعلياً بنجاح.
          */
         fun showAlarmFallbackNotification(
             context: Context,
             prayerName: String,
             prayerTime: String,
             offerPlayButton: Boolean = true
-        ) {
+        ): Boolean {
             if (
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(
@@ -113,24 +121,34 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     Manifest.permission.POST_NOTIFICATIONS
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
-                return
+                return false
             }
 
-            try {
+            return try {
                 val manager = context.getSystemService(
                     Context.NOTIFICATION_SERVICE
                 ) as NotificationManager
 
-                val soundUri = resolveAdhanFallbackSoundUri(context)
+                val (soundUri, hasRawAdhanSound) = resolveAdhanFallbackSound(context)
+                val fallbackChannelId = if (hasRawAdhanSound) {
+                    ALARM_FALLBACK_RAW_CHANNEL_ID
+                } else {
+                    ALARM_FALLBACK_TONE_CHANNEL_ID
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     val alarmAttrs = AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build()
 
+                    val channelName = if (hasRawAdhanSound) {
+                        "أذان الصلاة الاحتياطي (صوت الأذان)"
+                    } else {
+                        "أذان الصلاة الاحتياطي (نغمة منبّه النظام)"
+                    }
                     val channel = NotificationChannel(
-                        ALARM_FALLBACK_CHANNEL_ID,
-                        "أذان الصلاة (وضع احتياطي للأنظمة المقيّدة)",
+                        fallbackChannelId,
+                        channelName,
                         NotificationManager.IMPORTANCE_HIGH
                     ).apply {
                         description = "يُستخدم تلقائياً فقط إذا منع النظام تشغيل خدمة الأذان في الخلفية"
@@ -176,7 +194,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
 
                 val builder = NotificationCompat.Builder(
                     context,
-                    ALARM_FALLBACK_CHANNEL_ID
+                    fallbackChannelId
                 )
                     .setSmallIcon(R.mipmap.ic_launcher)
                     .setContentTitle("حان الآن موعد أذان $prayerName")
@@ -192,7 +210,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .setAutoCancel(false)
                     .setOngoing(true)
-                    .setOnlyAlertOnce(true)
+                    .setOnlyAlertOnce(false)
                     .addAction(
                         android.R.drawable.ic_menu_close_clear_cancel,
                         "إغلاق الأذان",
@@ -227,13 +245,14 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
 
                 if (launchIntent != null) {
                     builder.setContentIntent(launchIntent)
-                    builder.setFullScreenIntent(launchIntent, true)
                 }
 
                 manager.notify(ALERT_NOTIFICATION_ID, builder.build())
-                Log.w(TAG, "Fallback USAGE_ALARM notification posted for $prayerName $prayerTime")
+                Log.w(TAG, "Fallback USAGE_ALARM notification posted ($fallbackChannelId) for $prayerName $prayerTime")
+                true
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to post fallback alarm notification", e)
+                false
             }
         }
     }
@@ -258,7 +277,8 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             startAdhanPlayback(
                 context,
                 intent.getStringExtra("prayer_name") ?: "الصلاة",
-                intent.getStringExtra("prayer_time") ?: ""
+                intent.getStringExtra("prayer_time") ?: "",
+                releaseSlotOnTotalFailure = false
             )
             return
         }
@@ -312,6 +332,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
 
         Thread {
+            var claimedSlot = false
             try {
                 val prefs = context.getSharedPreferences(
                     FLUTTER_PREFS,
@@ -350,6 +371,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     prayerName,
                     prayerTime
                 )
+                claimedSlot = isFreshSlot
 
                 if (isFreshSlot) {
                     val soundEnabled = prefs.getBoolean(
@@ -361,7 +383,8 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                         startAdhanPlayback(
                             context,
                             prayerName,
-                            prayerTime
+                            prayerTime,
+                            releaseSlotOnTotalFailure = true
                         )
                     } else {
                         showSilentPrayerNotification(
@@ -377,16 +400,12 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                         )
                     }
 
-                    // تأجيل بسيط (450ms) قبل تشغيل خدمة النافذة العائمة الثانية
-                    // حتى لا تنافس AdhanPlaybackService.startForeground() على هواتف Infinix/Tecno/Android 14-15
-                    val appCtx = context.applicationContext
-                    if (soundEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Handler(Looper.getMainLooper()).postDelayed({
-                            showOverlayIfAllowed(appCtx, prayerName, prayerTime)
-                        }, 450L)
-                    } else {
-                        showOverlayIfAllowed(appCtx, prayerName, prayerTime)
-                    }
+                    // عرض التنبيه العائم مباشرة قبل pendingResult.finish() تماماً كما في النسخة المستقرة على Samsung
+                    showOverlayIfAllowed(
+                        context,
+                        prayerName,
+                        prayerTime
+                    )
 
                     Log.d(
                         TAG,
@@ -430,12 +449,15 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     "Failed to process adhan alarm",
                     e
                 )
-                showAlarmFallbackNotification(
+                val fallbackPosted = showAlarmFallbackNotification(
                     context,
                     prayerName,
                     prayerTime,
                     offerPlayButton = true
                 )
+                if (claimedSlot && !fallbackPosted) {
+                    AdhanPlaybackService.releasePrayerSlot(context, prayerName, prayerTime)
+                }
             } finally {
                 try {
                     if (wakeLock?.isHeld == true) {
@@ -452,7 +474,8 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
     private fun startAdhanPlayback(
         context: Context,
         prayerName: String,
-        prayerTime: String
+        prayerTime: String,
+        releaseSlotOnTotalFailure: Boolean = false
     ) {
         val serviceIntent = Intent(
             context,
@@ -483,12 +506,16 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 e
             )
             // فقط عند فشل تشغيل الخدمة الأساسية: يعمل إشعار الأذان الاحتياطي (USAGE_ALARM)
-            showAlarmFallbackNotification(
+            val fallbackPosted = showAlarmFallbackNotification(
                 context,
                 prayerName,
                 prayerTime,
                 offerPlayButton = true
             )
+            // إذا فشل الاثنان معاً (الخدمة + الإشعار الاحتياطي) نحرّر خانة الصلاة حتى لا تُغلق 3 دقائق بلا تنبيه
+            if (releaseSlotOnTotalFailure && !fallbackPosted) {
+                AdhanPlaybackService.releasePrayerSlot(context, prayerName, prayerTime)
+            }
         }
     }
 
@@ -598,6 +625,10 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         ) as NotificationManager
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val notificationAudioAttrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
             val channel = NotificationChannel(
                 ALERT_CHANNEL_ID,
                 "تنبيه وقت الصلاة",
@@ -609,7 +640,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     RingtoneManager.getDefaultUri(
                         RingtoneManager.TYPE_NOTIFICATION
                     ),
-                    audioAttributes
+                    notificationAudioAttrs
                 )
             }
             manager.createNotificationChannel(channel)
