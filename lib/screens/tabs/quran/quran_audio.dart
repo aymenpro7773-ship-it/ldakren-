@@ -475,13 +475,7 @@ extension _QuranAudioExt on _QuranScreenState {
           _ReciteEngineState.preparing,
           statusMsg: 'انتهى التصحيح — جاري متابعة الاستماع...',
         );
-        if (_reciteUseLocalAsr &&
-            await OfflineQuranAsrService.instance.isModelDownloaded()) {
-          if (!mounted || !_isReciteMode || _reciteUserPaused) return;
-          await _beginSpeechListen(isRestart: true);
-        } else {
-          _scheduleAutoRestartListen(delayMs: 360);
-        }
+        await _beginSpeechListen(isRestart: true);
       } else {
         _transitionReciteState(
           _ReciteEngineState.paused,
@@ -533,6 +527,7 @@ extension _QuranAudioExt on _QuranScreenState {
       statusMsg: 'أتممت التلقين بنجاح ✓',
     );
   }
+
 
   Future<void> _playSurahInBackground(
     int surahNumber, {
@@ -627,6 +622,7 @@ extension _QuranAudioExt on _QuranScreenState {
     });
   }
 
+
   void _openAudioReciterSheet(
     Color primary, {
     bool forReciteReply = false,
@@ -641,8 +637,10 @@ extension _QuranAudioExt on _QuranScreenState {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? const Color(0xFFE8EEF4) : const Color(0xFF222B27);
     final subColor = isDark ? const Color(0xFF91A0B2) : const Color(0xFF5F6E67);
-
+    final surfaceBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+    const teal = Color(0xFF0F766E);
     bool onlyAyahSupported = forReciteReply;
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -654,14 +652,41 @@ extension _QuranAudioExt on _QuranScreenState {
           builder: (sheetCtx, setSheetState) {
             final activeRec = forReciteReply ? _resolveAyahReciter() : _currentReciter;
             final currentSurah = _surahByNumber(selectedSurahNum);
-            final surfaceBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFFFFFFF);
+            final accent = forReciteReply ? teal : primary;
+            final visibleReciters = onlyAyahSupported
+                ? _reciters.where((r) => r.supportsAyah).toList()
+                : _reciters;
+
+            Widget filterPill(String label, bool active, VoidCallback onTap) {
+              return InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: onTap,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: active ? (onlyAyahSupported ? teal : primary) : accent.withOpacity(0.10),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    label,
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
+                      fontSize: 11.2,
+                      fontWeight: FontWeight.bold,
+                      color: active ? Colors.white : textColor,
+                    ),
+                  ),
+                ),
+              );
+            }
+
             return Container(
               height: MediaQuery.of(sheetCtx).size.height * 0.78,
               decoration: BoxDecoration(
                 color: surfaceBg,
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
               ),
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -675,19 +700,18 @@ extension _QuranAudioExt on _QuranScreenState {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: (forReciteReply ? const Color(0xFF0F766E) : primary)
-                              .withOpacity(0.12),
+                          color: accent.withOpacity(0.12),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
                           forReciteReply ? Icons.school_rounded : Icons.headphones_rounded,
-                          color: forReciteReply ? const Color(0xFF0F766E) : primary,
+                          color: accent,
                           size: 20,
                         ),
                       ),
@@ -695,7 +719,6 @@ extension _QuranAudioExt on _QuranScreenState {
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
                               forReciteReply ? 'قارئ المعلّم والرد' : 'الاستماع والتلاوة',
@@ -728,322 +751,207 @@ extension _QuranAudioExt on _QuranScreenState {
                   ),
                   if (!forReciteReply) ...[
                     const SizedBox(height: 10),
+                    if (pageSurahs.length > 1) ...[
+                      Wrap(
+                        spacing: 7,
+                        children: [
+                          for (final s in pageSurahs)
+                            ChoiceChip(
+                              selected: selectedSurahNum == s.number,
+                              label: Text('سورة ${s.name}'),
+                              selectedColor: primary,
+                              labelStyle: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 11.6,
+                                fontWeight: FontWeight.bold,
+                                color: selectedSurahNum == s.number ? Colors.white : textColor,
+                              ),
+                              onSelected: (_) => setSheetState(() => selectedSurahNum = s.number),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     Row(
                       children: [
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (pageSurahs.length > 1) ...[
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    children: [
-                                      for (final s in pageSurahs)
-                                        ChoiceChip(
-                                          selected: selectedSurahNum == s.number,
-                                          label: Text(
-                                            'سورة ${s.name}',
-                                            style: AppTheme.resolveFontStyle(
-                                              widget.fontFamily,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.bold,
-                                              color: selectedSurahNum == s.number
-                                                  ? Colors.white
-                                                  : textColor,
-                                            ),
-                                          ),
-                                          selectedColor: primary,
-                                          backgroundColor: primary.withOpacity(0.08),
-                                          onSelected: (_) => setSheetState(() {
-                                            selectedSurahNum = s.number;
-                                          }),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: primary,
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(vertical: 11),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(14),
-                                        ),
-                                      ),
-                                      onPressed: () {
-                                        Navigator.pop(ctx);
-                                        unawaited(_playSurahInBackground(currentSurah.number));
-                                      },
-                                      icon: const Icon(Icons.play_circle_filled_rounded, size: 19),
-                                      label: Text(
-                                        'من بداية السورة',
-                                        style: AppTheme.resolveFontStyle(
-                                          widget.fontFamily,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12.2,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: primary,
-                                        side: BorderSide(color: primary),
-                                        padding: const EdgeInsets.symmetric(vertical: 11),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(14),
-                                        ),
-                                      ),
-                                      onPressed: () async {
-                                        Navigator.pop(ctx);
-                                        if (!_pageMemoryCache.containsKey(_currentPage)) {
-                                          await _ensurePageLoaded(_currentPage);
-                                        }
-                                        final pageAyahs = _pageMemoryCache[_currentPage];
-                                        final targetAyah = _firstAyahOfSurahOnPage(
-                                          pageAyahs,
-                                          selectedSurahNum,
-                                        );
-                                        if (targetAyah != null) {
-                                          await _playAyah(targetAyah);
-                                        }
-                                      },
-                                      icon: const Icon(Icons.auto_stories_rounded, size: 18),
-                                      label: Text(
-                                        'من هذه الصفحة',
-                                        style: AppTheme.resolveFontStyle(
-                                          widget.fontFamily,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12.2,
-                                          color: primary,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'التشغيل من الصفحة يحفظ الآيتين التاليتين مسبقاً لمنع التقطيع',
-                                textAlign: TextAlign.center,
-                                style: AppTheme.resolveFontStyle(
-                                  widget.fontFamily,
-                                  fontSize: 10.6,
-                                  color: subColor,
-                                ),
-                              ),
-                            ],
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                            ),
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              unawaited(_playSurahInBackground(currentSurah.number));
+                            },
+                            icon: const Icon(Icons.play_circle_filled_rounded, size: 18),
+                            label: Text(
+                              'من بداية السورة',
+                              style: AppTheme.resolveFontStyle(widget.fontFamily, fontWeight: FontWeight.bold, fontSize: 12.2, color: Colors.white),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: primary,
+                              side: BorderSide(color: primary),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                            ),
+                            onPressed: () async {
+                              Navigator.pop(ctx);
+                              if (!_pageMemoryCache.containsKey(_currentPage)) {
+                                await _ensurePageLoaded(_currentPage);
+                              }
+                              final targetAyah = _firstAyahOfSurahOnPage(
+                                _pageMemoryCache[_currentPage],
+                                selectedSurahNum,
+                              );
+                              if (targetAyah != null) await _playAyah(targetAyah);
+                            },
+                            icon: const Icon(Icons.auto_stories_rounded, size: 17),
+                            label: Text(
+                              'من هذه الصفحة',
+                              style: AppTheme.resolveFontStyle(widget.fontFamily, fontWeight: FontWeight.bold, fontSize: 12.2, color: primary),
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ],
                   const SizedBox(height: 12),
+                  // عنوان + فلاتر في صف واحد لتوفير المساحة
                   Row(
                     children: [
                       Expanded(
                         child: Text(
-                          forReciteReply
-                              ? 'اختر قارئ الرد (الحالي: ${activeRec.name}):'
-                              : 'اختر القارئ (الحالي: ${activeRec.name}):',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          forReciteReply ? 'قارئ الرد:' : 'القرّاء:',
                           style: AppTheme.resolveFontStyle(
                             widget.fontFamily,
                             fontWeight: FontWeight.bold,
-                            fontSize: 12.5,
-                            color: subColor,
+                            fontSize: 13,
+                            color: textColor,
                           ),
                         ),
+                      ),
+                      filterPill(
+                        'الكل (${_toArabicDigits(_reciters.length)})',
+                        !onlyAyahSupported,
+                        () => setSheetState(() => onlyAyahSupported = false),
+                      ),
+                      const SizedBox(width: 6),
+                      filterPill(
+                        'آية بآية',
+                        onlyAyahSupported,
+                        () => setSheetState(() => onlyAyahSupported = true),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      ChoiceChip(
-                        selected: !onlyAyahSupported,
-                        label: Text(
-                          'الكل (${_toArabicDigits(_reciters.length)})',
-                          style: AppTheme.resolveFontStyle(
-                            widget.fontFamily,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.bold,
-                            color: !onlyAyahSupported ? Colors.white : textColor,
-                          ),
-                        ),
-                        selectedColor: primary,
-                        onSelected: (_) => setSheetState(() => onlyAyahSupported = false),
-                      ),
-                      ChoiceChip(
-                        selected: onlyAyahSupported,
-                        label: Text(
-                          'يدعم آية بآية والتلقين (${_toArabicDigits(_reciters.where((r) => r.supportsAyah).length)})',
-                          style: AppTheme.resolveFontStyle(
-                            widget.fontFamily,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.bold,
-                            color: onlyAyahSupported ? Colors.white : textColor,
-                          ),
-                        ),
-                        selectedColor: const Color(0xFF0F766E),
-                        onSelected: (_) => setSheetState(() => onlyAyahSupported = true),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
+                  Divider(height: 1, color: accent.withOpacity(0.14)),
                   Expanded(
-                    child: Builder(
-                      builder: (_) {
-                        final visibleReciters = onlyAyahSupported
-                            ? _reciters.where((r) => r.supportsAyah).toList()
-                            : _reciters;
-                        return ListView.separated(
-                          itemCount: visibleReciters.length,
-                          separatorBuilder: (_, __) => Divider(
-                            height: 1,
-                            color: primary.withOpacity(0.12),
+                    child: ListView.separated(
+                      itemCount: visibleReciters.length,
+                      separatorBuilder: (_, __) => Divider(height: 1, color: primary.withOpacity(0.10)),
+                      itemBuilder: (_, idx) {
+                        final r = visibleReciters[idx];
+                        final selected = forReciteReply
+                            ? r.id == activeRec.id
+                            : r.id == _selectedReciterId;
+                        final hasCurrentSurah = forReciteReply
+                            ? r.supportsAyah
+                            : r.supportsSurah(currentSurah.number);
+                        final scopeLabel = r.isTeacher
+                            ? 'معلم • تلقين وتلاوة'
+                            : (r.supportsAyah
+                                ? 'آية بآية وسور كاملة'
+                                : 'سور كاملة (${_toArabicDigits(r.surahCount)})');
+                        final riwayahSuffix =
+                            r.riwayahLabel != 'حفص عن عاصم' ? ' • ${r.riwayahLabel}' : '';
+                        final availSuffix = forReciteReply
+                            ? (r.supportsAyah ? '' : ' • غير متاح للرد')
+                            : (hasCurrentSurah ? '' : ' • غير متاح للسورة');
+
+                        return ListTile(
+                          dense: true,
+                          leading: CircleAvatar(
+                            backgroundColor: (r.isTeacher ? teal : primary).withOpacity(selected ? 0.24 : 0.11),
+                            child: Icon(
+                              r.isTeacher ? Icons.school_rounded : Icons.record_voice_over_rounded,
+                              color: hasCurrentSurah ? (r.isTeacher ? teal : primary) : subColor,
+                              size: 19,
+                            ),
                           ),
-                          itemBuilder: (_, idx) {
-                            final r = visibleReciters[idx];
-                            final selected = forReciteReply
-                                ? r.id == activeRec.id
-                                : r.id == _selectedReciterId;
-                            final hasCurrentSurah = forReciteReply
-                                ? r.supportsAyah
-                                : r.supportsSurah(currentSurah.number);
-                            final String scopeLabel = r.isTeacher
-                                ? 'معلم • تلقين وتلاوة'
-                                : (r.supportsAyah
-                                    ? 'آية بآية وسور كاملة'
-                                    : 'سور كاملة (${_toArabicDigits(r.surahCount)})');
-                            final String riwayahSuffix =
-                                r.riwayahLabel != 'حفص عن عاصم'
-                                    ? ' • ${r.riwayahLabel}'
-                                    : '';
-                            final String availabilitySuffix = forReciteReply
-                                ? (r.supportsAyah ? '' : ' • غير متاح للرد')
-                                : (hasCurrentSurah ? '' : ' • غير متاح للسورة');
-                            return ListTile(
-                              dense: true,
-                              leading: CircleAvatar(
-                                backgroundColor: (r.isTeacher
-                                        ? const Color(0xFF0F766E)
-                                        : primary)
-                                    .withOpacity(selected ? 0.24 : 0.11),
-                                child: Icon(
-                                  r.isTeacher
-                                      ? Icons.school_rounded
-                                      : Icons.record_voice_over_rounded,
-                                  color: hasCurrentSurah
-                                      ? (r.isTeacher
-                                          ? const Color(0xFF0F766E)
-                                          : primary)
-                                      : subColor,
-                                  size: 19,
-                                ),
-                              ),
-                              title: Text(
-                                r.name,
-                                style: AppTheme.resolveFontStyle(
-                                  widget.fontFamily,
-                                  fontWeight:
-                                      selected ? FontWeight.bold : FontWeight.w600,
-                                  fontSize: 13.8,
-                                  color: selected
-                                      ? (forReciteReply ? const Color(0xFF0F766E) : primary)
-                                      : (hasCurrentSurah ? textColor : subColor),
-                                ),
-                              ),
-                              subtitle: Text(
-                                '$scopeLabel$riwayahSuffix$availabilitySuffix',
-                                style: AppTheme.resolveFontStyle(
-                                  widget.fontFamily,
-                                  fontSize: 11,
-                                  color: !hasCurrentSurah
-                                      ? Colors.orange.shade700
-                                      : (r.supportsAyah
-                                          ? const Color(0xFF0F766E)
-                                          : subColor),
-                                ),
-                              ),
-                              trailing: selected
-                                  ? Icon(
-                                      Icons.check_circle_rounded,
-                                      color: forReciteReply
-                                          ? const Color(0xFF0F766E)
-                                          : primary,
-                                    )
-                                  : null,
-                              onTap: () async {
-                                if (forReciteReply) {
-                                  if (!r.supportsAyah) {
-                                    if (mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          behavior: SnackBarBehavior.floating,
-                                          duration: const Duration(seconds: 2),
-                                          content: Text(
-                                            'هذا القارئ يدعم السور الكاملة فقط — اختر قارئاً يدعم آية بآية والتلقين',
-                                            style: AppTheme.resolveFontStyle(
-                                              widget.fontFamily,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                    return;
-                                  }
-                                  _applyState(() {
-                                    _reciteReplyReciterId = r.id;
-                                    _lastAyahReciterId = r.id;
-                                  });
-                                  await _prefs?.setString(_prefReciteReplyReciterId, r.id);
-                                  await _prefs?.setString(_prefAyahFallbackReciterId, r.id);
-                                  onReplyReciterChanged?.call();
-                                  if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                                  return;
-                                }
-                                _applyState(() {
-                                  _selectedReciterId = r.id;
-                                  if (r.supportsAyah) {
-                                    _lastAyahReciterId = r.id;
-                                  }
-                                });
-                                await _prefs?.setString(_prefReciterId, r.id);
-                                if (r.supportsAyah) {
-                                  await _prefs?.setString(
-                                    _prefAyahFallbackReciterId,
-                                    r.id,
+                          title: Text(
+                            r.name,
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
+                              fontWeight: selected ? FontWeight.bold : FontWeight.w600,
+                              fontSize: 13.6,
+                              color: selected ? accent : (hasCurrentSurah ? textColor : subColor),
+                            ),
+                          ),
+                          subtitle: Text(
+                            '$scopeLabel$riwayahSuffix$availSuffix',
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
+                              fontSize: 11,
+                              color: !hasCurrentSurah
+                                  ? Colors.orange.shade700
+                                  : (r.supportsAyah ? teal : subColor),
+                            ),
+                          ),
+                          trailing: selected ? Icon(Icons.check_circle_rounded, color: accent) : null,
+                          onTap: () async {
+                            if (forReciteReply) {
+                              if (!r.supportsAyah) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      behavior: SnackBarBehavior.floating,
+                                      duration: const Duration(seconds: 2),
+                                      content: Text(
+                                        'هذا القارئ يدعم السور الكاملة فقط — اختر قارئاً يدعم آية بآية والتلقين',
+                                        style: AppTheme.resolveFontStyle(widget.fontFamily, color: Colors.white),
+                                      ),
+                                    ),
                                   );
                                 }
-                                final _QuranAyah? activeAyah = _playingAyah;
-                                final int? activeSurah = _playingSurahNumber;
-                                if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                                if (activeAyah != null) {
-                                  unawaited(_playAyah(activeAyah));
-                                } else if (activeSurah != null) {
-                                  await _stopSurahPlayback();
-                                  if (mounted) {
-                                    _openSurahActionSheet(primary, activeSurah, reciter: r);
-                                  }
-                                } else if (mounted) {
-                                  _openSurahActionSheet(primary, selectedSurahNum, reciter: r);
-                                }
-                              },
-                            );
+                                return;
+                              }
+                              _applyState(() {
+                                _reciteReplyReciterId = r.id;
+                                _lastAyahReciterId = r.id;
+                              });
+                              await _prefs?.setString(_prefReciteReplyReciterId, r.id);
+                              await _prefs?.setString(_prefAyahFallbackReciterId, r.id);
+                              onReplyReciterChanged?.call();
+                              if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                              return;
+                            }
+                            _applyState(() {
+                              _selectedReciterId = r.id;
+                              if (r.supportsAyah) _lastAyahReciterId = r.id;
+                            });
+                            await _prefs?.setString(_prefReciterId, r.id);
+                            if (r.supportsAyah) {
+                              await _prefs?.setString(_prefAyahFallbackReciterId, r.id);
+                            }
+                            final activeAyah = _playingAyah;
+                            final activeSurah = _playingSurahNumber;
+                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                            if (activeAyah != null) {
+                              unawaited(_playAyah(activeAyah));
+                            } else if (activeSurah != null) {
+                              await _stopSurahPlayback();
+                              if (mounted) _openSurahActionSheet(primary, activeSurah, reciter: r);
+                            } else if (mounted) {
+                              _openSurahActionSheet(primary, selectedSurahNum, reciter: r);
+                            }
                           },
                         );
                       },
@@ -1327,13 +1235,12 @@ extension _QuranAudioExt on _QuranScreenState {
       final int totalBytes = streamed.contentLength ?? 0;
       int received = 0;
       int lastPct = -1;
-      final IOSink fileSink = partFile.openWrite();
-      sink = fileSink;
+      sink = partFile.openWrite();
 
       await for (final chunk in streamed.stream.timeout(const Duration(seconds: 25))) {
         if (_surahDownloadCancelKeys.contains(key)) {
+          await sink.close();
           sink = null;
-          await fileSink.close();
           if (partFile.existsSync()) partFile.deleteSync();
           notify(() {
             _surahDownloadingKeys.remove(key);
@@ -1342,7 +1249,7 @@ extension _QuranAudioExt on _QuranScreenState {
           });
           return false;
         }
-        fileSink.add(chunk);
+        sink.add(chunk);
         received += chunk.length;
         if (totalBytes > 0) {
           final pct = ((received * 100) / totalBytes).floor();
@@ -1354,12 +1261,9 @@ extension _QuranAudioExt on _QuranScreenState {
           }
         }
       }
-      final activeSink = sink;
+      await sink.flush();
+      await sink.close();
       sink = null;
-      if (activeSink != null) {
-        await activeSink.flush();
-        await activeSink.close();
-      }
 
       if (partFile.existsSync() && partFile.lengthSync() > 8192) {
         await partFile.rename(finalFile.path);
@@ -1655,7 +1559,6 @@ extension _QuranAudioExt on _QuranScreenState {
     String surahQuery = '';
     int totalSavedBytes = 0;
     bool loadedScan = false;
-    VoidCallback? liveListener;
 
     showModalBottomSheet<void>(
       context: context,
@@ -1666,6 +1569,7 @@ extension _QuranAudioExt on _QuranScreenState {
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (ctx) {
+        VoidCallback? liveListener;
         return Directionality(
           textDirection: TextDirection.rtl,
           child: StatefulBuilder(
@@ -2382,4 +2286,5 @@ extension _QuranAudioExt on _QuranScreenState {
       }
     });
   }
+
 }
