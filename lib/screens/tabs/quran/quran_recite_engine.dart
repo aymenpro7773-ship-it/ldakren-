@@ -506,14 +506,14 @@ extension _QuranReciteEngineExt on _QuranScreenState {
         final int graceMs =
             (prev == _ReciteEngineState.talqeenPlaying ||
                     prev == _ReciteEngineState.correctingMistake)
-                ? 320
+                ? 450
                 : 120;
         OfflineQuranAsrService.instance.setCaptureMuted(
           false,
           unmuteGraceMs: graceMs,
         );
         _reciteMistakeFreezeUntil =
-            DateTime.now().add(Duration(milliseconds: graceMs + 180));
+            DateTime.now().add(Duration(milliseconds: graceMs + 420));
         _localAsrActive = true;
       } else {
         OfflineQuranAsrService.instance.setCaptureMuted(true);
@@ -523,7 +523,7 @@ extension _QuranReciteEngineExt on _QuranScreenState {
             prev == _ReciteEngineState.correctingMistake)) {
       // تجميد قصير جداً بعد انتهاء صوت الشيخ حتى لا يسبب صدى السماعة خطأً وهمياً في أول كلمة
       _reciteMistakeFreezeUntil =
-          DateTime.now().add(const Duration(milliseconds: 280));
+          DateTime.now().add(const Duration(milliseconds: 650));
     }
 
     if (prev != next) {
@@ -630,7 +630,7 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     });
   }
 
-  void _scheduleAutoRestartListen({int delayMs = 240, String? statusHint}) {
+  void _scheduleAutoRestartListen({int delayMs = 420, String? statusHint}) {
     final bool isActiveEngine =
         _reciteEngineState == _ReciteEngineState.listening ||
         _reciteEngineState == _ReciteEngineState.preparing;
@@ -853,7 +853,7 @@ extension _QuranReciteEngineExt on _QuranScreenState {
             final startedAt = _lastListenStartedAt;
             if (status == 'notListening' &&
                 startedAt != null &&
-                DateTime.now().difference(startedAt).inMilliseconds < 650) {
+                DateTime.now().difference(startedAt).inMilliseconds < 950) {
               return;
             }
             final bool shouldKeepGoing = _reciteAutoRestart &&
@@ -1328,7 +1328,7 @@ extension _QuranReciteEngineExt on _QuranScreenState {
           _onSpeechResult(result, sessionId: mySession);
         },
         listenFor: const Duration(seconds: 60),
-        pauseFor: const Duration(seconds: 5),
+        pauseFor: const Duration(seconds: 8),
         localeId: locale,
         listenOptions: forceOnDevice
             ? stt.SpeechListenOptions(
@@ -1433,6 +1433,24 @@ extension _QuranReciteEngineExt on _QuranScreenState {
       fromLocalAsr: false,
       sessionId: sessionId,
     );
+  }
+
+  List<String> _prevAyahTailWords(_QuranAyah ayah) {
+    final pageList = _pageMemoryCache[ayah.page];
+    _QuranAyah? prev;
+    if (pageList != null) {
+      final idx = pageList.indexWhere((a) => a.key == ayah.key);
+      if (idx > 0) prev = pageList[idx - 1];
+    }
+    if (prev == null && ayah.page > 1) {
+      final prevPageList = _pageMemoryCache[ayah.page - 1];
+      if (prevPageList != null && prevPageList.isNotEmpty) {
+        prev = prevPageList.last;
+      }
+    }
+    if (prev == null) return const <String>[];
+    final words = _extractReciteWords(prev);
+    return words.length <= 4 ? words : words.sublist(words.length - 4);
   }
 
   void _processReciteTranscript(
@@ -1728,6 +1746,19 @@ extension _QuranReciteEngineExt on _QuranScreenState {
         continue;
       }
 
+      // قبول التمهيد بآخر كلمات الآية السابقة عند بداية الآية (مثلاً: ضَالًّا فَهَدَىٰ -> وَوَجَدَكَ)
+      if (expIdx <= 2 && _reciteAyah != null) {
+        final tailWords = _prevAyahTailWords(_reciteAyah!);
+        if (tailWords.any((tw) => _wordsMatchQuran(sp, tw))) {
+          _reciteMistakeStreak = 0;
+          spIdx++;
+          lastConfirmedSp = spIdx;
+          latestStatus = 'ممتاز... أعدت التمهيد، أكمل الآية';
+          stateDirty = true;
+          continue;
+        }
+      }
+
       // دمج كلمتين من النطق مع كلمة قرآنية واحدة
       if (spIdx + 1 < spokenTokens.length &&
           _wordsMatchQuran('${spokenTokens[spIdx]}${spokenTokens[spIdx + 1]}', exp)) {
@@ -1853,9 +1884,39 @@ extension _QuranReciteEngineExt on _QuranScreenState {
       }
 
       // التأكد من الخطأ الحقيقي (أحمر) دون مقاطعة القارئ أثناء المدود أو النتائج الجزئية
+      // إذا سبق تلقين هذه الكلمة للتو، لا نغلق الميكروفون ولا نعيد الصوت 12 مرة؛
+      // بل نُبقي الميكروفون مفتوحاً بصبر حتى ينطقها القارئ أو يضغط "إعادة سماع".
+      if (_reciteMistakeWordIndex == expIdx) {
+        final int safeWaitIdx = expIdx.clamp(0, _reciteExpectedWords.length - 1);
+        latestStatus = 'أعد نطق «${_reciteExpectedWords[safeWaitIdx]}» بهدوء — الميكروفون ينتظرك';
+        stateDirty = true;
+        spIdx++;
+        lastConfirmedSp = spIdx;
+        continue;
+      }
+
+      // تجاهل حرف عطف مفرد عارض (و / ف / ل / ب) حتى لا يُحسب خطأ
+      final String spClean = _normBasicWord(sp);
+      if (spClean.length <= 1) {
+        if (!isFinal) break;
+        spIdx++;
+        lastConfirmedSp = spIdx;
+        continue;
+      }
+
       final int lenientBonus = _reciteLenientMode ? 1 : 0;
       final int requiredPartialTokens = (fromLocalAsr ? 3 : 2) + lenientBonus;
       final int requiredStreak = _reciteLenientMode ? 2 : 1;
+      final bool isSingleShortFinal =
+          !fromLocalAsr &&
+          isFinal &&
+          remainingSpoken == 1 &&
+          (_quranPhoneticScore(sp, exp) >= 0.42 || spClean.length <= 2);
+      if (isSingleShortFinal) {
+        spIdx++;
+        lastConfirmedSp = spIdx;
+        continue;
+      }
       final bool isConfirmedWrong =
           isFinal || remainingSpoken >= requiredPartialTokens;
       if (isConfirmedWrong) {
@@ -2107,7 +2168,7 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     if (!OfflineQuranAsrService.instance.isStreamAlive) {
       _speechIsTransitioning = true;
       try {
-        await _speech.stop();
+        await _speech.cancel();
       } catch (_) {}
       _speechIsTransitioning = false;
     }
