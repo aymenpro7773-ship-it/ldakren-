@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build_android:
-    name: Android Play Store (AAB) & arm64 APK
+    name: Android Play Store (AAB) & Universal APK (arm64 + armv7)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -160,13 +160,12 @@ jobs:
             git push origin "HEAD:$branch_name" || echo "Push skipped (check repository workflow permissions)"
           fi
 
-      - name: Verify dependencies, patch record_android if needed, and build arm64
+      - name: Verify dependencies, patch record_android if needed, and build arm64 + armeabi-v7a
         run: |
           flutter pub get
           python3 - <<'EOF'
           from pathlib import Path
           import re
-
           pub_cache = Path.home() / ".pub-cache/hosted/pub.dev"
           if pub_cache.exists():
               for gradle_file in pub_cache.glob("record_android-1.5.*/android/build.gradle"):
@@ -184,19 +183,34 @@ jobs:
                       print("Patched:", gradle_file)
           EOF
           mkdir -p build/app/outputs/symbols
-          flutter build appbundle --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build appbundle --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
-          flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
+          flutter build appbundle --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build appbundle --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
+          flutter build apk --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build apk --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
           ls -lh build/app/outputs/bundle/release/*.aab build/app/outputs/flutter-apk/*.apk
+
+      - name: Verify both ABIs contain libflutter.so and libapp.so
+        shell: bash
+        run: |
+          set -e
+          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
+          for req in \
+            "lib/arm64-v8a/libflutter.so" \
+            "lib/arm64-v8a/libapp.so" \
+            "lib/armeabi-v7a/libflutter.so" \
+            "lib/armeabi-v7a/libapp.so"; do
+            if ! unzip -l "$APK_PATH" | grep -q "$req"; then
+              echo "::error::Missing $req inside APK!"
+              exit 1
+            fi
+            echo "OK: $req"
+          done
 
       - name: Size breakdown (AAB, APK, assets, native .so)
         shell: bash
         run: |
           echo "=== APK / AAB sizes ==="
           ls -lh build/app/outputs/bundle/release/*.aab build/app/outputs/flutter-apk/*.apk 2>/dev/null || true
-
           echo "=== Top assets ==="
           du -sh assets assets/* 2>/dev/null | sort -hr | head -n 20
-
           echo "=== Native libs inside AAB ==="
           AAB_PATH="build/app/outputs/bundle/release/app-release.aab"
           if [ -f "$AAB_PATH" ] && command -v unzip >/dev/null 2>&1; then
@@ -227,10 +241,10 @@ jobs:
           path: build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
 
-      - name: Upload arm64 APK Artifact
+      - name: Upload Universal APK Artifact (arm64 + armv7)
         uses: actions/upload-artifact@v4
         with:
-          name: muslim-adhkar-arm64-apk
+          name: muslim-adhkar-universal-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
 
