@@ -2,6 +2,8 @@ part of '../quran_tab.dart';
 
 // تشغيل الآيات والسور، الاتصال بالإنترنت، التلقين الصوتي، واختيار القارئ
 
+const String _prefOfflineTtsFallbackLocal = 'quran_recite_offline_tts_fallback_v1';
+
 extension _QuranAudioExt on _QuranScreenState {
   Future<bool> _hasInternetConnection({int timeoutMs = 2500}) async {
     Future<bool> checkHost(String host) async {
@@ -56,6 +58,7 @@ extension _QuranAudioExt on _QuranScreenState {
     _correctionClipTimer?.cancel();
     _correctionClipTimer = null;
     _ayahPlayToken++;
+    unawaited(_stopOfflineTts());
     try {
       await _ayahPlayer.stop();
     } catch (_) {}
@@ -134,15 +137,33 @@ extension _QuranAudioExt on _QuranScreenState {
       } catch (_) {}
 
       bool started = false;
-      final String? cachedPath = _ayahAudioCachePaths['${ayahReciter.id}_${ayah.key}'];
-      if (cachedPath != null && File(cachedPath).existsSync()) {
-        try {
+      // 1) الأولوية القصوى: حزمة الآيات المحمّلة دائماً بلا إنترنت للتصحيح والتلقين
+      try {
+        final permanentPath = await _offlineAyahFilePath(
+          ayahReciter.id,
+          ayah.surahNumber,
+          ayah.numberInSurah,
+        );
+        final permanentFile = File(permanentPath);
+        if (permanentFile.existsSync() && permanentFile.lengthSync() > 1024) {
           await _ayahPlayer
-              .play(DeviceFileSource(cachedPath))
+              .play(DeviceFileSource(permanentPath))
               .timeout(const Duration(seconds: 8));
           started = true;
-        } catch (_) {
-          _ayahAudioCachePaths.remove('${ayahReciter.id}_${ayah.key}');
+        }
+      } catch (_) {}
+      // 2) الكاش المؤقت للجلسات السابقة
+      if (!started) {
+        final String? cachedPath = _ayahAudioCachePaths['${ayahReciter.id}_${ayah.key}'];
+        if (cachedPath != null && File(cachedPath).existsSync()) {
+          try {
+            await _ayahPlayer
+                .play(DeviceFileSource(cachedPath))
+                .timeout(const Duration(seconds: 8));
+            started = true;
+          } catch (_) {
+            _ayahAudioCachePaths.remove('${ayahReciter.id}_${ayah.key}');
+          }
         }
       }
       if (!started) {
@@ -236,6 +257,26 @@ extension _QuranAudioExt on _QuranScreenState {
             statusMsg: wordLabel.isNotEmpty
                 ? 'أخطأت في «$wordLabel» — أعدها الآن والميكروفون يسمعك'
                 : 'تابع القراءة بهدوء — المحرك المحلي يستمع',
+            keepMistakeStop: false,
+          );
+        } else if (!online && !isTalqeen && _reciteOfflineTtsFallback && wordLabel.isNotEmpty) {
+          final String ttsText = (_reciteFullAyahOnMistake && _reciteAyah != null)
+              ? _cleanAyahText(_reciteAyah!)
+              : wordLabel;
+          _transitionReciteState(
+            _ReciteEngineState.correctingMistake,
+            statusMsg: 'تصحيح بالناطق الصوتي أوفلاين: «$wordLabel»',
+          );
+          final bool spoken = await _speakOfflineTts(
+            ttsText,
+            rate: (_reciteAudioRate * 0.92).clamp(0.65, 1.3),
+          );
+          if (!mounted || token != _ayahPlayToken) return;
+          _transitionReciteState(
+            _ReciteEngineState.listening,
+            statusMsg: spoken
+                ? 'أعد «$wordLabel» الآن (تم التصحيح أوفلاين ✓)'
+                : 'أخطأت عند «$wordLabel» — لا يوجد اتصال لصوت القارئ',
             keepMistakeStop: false,
           );
         } else if (!online) {
@@ -1716,6 +1757,46 @@ extension _QuranAudioExt on _QuranScreenState {
                       ),
                     ),
                     const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Material(
+                        color: isDark ? const Color(0xFF102A27) : const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _openOfflineCorrectionAudioSheet(primary);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: teal.withOpacity(0.30)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.record_voice_over_rounded, color: teal, size: 20),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'تحميل صوت التصحيح والتلقين (جزء أو سورة) + الناطق أوفلاين (TTS)',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 11.6,
+                                      fontWeight: FontWeight.bold,
+                                      color: isDark ? Colors.white : const Color(0xFF064E3B),
+                                    ),
+                                  ),
+                                ),
+                                const Icon(Icons.chevron_left_rounded, color: teal, size: 19),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     Expanded(
                       child: activeTab == 0
                           ? Column(
@@ -2289,6 +2370,842 @@ extension _QuranAudioExt on _QuranScreenState {
         _downloadManagerListeners.remove(cb);
       }
     });
+  }
+
+  // ===== تحميل صوت المصحّح والتلقين آية بآية (جزء 1-30 أو سورة 1-114) + الناطق أوفلاين (TTS) =====
+
+  Future<String> _ensureAyahOfflineDir() async {
+    if (_ayahOfflineDirPath != null && _ayahOfflineDirPath!.isNotEmpty) {
+      final cached = Directory(_ayahOfflineDirPath!);
+      if (cached.existsSync()) return _ayahOfflineDirPath!;
+    }
+    final supportDir = await getApplicationSupportDirectory();
+    final dir = Directory('${supportDir.path}/azkari_ayah_offline');
+    if (!dir.existsSync()) {
+      await dir.create(recursive: true);
+    }
+    _ayahOfflineDirPath = dir.path;
+    return dir.path;
+  }
+
+  Future<String> _offlineAyahFilePath(
+    String reciterId,
+    int surahNumber,
+    int ayahNumber,
+  ) async {
+    final base = await _ensureAyahOfflineDir();
+    final recDir = Directory('$base/$reciterId');
+    if (!recDir.existsSync()) {
+      await recDir.create(recursive: true);
+    }
+    return '${recDir.path}/${surahNumber}_$ayahNumber.mp3';
+  }
+
+  Future<bool> _hasOfflineAyahFile(
+    String reciterId,
+    int surahNumber,
+    int ayahNumber,
+  ) async {
+    try {
+      final base = await _ensureAyahOfflineDir();
+      final f = File('$base/$reciterId/${surahNumber}_$ayahNumber.mp3');
+      return f.existsSync() && f.lengthSync() > 1024;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, int>> _scanOfflineAyahReciters() async {
+    final map = <String, int>{};
+    try {
+      final base = await _ensureAyahOfflineDir();
+      final root = Directory(base);
+      if (!root.existsSync()) return map;
+      for (final entity in root.listSync()) {
+        if (entity is! Directory) continue;
+        final recId = entity.uri.pathSegments
+            .where((s) => s.isNotEmpty)
+            .lastOrNull ??
+            entity.path.split(Platform.pathSeparator).last;
+        int count = 0;
+        for (final f in entity.listSync()) {
+          if (f is File && f.path.endsWith('.mp3') && f.lengthSync() > 1024) {
+            count++;
+          }
+        }
+        if (count > 0) map[recId] = count;
+      }
+    } catch (_) {}
+    _ayahOfflineReciterCounts = map;
+    return map;
+  }
+
+  Future<void> _deleteOfflineAyahPack(String reciterId) async {
+    try {
+      final base = await _ensureAyahOfflineDir();
+      final recDir = Directory('$base/$reciterId');
+      if (recDir.existsSync()) {
+        await recDir.delete(recursive: true);
+      }
+      _ayahOfflineReciterCounts.remove(reciterId);
+    } catch (_) {}
+  }
+
+  Future<bool> _isOfflineTtsAvailable() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final res = await _QuranScreenState._screenWakeChannel
+          .invokeMethod<bool>('isOfflineTtsAvailable');
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _speakOfflineTts(String text, {double rate = 0.92}) async {
+    if (!Platform.isAndroid || text.trim().isEmpty) return false;
+    try {
+      final res = await _QuranScreenState._screenWakeChannel
+          .invokeMethod<bool>('speakOfflineTts', <String, dynamic>{
+        'text': text.trim(),
+        'rate': rate.clamp(0.6, 1.35),
+      });
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _stopOfflineTts() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _QuranScreenState._screenWakeChannel.invokeMethod<void>('stopOfflineTts');
+    } catch (_) {}
+  }
+
+  Future<List<({int surah, int ayah, int globalNumber})>> _collectAyahsForJuzOrSurah({
+    required bool isJuz,
+    required int targetNumber,
+  }) async {
+    final result = <({int surah, int ayah, int globalNumber})>[];
+    if (!isJuz) {
+      final sNum = targetNumber.clamp(1, 114);
+      final info = _surahByNumber(sNum);
+      final offline = _offlineAllAyahs;
+      if (offline != null && offline.isNotEmpty) {
+        for (final a in offline) {
+          if (a.surahNumber == sNum) {
+            result.add((surah: a.surahNumber, ayah: a.numberInSurah, globalNumber: a.globalNumber));
+          }
+        }
+        if (result.isNotEmpty) return result;
+      }
+      for (int a = 1; a <= info.ayahsCount; a++) {
+        result.add((surah: sNum, ayah: a, globalNumber: 0));
+      }
+      return result;
+    }
+
+    final juzNum = targetNumber.clamp(1, 30);
+    final offline = _offlineAllAyahs;
+    if (offline != null && offline.isNotEmpty) {
+      for (final a in offline) {
+        if (a.juz == juzNum) {
+          result.add((surah: a.surahNumber, ayah: a.numberInSurah, globalNumber: a.globalNumber));
+        }
+      }
+      if (result.isNotEmpty) return result;
+    }
+
+    final startPage = _juzStartPages[juzNum - 1];
+    final endPage = juzNum < 30 ? _juzStartPages[juzNum] - 1 : _totalPages;
+    final seen = <String>{};
+    for (int p = startPage; p <= endPage; p++) {
+      await _ensurePageLoaded(p);
+      final pageAyahs = _pageMemoryCache[p] ?? const <_QuranAyah>[];
+      for (final a in pageAyahs) {
+        if (a.juz == juzNum && seen.add(a.key)) {
+          result.add((surah: a.surahNumber, ayah: a.numberInSurah, globalNumber: a.globalNumber));
+        }
+      }
+    }
+    return result;
+  }
+
+  Future<void> _downloadAyahPackForOffline({
+    required _QuranReciter reciter,
+    required bool isJuz,
+    required int targetNumber,
+    void Function(VoidCallback)? onSheetState,
+  }) async {
+    if (_ayahOfflineDownloading || !reciter.supportsAyah) return;
+    _ayahOfflineCancel = false;
+    _applyState(() {
+      _ayahOfflineDownloading = true;
+      _ayahOfflineProgress = 0.0;
+      _ayahOfflineDoneCount = 0;
+      _ayahOfflineTotalCount = 0;
+      _ayahOfflineStatusMsg = 'جاري تجهيز قائمة الآيات...';
+    });
+    onSheetState?.call(() {});
+
+    final label = isJuz
+        ? 'الجزء ${_toArabicDigits(targetNumber)}'
+        : 'سورة ${_surahByNumber(targetNumber).name}';
+    try {
+      final ayahs = await _collectAyahsForJuzOrSurah(
+        isJuz: isJuz,
+        targetNumber: targetNumber,
+      );
+      if (ayahs.isEmpty) {
+        _applyState(() {
+          _ayahOfflineDownloading = false;
+          _ayahOfflineStatusMsg = 'تعذر تجهيز آيات $label — تحقق من الاتصال أو المصحف المحلي';
+        });
+        onSheetState?.call(() {});
+        return;
+      }
+
+      _applyState(() {
+        _ayahOfflineTotalCount = ayahs.length;
+        _ayahOfflineStatusMsg = 'جاري تحميل $label بصوت ${reciter.name}...';
+      });
+      onSheetState?.call(() {});
+
+      final baseDir = await _ensureAyahOfflineDir();
+      final recDir = Directory('$baseDir/${reciter.id}');
+      if (!recDir.existsSync()) {
+        await recDir.create(recursive: true);
+      }
+
+      int done = 0;
+      int failed = 0;
+      int nextIdx = 0;
+      final client = http.Client();
+      try {
+        Future<void> worker() async {
+          while (true) {
+            if (_ayahOfflineCancel || !mounted) break;
+            final int i = nextIdx++;
+            if (i >= ayahs.length) break;
+            final item = ayahs[i];
+            final outPath = '${recDir.path}/${item.surah}_${item.ayah}.mp3';
+            final outFile = File(outPath);
+            if (outFile.existsSync() && outFile.lengthSync() > 1024) {
+              done++;
+              _ayahOfflineDoneCount = done;
+              _ayahOfflineProgress = done / ayahs.length;
+              if (done % 3 == 0 || done == ayahs.length) {
+                if (mounted) _applyState(() {});
+                onSheetState?.call(() {});
+              }
+              continue;
+            }
+
+            final candidates = <String?>[
+              reciter.ayahUrl(item.surah, item.ayah),
+              reciter.fallbackAyahUrl(item.globalNumber),
+            ];
+            bool ok = false;
+            for (final url in candidates) {
+              if (url == null || url.isEmpty || _ayahOfflineCancel) continue;
+              try {
+                final resp = await client
+                    .get(Uri.parse(url))
+                    .timeout(const Duration(seconds: 15));
+                if (resp.statusCode == 200 && resp.bodyBytes.length > 1024) {
+                  final tmp = File('$outPath.part');
+                  await tmp.writeAsBytes(resp.bodyBytes, flush: true);
+                  if (outFile.existsSync()) await outFile.delete();
+                  await tmp.rename(outPath);
+                  ok = true;
+                  break;
+                }
+              } catch (_) {}
+            }
+            if (ok) {
+              done++;
+            } else {
+              failed++;
+            }
+            _ayahOfflineDoneCount = done;
+            _ayahOfflineProgress = ((done + failed) / ayahs.length).clamp(0.0, 1.0);
+            if ((done + failed) % 2 == 0 || (done + failed) == ayahs.length) {
+              if (mounted) _applyState(() {});
+              onSheetState?.call(() {});
+            }
+          }
+        }
+
+        await Future.wait<void>(<Future<void>>[
+          worker(),
+          worker(),
+          worker(),
+        ]);
+      } finally {
+        client.close();
+      }
+
+      await _scanOfflineAyahReciters();
+      final msg = _ayahOfflineCancel
+          ? 'تم إيقاف التحميل (حُفظت ${_toArabicDigits(done)} آية للاستكمال لاحقاً)'
+          : failed == 0
+              ? 'اكتمل تحميل $label (${_toArabicDigits(done)} آية) ✓ يعمل التصحيح والتلقين الآن بدون نت'
+              : 'حُفظت ${_toArabicDigits(done)} آية وتعذر ${_toArabicDigits(failed)} — اضغط تحميل مجدداً لإكمال الباقي';
+      _applyState(() {
+        _ayahOfflineDownloading = false;
+        _ayahOfflineStatusMsg = msg;
+      });
+      onSheetState?.call(() {});
+    } catch (_) {
+      _applyState(() {
+        _ayahOfflineDownloading = false;
+        _ayahOfflineStatusMsg = 'حدث خطأ أثناء تحميل $label — تحقق من الإنترنت وحاول مجدداً';
+      });
+      onSheetState?.call(() {});
+    }
+  }
+
+  void _openOfflineCorrectionAudioSheet(Color primary) {
+    if (_isReciteListening || OfflineQuranAsrService.instance.isStreamAlive) {
+      _pauseRecitingOnLeave(updateUi: true);
+    }
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
+    final sub = isDark ? Colors.white60 : const Color(0xFF64748B);
+    const teal = Color(0xFF0F766E);
+
+    final ayahReciters = _reciters.where((r) => r.supportsAyah).toList(growable: false);
+    String selectedReciterId = ayahReciters.any((r) => r.id == _reciteReplyReciterId)
+        ? _reciteReplyReciterId
+        : (ayahReciters.any((r) => r.id == 'ghamdi') ? 'ghamdi' : ayahReciters.first.id);
+    bool isJuzMode = true;
+    int selectedJuz = _juzForPage(_currentPage);
+    int selectedSurah = _surahForPage(_currentPage, _pageMemoryCache[_currentPage]).number;
+    bool? ttsAvailable;
+    bool initialized = false;
+
+    String bitrateBadge(_QuranReciter r) {
+      final f = r.everyAyahFolder ?? '';
+      if (f.contains('40kbps')) return 'خفيف جداً 40kbps';
+      if (f.contains('64kbps')) return 'خفيف 64kbps';
+      if (f.contains('192kbps')) return '192kbps';
+      if (r.isTeacher) return 'معلّم 128kbps';
+      return '128kbps';
+    }
+
+    int estimatedMb(_QuranReciter r, bool isJuz, int num) {
+      final f = r.everyAyahFolder ?? '';
+      final double kbPerAyah = f.contains('40kbps')
+          ? 28
+          : (f.contains('64kbps') ? 45 : 90);
+      final int approxAyahs = isJuz ? (num == 30 ? 564 : 200) : _surahByNumber(num).ayahsCount;
+      return math.max(1, ((approxAyahs * kbPerAyah) / 1024).round());
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: bg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (ctx) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: StatefulBuilder(
+            builder: (sheetCtx, setSheetState) {
+              if (!initialized) {
+                initialized = true;
+                unawaited(_scanOfflineAyahReciters().then((_) {
+                  if (sheetCtx.mounted) setSheetState(() {});
+                }));
+                unawaited(_isOfflineTtsAvailable().then((ok) {
+                  if (sheetCtx.mounted) setSheetState(() => ttsAvailable = ok);
+                }));
+              }
+
+              final chosenReciter = ayahReciters.firstWhere(
+                (r) => r.id == selectedReciterId,
+                orElse: () => ayahReciters.first,
+              );
+              final estMb = estimatedMb(
+                chosenReciter,
+                isJuzMode,
+                isJuzMode ? selectedJuz : selectedSurah,
+              );
+
+              return SafeArea(
+                child: SizedBox(
+                  height: MediaQuery.of(sheetCtx).size.height * 0.86,
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: teal.withOpacity(0.14),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                Icons.record_voice_over_rounded,
+                                color: teal,
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'صوت التصحيح والتلقين أوفلاين',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 15.8,
+                                      fontWeight: FontWeight.bold,
+                                      color: ink,
+                                    ),
+                                  ),
+                                  Text(
+                                    'اختر الشيخ + جزء أو سورة، أو فعّل الناطق الصوتي كبديل بلا نت',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 11.0,
+                                      color: sub,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              icon: Icon(Icons.close_rounded, color: sub),
+                              onPressed: () => Navigator.pop(ctx),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // ١) الناطق الصوتي أوفلاين (TTS) كمفتاح مستقل
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: cardBg,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: _reciteOfflineTtsFallback
+                                        ? teal.withOpacity(0.45)
+                                        : sub.withOpacity(0.20),
+                                  ),
+                                ),
+                                child: SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  activeColor: teal,
+                                  secondary: Icon(
+                                    Icons.volume_up_rounded,
+                                    color: _reciteOfflineTtsFallback ? teal : sub,
+                                  ),
+                                  title: Text(
+                                    'الناطق الصوتي أوفلاين (بديل بدون نت)',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 13.0,
+                                      fontWeight: FontWeight.bold,
+                                      color: ink,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    ttsAvailable == false
+                                        ? 'الصوت العربي غير مثبت في إعدادات TTS بهاتفك (حمّل صوت الشيخ بالأسفل أو فعّل الصوت العربي بالنظام)'
+                                        : 'ينطق الكلمة أو الآية تلقائياً عند الخطأ بدون نت وعدم تحميل السورة',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 11.0,
+                                      color: ttsAvailable == false ? const Color(0xFFD97706) : sub,
+                                    ),
+                                  ),
+                                  value: _reciteOfflineTtsFallback,
+                                  onChanged: (v) {
+                                    _applyState(() => _reciteOfflineTtsFallback = v);
+                                    setSheetState(() {});
+                                    unawaited(() async {
+                                      final p = _prefs ?? await SharedPreferences.getInstance();
+                                      _prefs = p;
+                                      await p.setBool(_prefOfflineTtsFallbackLocal, v);
+                                    }());
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              // ٢) اختيار الشيخ (مع تمييز الجودات الخفيفة 40-64kbps)
+                              Text(
+                                '١. اختر الشيخ للتصحيح والتلقين:',
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 12.8,
+                                  fontWeight: FontWeight.bold,
+                                  color: ink,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                decoration: BoxDecoration(
+                                  color: cardBg,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: sub.withOpacity(0.22)),
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    isExpanded: true,
+                                    value: selectedReciterId,
+                                    dropdownColor: cardBg,
+                                    items: ayahReciters.map((r) {
+                                      return DropdownMenuItem<String>(
+                                        value: r.id,
+                                        child: Text(
+                                          '${r.name} — ${bitrateBadge(r)}',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTheme.resolveFontStyle(
+                                            widget.fontFamily,
+                                            fontSize: 12.5,
+                                            color: ink,
+                                          ),
+                                        ),
+                                      );
+                                    }).toList(),
+                                    onChanged: _ayahOfflineDownloading
+                                        ? null
+                                        : (val) {
+                                            if (val == null) return;
+                                            setSheetState(() => selectedReciterId = val);
+                                            _applyState(() => _reciteReplyReciterId = val);
+                                            unawaited(() async {
+                                      final p = _prefs ?? await SharedPreferences.getInstance();
+                                      _prefs = p;
+                                      await p.setBool(_prefOfflineTtsFallbackLocal, v);
+                                    }());
+                                          },
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              // ٣) التبديل بين جزء (١-٣٠) أو سورة (١-١١٤)
+                              Text(
+                                '٢. اختر نطاق التحميل:',
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 12.8,
+                                  fontWeight: FontWeight.bold,
+                                  color: ink,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: ChoiceChip(
+                                      selected: isJuzMode,
+                                      label: const Center(child: Text('جزء (١–٣٠)')),
+                                      selectedColor: teal,
+                                      labelStyle: TextStyle(
+                                        color: isJuzMode ? Colors.white : ink,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                      onSelected: _ayahOfflineDownloading
+                                          ? null
+                                          : (_) => setSheetState(() => isJuzMode = true),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: ChoiceChip(
+                                      selected: !isJuzMode,
+                                      label: const Center(child: Text('سورة (١–١١٤)')),
+                                      selectedColor: primary,
+                                      labelStyle: TextStyle(
+                                        color: !isJuzMode ? Colors.white : ink,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                      onSelected: _ayahOfflineDownloading
+                                          ? null
+                                          : (_) => setSheetState(() => isJuzMode = false),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                decoration: BoxDecoration(
+                                  color: cardBg,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: sub.withOpacity(0.22)),
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: isJuzMode
+                                      ? DropdownButton<int>(
+                                          isExpanded: true,
+                                          value: selectedJuz,
+                                          dropdownColor: cardBg,
+                                          items: List<DropdownMenuItem<int>>.generate(
+                                            30,
+                                            (idx) {
+                                              final j = idx + 1;
+                                              return DropdownMenuItem<int>(
+                                                value: j,
+                                                child: Text(
+                                                  'الجزء ${_toArabicDigits(j)} (يبدأ من صفحة ${_toArabicDigits(_juzStartPages[idx])})',
+                                                  style: AppTheme.resolveFontStyle(
+                                                    widget.fontFamily,
+                                                    fontSize: 12.8,
+                                                    color: ink,
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                          onChanged: _ayahOfflineDownloading
+                                              ? null
+                                              : (val) {
+                                                  if (val != null) {
+                                                    setSheetState(() => selectedJuz = val);
+                                                  }
+                                                },
+                                        )
+                                      : DropdownButton<int>(
+                                          isExpanded: true,
+                                          value: selectedSurah,
+                                          dropdownColor: cardBg,
+                                          items: _surahs.map((s) {
+                                            return DropdownMenuItem<int>(
+                                              value: s.number,
+                                              child: Text(
+                                                '${_toArabicDigits(s.number)}. سورة ${s.name} (${_toArabicDigits(s.ayahsCount)} آية)',
+                                                style: AppTheme.resolveFontStyle(
+                                                  widget.fontFamily,
+                                                  fontSize: 12.8,
+                                                  color: ink,
+                                                ),
+                                              ),
+                                            );
+                                          }).toList(),
+                                          onChanged: _ayahOfflineDownloading
+                                              ? null
+                                              : (val) {
+                                                  if (val != null) {
+                                                    setSheetState(() => selectedSurah = val);
+                                                  }
+                                                },
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'الحجم التقريبي: ~$estMb ميجا (الآيات المحمّلة مسبقاً تُتخطى تلقائياً)',
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 11.2,
+                                  color: sub,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              // شريط التقدم المباشر + زر بدء/إلغاء التحميل
+                              if (_ayahOfflineDownloading || _ayahOfflineStatusMsg.isNotEmpty) ...[
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: cardBg,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: teal.withOpacity(0.32)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Text(
+                                        _ayahOfflineStatusMsg,
+                                        style: AppTheme.resolveFontStyle(
+                                          widget.fontFamily,
+                                          fontSize: 12.2,
+                                          fontWeight: FontWeight.w600,
+                                          color: ink,
+                                        ),
+                                      ),
+                                      if (_ayahOfflineDownloading) ...[
+                                        const SizedBox(height: 8),
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(8),
+                                          child: LinearProgressIndicator(
+                                            value: _ayahOfflineTotalCount > 0
+                                                ? _ayahOfflineProgress
+                                                : null,
+                                            minHeight: 8,
+                                            backgroundColor: teal.withOpacity(0.15),
+                                            valueColor:
+                                                const AlwaysStoppedAnimation<Color>(teal),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          '${_toArabicDigits(_ayahOfflineDoneCount)} / ${_toArabicDigits(_ayahOfflineTotalCount)} آية (${_toArabicDigits((_ayahOfflineProgress * 100).round())}%)',
+                                          textAlign: TextAlign.center,
+                                          style: AppTheme.resolveFontStyle(
+                                            widget.fontFamily,
+                                            fontSize: 11.6,
+                                            fontWeight: FontWeight.bold,
+                                            color: teal,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                              ],
+                              if (_ayahOfflineDownloading)
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.redAccent,
+                                    side: const BorderSide(color: Colors.redAccent),
+                                    minimumSize: const Size.fromHeight(46),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.stop_circle_outlined),
+                                  label: const Text('إيقاف التحميل'),
+                                  onPressed: () {
+                                    _ayahOfflineCancel = true;
+                                    setSheetState(() {});
+                                  },
+                                )
+                              else
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: teal,
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size.fromHeight(48),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.download_rounded),
+                                  label: Text(
+                                    isJuzMode
+                                        ? 'تحميل الجزء ${_toArabicDigits(selectedJuz)} بصوت ${chosenReciter.name}'
+                                        : 'تحميل سورة ${_surahByNumber(selectedSurah).name} بصوت ${chosenReciter.name}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 13.0,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  onPressed: () {
+                                    unawaited(
+                                      _downloadAyahPackForOffline(
+                                        reciter: chosenReciter,
+                                        isJuz: isJuzMode,
+                                        targetNumber: isJuzMode ? selectedJuz : selectedSurah,
+                                        onSheetState: (fn) {
+                                          if (sheetCtx.mounted) setSheetState(fn);
+                                        },
+                                      ),
+                                    );
+                                  },
+                                ),
+                              if (_ayahOfflineReciterCounts.isNotEmpty) ...[
+                                const SizedBox(height: 16),
+                                Text(
+                                  'الحزم المحمّلة للآيات (إدارة وحذف):',
+                                  style: AppTheme.resolveFontStyle(
+                                    widget.fontFamily,
+                                    fontSize: 12.6,
+                                    fontWeight: FontWeight.bold,
+                                    color: ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                for (final e in _ayahOfflineReciterCounts.entries)
+                                  Builder(builder: (_) {
+                                    final rec = _reciters.firstWhere(
+                                      (r) => r.id == e.key,
+                                      orElse: () => _currentReciter,
+                                    );
+                                    return Container(
+                                      margin: const EdgeInsets.only(bottom: 8),
+                                      decoration: BoxDecoration(
+                                        color: cardBg,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(color: teal.withOpacity(0.24)),
+                                      ),
+                                      child: ListTile(
+                                        dense: true,
+                                        leading: const Icon(
+                                          Icons.offline_pin_rounded,
+                                          color: teal,
+                                        ),
+                                        title: Text(
+                                          rec.name,
+                                          style: AppTheme.resolveFontStyle(
+                                            widget.fontFamily,
+                                            fontSize: 12.8,
+                                            fontWeight: FontWeight.bold,
+                                            color: ink,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          '${_toArabicDigits(e.value)} آية محمّلة بلا نت ✓',
+                                          style: AppTheme.resolveFontStyle(
+                                            widget.fontFamily,
+                                            fontSize: 11.2,
+                                            color: teal,
+                                          ),
+                                        ),
+                                        trailing: IconButton(
+                                          tooltip: 'حذف آيات هذا الشيخ',
+                                          icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                            color: Colors.redAccent,
+                                          ),
+                                          onPressed: _ayahOfflineDownloading
+                                              ? null
+                                              : () async {
+                                                  await _deleteOfflineAyahPack(e.key);
+                                                  if (sheetCtx.mounted) setSheetState(() {});
+                                                },
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
   }
 
 }
