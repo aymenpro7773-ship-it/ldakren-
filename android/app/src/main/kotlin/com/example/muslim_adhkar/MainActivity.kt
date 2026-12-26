@@ -11,6 +11,9 @@ import android.os.Handler
 import android.os.PowerManager
 import android.provider.Settings
 import android.provider.OpenableColumns
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
@@ -37,6 +40,16 @@ class MainActivity : FlutterActivity() {
     private var pendingQuranPage: Int = -1
     private var overlayPermissionOnPreviousResume: Boolean? = null
     private var exactAlarmOnPreviousResume: Boolean? = null
+
+    // ناطق صوتي محلي (بدون إنترنت) لتصحيح الكلمات عند غياب الصوت المحمّل
+    private var offlineTts: TextToSpeech? = null
+    private var offlineTtsInitInProgress: Boolean = false
+    private var offlineTtsReady: Boolean = false
+    private var offlineTtsArabicSupported: Boolean = false
+    private val offlineTtsWaiters: MutableList<(Boolean) -> Unit> = mutableListOf()
+    private val mainHandler by lazy { Handler(mainLooper) }
+    private var pendingTtsResult: MethodChannel.Result? = null
+    private var pendingTtsTimeout: Runnable? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -487,6 +500,31 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "isOfflineTtsAvailable" -> {
+                    ensureOfflineTtsReady { ok ->
+                        runOnUiThread {
+                            result.success(ok && offlineTtsArabicSupported)
+                        }
+                    }
+                }
+
+                "speakOfflineTts" -> {
+                    val text = call.argument<String>("text")?.trim().orEmpty()
+                    val rate = (call.argument<Number>("rate")?.toDouble() ?: 0.92)
+                        .toFloat()
+                        .coerceIn(0.6f, 1.4f)
+                    if (text.isEmpty()) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    speakOfflineArabic(text, rate, result)
+                }
+
+                "stopOfflineTts" -> {
+                    stopOfflineTtsPlayback()
+                    result.success(true)
+                }
+
                 "setKeepScreenOn" -> {
                     val enabled = call.argument<Boolean>("enabled") ?: false
                     runOnUiThread {
@@ -706,6 +744,7 @@ class MainActivity : FlutterActivity() {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } catch (_: Exception) {
         }
+        shutdownOfflineTts()
         AdhanPlaybackService.registerExternalStopListener(null)
         AdhanPlaybackService.registerExternalStartListener(null)
         super.onDestroy()
@@ -1134,5 +1173,144 @@ class MainActivity : FlutterActivity() {
                 mapOf("categoryIndex" to categoryIndex)
             )
         }, 120L)
+    }
+
+    private fun resolvePendingTtsResult(spoken: Boolean) {
+        mainHandler.post {
+            pendingTtsTimeout?.let { mainHandler.removeCallbacks(it) }
+            pendingTtsTimeout = null
+            val res = pendingTtsResult
+            pendingTtsResult = null
+            if (res != null) {
+                try {
+                    res.success(spoken)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun ensureOfflineTtsReady(onReady: (Boolean) -> Unit) {
+        if (offlineTtsReady) {
+            onReady(offlineTts != null)
+            return
+        }
+        offlineTtsWaiters.add(onReady)
+        if (offlineTtsInitInProgress) return
+        offlineTtsInitInProgress = true
+
+        try {
+            offlineTts = TextToSpeech(applicationContext) { status ->
+                mainHandler.post {
+                    offlineTtsInitInProgress = false
+                    if (status == TextToSpeech.SUCCESS) {
+                        val tts = offlineTts
+                        val langRes = try {
+                            tts?.setLanguage(Locale("ar")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                        } catch (_: Exception) {
+                            TextToSpeech.LANG_NOT_SUPPORTED
+                        }
+                        offlineTtsArabicSupported =
+                            langRes != TextToSpeech.LANG_MISSING_DATA &&
+                                langRes != TextToSpeech.LANG_NOT_SUPPORTED
+                        offlineTtsReady = true
+                        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {}
+                            override fun onDone(utteranceId: String?) {
+                                resolvePendingTtsResult(true)
+                            }
+                            @Suppress("DEPRECATION")
+                            override fun onError(utteranceId: String?) {
+                                resolvePendingTtsResult(false)
+                            }
+                            override fun onError(utteranceId: String?, errorCode: Int) {
+                                resolvePendingTtsResult(false)
+                            }
+                        })
+                    } else {
+                        offlineTtsReady = false
+                        offlineTtsArabicSupported = false
+                    }
+                    val waiters = offlineTtsWaiters.toList()
+                    offlineTtsWaiters.clear()
+                    val ok = offlineTtsReady && offlineTts != null
+                    waiters.forEach { it(ok) }
+                }
+            }
+        } catch (_: Exception) {
+            offlineTtsInitInProgress = false
+            offlineTtsReady = false
+            offlineTtsArabicSupported = false
+            val waiters = offlineTtsWaiters.toList()
+            offlineTtsWaiters.clear()
+            waiters.forEach { it(false) }
+        }
+    }
+
+    private fun speakOfflineArabic(
+        text: String,
+        rate: Float,
+        result: MethodChannel.Result
+    ) {
+        // إنهاء أي طلب نطق سابق حتى لا يتعلّق القناة أبداً
+        resolvePendingTtsResult(false)
+        ensureOfflineTtsReady { ok ->
+            mainHandler.post {
+                val tts = offlineTts
+                if (!ok || tts == null || !offlineTtsArabicSupported) {
+                    try {
+                        result.success(false)
+                    } catch (_: Exception) {
+                    }
+                    return@post
+                }
+                try {
+                    tts.stop()
+                    tts.setSpeechRate(rate)
+                    tts.setPitch(1.0f)
+                    val uttId = "azkari_corr_${System.currentTimeMillis()}"
+                    pendingTtsResult = result
+                    // مهلة أمان حتى لا ينتظر Flutter إلى الأبد إذا لم يُطلق المحرك onDone
+                    val timeoutMs = (2500L + (text.length * 140L)).coerceIn(2500L, 12000L)
+                    val timeoutTask = Runnable { resolvePendingTtsResult(true) }
+                    pendingTtsTimeout = timeoutTask
+                    mainHandler.postDelayed(timeoutTask, timeoutMs)
+
+                    val speakStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, uttId)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null)
+                    }
+                    if (speakStatus == TextToSpeech.ERROR) {
+                        resolvePendingTtsResult(false)
+                    } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+                        resolvePendingTtsResult(true)
+                    }
+                } catch (_: Exception) {
+                    resolvePendingTtsResult(false)
+                }
+            }
+        }
+    }
+
+    private fun stopOfflineTtsPlayback() {
+        resolvePendingTtsResult(false)
+        try {
+            offlineTts?.stop()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun shutdownOfflineTts() {
+        resolvePendingTtsResult(false)
+        try {
+            offlineTts?.stop()
+            offlineTts?.shutdown()
+        } catch (_: Exception) {
+        }
+        offlineTts = null
+        offlineTtsReady = false
+        offlineTtsArabicSupported = false
     }
 }
