@@ -586,7 +586,11 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
           trailing: Icon(Icons.chevron_left_rounded, color: sub),
           onTap: () {
             Navigator.pop(ctx);
-            _openHowToReadSheet(primary, startAyah: targetStartAyah);
+            _startRecitingFromAyah(
+              targetStartAyah,
+              resetProgress: true,
+              autoStartListen: true,
+            );
           },
         ),
       ],
