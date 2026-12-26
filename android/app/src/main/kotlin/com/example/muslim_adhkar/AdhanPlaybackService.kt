@@ -1,4 +1,3 @@
-
 package com.example.muslim_adhkar
 
 import android.Manifest
@@ -82,6 +81,50 @@ class AdhanPlaybackService : Service() {
 
         private val slotLock = Any()
         private val serviceLock = Any()
+        private val handoffLock = Any()
+
+        @Volatile
+        private var handoffWakeLock: PowerManager.WakeLock? = null
+
+        @Volatile
+        private var lastClaimedSlotMem: String? = null
+        @Volatile
+        private var lastClaimedSlotMsMem: Long = 0L
+        @Volatile
+        private var lastClaimedPrayerMem: String? = null
+        @Volatile
+        private var lastClaimedPrayerMsMem: Long = 0L
+
+        fun acquireHandoffWakeLock(context: Context) {
+            synchronized(handoffLock) {
+                try {
+                    if (handoffWakeLock == null) {
+                        val pm = context.applicationContext.getSystemService(
+                            Context.POWER_SERVICE
+                        ) as? PowerManager
+                        handoffWakeLock = pm?.newWakeLock(
+                            PowerManager.PARTIAL_WAKE_LOCK,
+                            "azkari:adhan_handoff_wl"
+                        )?.apply {
+                            setReferenceCounted(false)
+                        }
+                    }
+                    handoffWakeLock?.acquire(25_000L)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        fun releaseHandoffWakeLock() {
+            synchronized(handoffLock) {
+                try {
+                    if (handoffWakeLock?.isHeld == true) {
+                        handoffWakeLock?.release()
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
 
         @Volatile
         var isPlayingNow: Boolean = false
@@ -230,12 +273,23 @@ class AdhanPlaybackService : Service() {
         ): Boolean {
             if (prayerName.isBlank()) return false
             synchronized(slotLock) {
+                val nowMs = System.currentTimeMillis()
+                if (prayerTime.isNotBlank()) {
+                    val slotKey = "$prayerName|$prayerTime"
+                    if (lastClaimedSlotMem == slotKey && (nowMs - lastClaimedSlotMsMem) in 0L until DUPLICATE_GUARD_MS) {
+                        return true
+                    }
+                } else {
+                    if (lastClaimedPrayerMem == prayerName && (nowMs - lastClaimedPrayerMsMem) in 0L until DUPLICATE_GUARD_MS) {
+                        return true
+                    }
+                }
+
                 return try {
                     val prefs = context.getSharedPreferences(
                         "FlutterSharedPreferences",
                         Context.MODE_PRIVATE
                     )
-                    val nowMs = System.currentTimeMillis()
                     if (prayerTime.isNotBlank()) {
                         val slotKey = "$prayerName|$prayerTime"
                         val lastKey = prefs.getString(LAST_SLOT_KEY, null)
@@ -262,6 +316,17 @@ class AdhanPlaybackService : Service() {
                 val nowMs = System.currentTimeMillis()
                 val slotKey = "$prayerName|$prayerTime"
 
+                val memSameSlot = prayerTime.isNotBlank() &&
+                    lastClaimedSlotMem == slotKey &&
+                    (nowMs - lastClaimedSlotMsMem) in 0L until DUPLICATE_GUARD_MS
+                val memRapidSamePrayer = prayerName.isNotBlank() &&
+                    lastClaimedPrayerMem == prayerName &&
+                    (nowMs - lastClaimedPrayerMsMem) in 0L until 10_000L
+
+                if (memSameSlot || memRapidSamePrayer) {
+                    return false
+                }
+
                 return try {
                     val prefs = context.getSharedPreferences(
                         "FlutterSharedPreferences",
@@ -277,7 +342,6 @@ class AdhanPlaybackService : Service() {
                         lastKey == slotKey &&
                         (nowMs - lastMs) in 0L until DUPLICATE_GUARD_MS
 
-                    // إذا تغيّر وقت نفس الصلاة يدوياً (مثلاً 13:30 ثم 13:32) نمنع التكرار الفوري فقط خلال 10 ثوانٍ
                     val samePrayerRapidDuplicate = prayerName.isNotBlank() &&
                         lastPrayer == prayerName &&
                         (nowMs - lastPrayerMs) in 0L until 10_000L
@@ -285,15 +349,24 @@ class AdhanPlaybackService : Service() {
                     if (sameSlotDuplicate || samePrayerRapidDuplicate) {
                         false
                     } else {
+                        lastClaimedSlotMem = slotKey
+                        lastClaimedSlotMsMem = nowMs
+                        lastClaimedPrayerMem = prayerName
+                        lastClaimedPrayerMsMem = nowMs
+
                         prefs.edit()
                             .putString(LAST_SLOT_KEY, slotKey)
                             .putLong(LAST_TIME_MS_KEY, nowMs)
                             .putString(LAST_PRAYER_NAME_KEY, prayerName)
                             .putLong(LAST_PRAYER_MS_KEY, nowMs)
-                            .commit()
+                            .apply()
                         true
                     }
                 } catch (_: Exception) {
+                    lastClaimedSlotMem = slotKey
+                    lastClaimedSlotMsMem = nowMs
+                    lastClaimedPrayerMem = prayerName
+                    lastClaimedPrayerMsMem = nowMs
                     true
                 }
             }
@@ -307,6 +380,12 @@ class AdhanPlaybackService : Service() {
             synchronized(slotLock) {
                 try {
                     val slotKey = "$prayerName|$prayerTime"
+                    if (lastClaimedSlotMem == slotKey) {
+                        lastClaimedSlotMem = null
+                        lastClaimedSlotMsMem = 0L
+                        lastClaimedPrayerMem = null
+                        lastClaimedPrayerMsMem = 0L
+                    }
                     val prefs = context.getSharedPreferences(
                         "FlutterSharedPreferences",
                         Context.MODE_PRIVATE
@@ -317,7 +396,7 @@ class AdhanPlaybackService : Service() {
                             .remove(LAST_TIME_MS_KEY)
                             .remove(LAST_PRAYER_NAME_KEY)
                             .remove(LAST_PRAYER_MS_KEY)
-                            .commit()
+                            .apply()
                     }
                 } catch (_: Exception) {
                 }
@@ -359,56 +438,63 @@ class AdhanPlaybackService : Service() {
         flags: Int,
         startId: Int
     ): Int {
+        try {
+            when (intent?.action) {
 
-        when (intent?.action) {
-
-            ACTION_STOP -> {
-                val notifyFlutter =
-                    intent.getBooleanExtra("notify_flutter", true)
-                stopAdhan(
-                    showPostDua = true,
-                    notifyFlutter = notifyFlutter
-                )
-                return START_NOT_STICKY
-            }
-
-            ACTION_PLAY -> {
-
-                val prayerName =
-                    intent.getStringExtra(EXTRA_PRAYER_NAME) ?: "الصلاة"
-
-                val prayerTime =
-                    intent.getStringExtra(EXTRA_PRAYER_TIME) ?: ""
-
-                // التحقق من إعدادات الأذان قبل تشغيل الصوت.
-                if (!isAdhanAllowed(prayerName)) {
-                    stopAdhan(showPostDua = false)
+                ACTION_STOP -> {
+                    releaseHandoffWakeLock()
+                    val notifyFlutter =
+                        intent.getBooleanExtra("notify_flutter", true)
+                    stopAdhan(
+                        showPostDua = true,
+                        notifyFlutter = notifyFlutter
+                    )
                     return START_NOT_STICKY
                 }
 
-                val extraVol = if (intent.hasExtra(EXTRA_VOLUME)) {
-                    intent.getDoubleExtra(EXTRA_VOLUME, -1.0)
-                } else {
-                    -1.0
+                ACTION_PLAY -> {
+                    acquirePlaybackWakeLock()
+                    releaseHandoffWakeLock()
+
+                    val prayerName =
+                        intent.getStringExtra(EXTRA_PRAYER_NAME) ?: "الصلاة"
+
+                    val prayerTime =
+                        intent.getStringExtra(EXTRA_PRAYER_TIME) ?: ""
+
+                    if (!isAdhanAllowed(prayerName)) {
+                        stopAdhan(showPostDua = false)
+                        return START_NOT_STICKY
+                    }
+
+                    val extraVol = if (intent.hasExtra(EXTRA_VOLUME)) {
+                        intent.getDoubleExtra(EXTRA_VOLUME, -1.0)
+                    } else {
+                        -1.0
+                    }
+
+                    val resolvedVolume =
+                        resolveAdhanVolume(prayerName, extraVol)
+
+                    startAdhan(
+                        prayerName,
+                        prayerTime,
+                        resolvedVolume
+                    )
                 }
 
-                val resolvedVolume =
-                    resolveAdhanVolume(prayerName, extraVol)
-
-                startAdhan(
-                    prayerName,
-                    prayerTime,
-                    resolvedVolume
-                )
+                else -> {
+                    releaseHandoffWakeLock()
+                }
             }
+        } catch (e: Exception) {
+            releaseHandoffWakeLock()
+            Log.e("AdhanPlaybackService", "onStartCommand error", e)
         }
 
         return START_NOT_STICKY
     }
 
-    /**
-     * التحقق من أن الأذان العام والصوت والصلاة المحددة مفعّلة.
-     */
     private fun isAdhanAllowed(prayerName: String): Boolean {
         return try {
             val prefs = getSharedPreferences(
@@ -451,7 +537,6 @@ class AdhanPlaybackService : Service() {
 
             true
         } catch (_: Exception) {
-            // لا نمنع الأذان بسبب خطأ غير متوقع في قراءة الإعدادات ما لم يُعطَّل صراحةً
             true
         }
     }
@@ -611,7 +696,6 @@ class AdhanPlaybackService : Service() {
             -1
         }
 
-        // تحديث خط الأساس بعد استقرار خرج الصوت (سماعات بلوتوث / تعديل تلقائي) حتى لا يتوقف الأذان من نفسه
         mainHandler.postDelayed({
             if (isPlayingNow && audioManager != null) {
                 try {
@@ -631,7 +715,6 @@ class AdhanPlaybackService : Service() {
                         if (streamType != AudioManager.STREAM_ALARM) return
                         val newVol = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
                         val prevVol = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
-                        // لا نوقف الأذان إلا عند تغيّر حقيقي بمقدار درجة فأكثر مقارنة بخط الأساس (تجاهل الإشعارات الوهمية للنظام)
                         if (newVol >= 0 && prevVol >= 0 && newVol != prevVol && (initialAlarmVol < 0 || newVol != initialAlarmVol)) {
                             stopAllAndNotify(applicationContext, notifyFlutter = true)
                         }
@@ -772,7 +855,6 @@ class AdhanPlaybackService : Service() {
         val notification =
             createNotification(prayerName, prayerTime)
 
-        // تشغيل الخدمة الأمامية قبل تشغيل الصوت، مع إشعار احتياطي بارز إن منع أندرويد 14/15 الخدمة من الخلفية
         val fgStarted = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -806,7 +888,7 @@ class AdhanPlaybackService : Service() {
             stopAdhan(showPostDua = false, notifyFlutter = false, cancelFallbackAlert = false)
             return
         }
-        // نجحت الخدمة الأساسية (مثل هواتف Samsung) — أزل أي إشعار احتياطي عالق إن وُجد ولا تشغّل البديل إطلاقاً
+
         AdhanAlarmReceiver.cancelFallbackNotification(this)
         try {
             val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -814,7 +896,7 @@ class AdhanPlaybackService : Service() {
         } catch (_: Exception) {
         }
 
-        stopPlayer()
+        stopPlayer(releaseWakeLock = false)
 
         val descriptor = try {
             openAdhanAssetDescriptor()
@@ -823,7 +905,6 @@ class AdhanPlaybackService : Service() {
         }
 
         if (descriptor == null) {
-
             mainHandler.post {
                 try {
                     Toast.makeText(
@@ -834,8 +915,13 @@ class AdhanPlaybackService : Service() {
                 } catch (_: Exception) {
                 }
             }
-
-            stopAdhan(showPostDua = false)
+            AdhanAlarmReceiver.showAlarmFallbackNotification(
+                this,
+                prayerName,
+                prayerTime,
+                offerPlayButton = false
+            )
+            stopAdhan(showPostDua = false, notifyFlutter = false, cancelFallbackAlert = false)
             return
         }
 
@@ -856,7 +942,13 @@ class AdhanPlaybackService : Service() {
             } catch (_: Exception) {
             }
             Log.e("AdhanPlaybackService", "EMPTY_ADHAN_ASSET $prayerName $prayerTime")
-            stopAdhan(showPostDua = false)
+            AdhanAlarmReceiver.showAlarmFallbackNotification(
+                this,
+                prayerName,
+                prayerTime,
+                offerPlayButton = false
+            )
+            stopAdhan(showPostDua = false, notifyFlutter = false, cancelFallbackAlert = false)
             return
         }
 
@@ -896,7 +988,13 @@ class AdhanPlaybackService : Service() {
                             closeActiveAssetDescriptor()
                         }
                         if (mediaPlayer === mp) {
-                            stopAdhan(showPostDua = false)
+                            AdhanAlarmReceiver.showAlarmFallbackNotification(
+                                this@AdhanPlaybackService,
+                                prayerName,
+                                prayerTime,
+                                offerPlayButton = true
+                            )
+                            stopAdhan(showPostDua = false, notifyFlutter = false, cancelFallbackAlert = false)
                         }
                         true
                     }
@@ -925,7 +1023,13 @@ class AdhanPlaybackService : Service() {
                             notifyFlutterStart(prayerName, prayerTime, true)
                         } catch (e: Exception) {
                             Log.e("AdhanPlaybackService", "START_ERR ${e.message}", e)
-                            stopAdhan(showPostDua = false)
+                            AdhanAlarmReceiver.showAlarmFallbackNotification(
+                                this@AdhanPlaybackService,
+                                prayerName,
+                                prayerTime,
+                                offerPlayButton = true
+                            )
+                            stopAdhan(showPostDua = false, notifyFlutter = false, cancelFallbackAlert = false)
                         }
                     }
                 }
@@ -949,7 +1053,13 @@ class AdhanPlaybackService : Service() {
                     } catch (_: Exception) {
                     }
                 }
-                stopAdhan(showPostDua = false)
+                AdhanAlarmReceiver.showAlarmFallbackNotification(
+                    this@AdhanPlaybackService,
+                    prayerName,
+                    prayerTime,
+                    offerPlayButton = true
+                )
+                stopAdhan(showPostDua = false, notifyFlutter = false, cancelFallbackAlert = false)
             }
         }
     }
@@ -971,7 +1081,7 @@ class AdhanPlaybackService : Service() {
             7302,
             stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_IMMUTABLE
         )
 
         val openIntent =
@@ -988,7 +1098,7 @@ class AdhanPlaybackService : Service() {
                 7303,
                 it,
                 PendingIntent.FLAG_UPDATE_CURRENT or
-                        PendingIntent.FLAG_IMMUTABLE
+                    PendingIntent.FLAG_IMMUTABLE
             )
         }
 
@@ -1040,88 +1150,6 @@ class AdhanPlaybackService : Service() {
             .build()
     }
 
-    private fun showFallbackPlayNotification(
-        prayerName: String,
-        prayerTime: String
-    ) {
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-        try {
-            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            val fallbackChannelId = "adhan_alert_actions_v2"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                manager.createNotificationChannel(
-                    NotificationChannel(
-                        fallbackChannelId,
-                        "تنبيه وقت الصلاة",
-                        NotificationManager.IMPORTANCE_HIGH
-                    ).apply {
-                        enableVibration(true)
-                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                    }
-                )
-            }
-            val openPending = packageManager.getLaunchIntentForPackage(packageName)?.let {
-                it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                PendingIntent.getActivity(
-                    this,
-                    7324,
-                    it,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            }
-            val playIntent = Intent(this, AdhanAlarmReceiver::class.java).apply {
-                action = AdhanAlarmReceiver.ACTION_TRIGGER_PLAY_ADHAN
-                putExtra("prayer_name", prayerName)
-                putExtra("prayer_time", prayerTime)
-            }
-            val playPending = PendingIntent.getBroadcast(
-                this,
-                7325,
-                playIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val stopIntent = Intent(this, DhikrMediaActionReceiver::class.java).apply {
-                action = DhikrMediaActionReceiver.ACTION_STOP_ADHAN
-            }
-            val stopPending = PendingIntent.getBroadcast(
-                this,
-                7326,
-                stopIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val notif = NotificationCompat.Builder(this, fallbackChannelId)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("حان الآن موعد أذان $prayerName")
-                .setContentText(
-                    if (prayerTime.isNotEmpty()) "وقت الصلاة: $prayerTime — اضغط للتشغيل"
-                    else "حان وقت الصلاة — اضغط للتشغيل"
-                )
-                .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setOngoing(true)
-                .setAutoCancel(false)
-                .addAction(android.R.drawable.ic_media_play, "تشغيل الأذان", playPending)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إيقاف", stopPending)
-                .apply {
-                    if (openPending != null) {
-                        setContentIntent(openPending)
-                    }
-                }
-                .build()
-            manager.notify(7302, notif)
-        } catch (_: Exception) {
-        }
-    }
-
     private fun showPostAdhanDuaNotification() {
 
         if (
@@ -1161,7 +1189,7 @@ class AdhanPlaybackService : Service() {
                         7319,
                         it,
                         PendingIntent.FLAG_UPDATE_CURRENT or
-                                PendingIntent.FLAG_IMMUTABLE
+                            PendingIntent.FLAG_IMMUTABLE
                     )
                 }
 
@@ -1233,14 +1261,16 @@ class AdhanPlaybackService : Service() {
         }
     }
 
-    private fun stopPlayer() {
+    private fun stopPlayer(releaseWakeLock: Boolean = true) {
 
         isPlayingNow = false
         mainHandler.removeCallbacks(safetyAutoStopRunnable)
 
         unregisterVolumeButtonObserver()
         abandonAdhanAudioFocus()
-        releasePlaybackWakeLock()
+        if (releaseWakeLock) {
+            releasePlaybackWakeLock()
+        }
 
         try {
             mediaPlayer?.stop()
@@ -1276,7 +1306,7 @@ class AdhanPlaybackService : Service() {
 
         lastStartedPrayer = ""
 
-        stopPlayer()
+        stopPlayer(releaseWakeLock = true)
 
         try {
             DhikrOverlayService.hideActiveOverlay()
@@ -1319,7 +1349,8 @@ class AdhanPlaybackService : Service() {
 
     override fun onDestroy() {
 
-        stopPlayer()
+        stopPlayer(releaseWakeLock = true)
+        releaseHandoffWakeLock()
 
         if (activeInstance === this) {
             activeInstance = null
