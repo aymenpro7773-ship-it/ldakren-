@@ -1346,60 +1346,59 @@ extension _QuranSheetsExt on _QuranScreenState {
                 style: AppTheme.resolveFontStyle(widget.fontFamily, fontWeight: FontWeight.w600, fontSize: 12.5, color: textColor),
               ),
               const SizedBox(height: 8),
-              SizedBox(
-                height: 88,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _BookmarkShape.values.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (_, idx) {
-                    final shape = _BookmarkShape.values[idx];
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: _BookmarkShape.values.map((shape) {
                     final selected = _bookmarkShape == shape;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(13),
-                      onTap: () {
-                        _applyState(() => _bookmarkShape = shape);
-                        setSheetState(() {});
-                        _prefs?.setInt(_prefBookmarkShape, shape.index);
-                      },
-                      child: Container(
-                        width: 82,
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: selected ? primary.withOpacity(0.14) : sheetBg,
-                          borderRadius: BorderRadius.circular(13),
-                          border: Border.all(
-                            color: selected ? primary : primary.withOpacity(0.20),
-                            width: selected ? 1.8 : 1.0,
+                    return Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(13),
+                        onTap: () {
+                          _applyState(() => _bookmarkShape = shape);
+                          setSheetState(() {});
+                          _prefs?.setInt(_prefBookmarkShape, shape.index);
+                        },
+                        child: Container(
+                          width: 88,
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: selected ? primary.withOpacity(0.14) : sheetBg,
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(
+                              color: selected ? primary : primary.withOpacity(0.20),
+                              width: selected ? 1.8 : 1.0,
+                            ),
                           ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            SizedBox(
-                              width: 28,
-                              height: 44,
-                              child: CustomPaint(
-                                painter: _HangingBookmark3DPainter(shape: shape, primary: primary),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 34,
+                                height: 54,
+                                child: CustomPaint(
+                                  painter: _HangingBookmark3DPainter(shape: shape, primary: primary),
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              shape.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 10.5,
-                                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                                color: selected ? primary : textColor,
+                              const SizedBox(height: 4),
+                              Text(
+                                shape.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 10.8,
+                                  fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                                  color: selected ? primary : textColor,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     );
-                  },
+                  }).toList(),
                 ),
               ),
             ],
