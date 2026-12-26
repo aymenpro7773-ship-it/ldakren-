@@ -102,7 +102,7 @@
             android:enabled="true"
             android:exported="false" />
 
-        <!-- Native Adhan Receivers & Service -->
+        <!-- Native Adhan Receivers & Services -->
         <receiver
             android:name=".AdhanAlarmReceiver"
             android:enabled="true"
@@ -111,9 +111,11 @@
         <receiver
             android:name=".AdhanBootReceiver"
             android:enabled="true"
-            android:exported="false">
+            android:exported="true"
+            android:directBootAware="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
@@ -128,7 +130,19 @@
             android:name=".AdhanPlaybackService"
             android:enabled="true"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <service
+            android:name=".AdhanKeepAliveService"
+            android:enabled="true"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keep prayer adhan alarms reliable on OEM restricted devices" />
+        </service>
 
         <!-- Flutter Local Notifications -->
         <receiver
@@ -142,7 +156,6 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
 
