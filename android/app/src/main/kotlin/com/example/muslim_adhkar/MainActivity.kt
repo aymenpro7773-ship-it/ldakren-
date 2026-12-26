@@ -16,6 +16,7 @@ import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import kotlin.math.abs
@@ -509,7 +510,11 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
 
-                else -> result.notImplemented()
+                else -> {
+                    if (!handleOemAndKeepAliveCall(call, result)) {
+                        result.notImplemented()
+                    }
+                }
             }
         }
 
@@ -601,7 +606,6 @@ class MainActivity : FlutterActivity() {
                             )
                         }
 
-                        // force = false حتى لا يُعاد جدولة المنبهات عند فتح التطبيق إذا لم تتغير المواقيت
                         AdhanScheduler.scheduleAllAsync(applicationContext, prayers, force = false)
                         result.success(true)
                     } catch (e: Exception) {
@@ -619,11 +623,55 @@ class MainActivity : FlutterActivity() {
                     result.success(isAnyNativeOrAlarmAdhanActive())
                 }
 
-                else -> result.notImplemented()
+                else -> {
+                    if (!handleOemAndKeepAliveCall(call, result)) {
+                        result.notImplemented()
+                    }
+                }
             }
         }
 
         dispatchOpenSection(intent)
+    }
+
+    private fun handleOemAndKeepAliveCall(call: MethodCall, result: MethodChannel.Result): Boolean {
+        return when (call.method) {
+            "isAggressiveOemDevice" -> {
+                result.success(OemPowerHelper.isAggressiveOem())
+                true
+            }
+            "getOemDeviceInfo" -> {
+                result.success(OemPowerHelper.getDeviceInfoMap(this))
+                true
+            }
+            "openOemAutostartSettings" -> {
+                result.success(OemPowerHelper.openAutostartSettings(this))
+                true
+            }
+            "openOemBatterySettings" -> {
+                result.success(OemPowerHelper.openOemBatterySettings(this))
+                true
+            }
+            "openOemLockscreenSettings" -> {
+                result.success(OemPowerHelper.openOemLockscreenSettings(this))
+                true
+            }
+            "setKeepAliveEnabled" -> {
+                val enabled = call.argument<Boolean>("enabled") ?: OemPowerHelper.isAggressiveOem()
+                AdhanScheduler.setKeepAliveEnabled(applicationContext, enabled)
+                result.success(true)
+                true
+            }
+            "isKeepAliveEnabled" -> {
+                result.success(AdhanScheduler.isKeepAliveEnabled(applicationContext))
+                true
+            }
+            "isKeepAliveRunning" -> {
+                result.success(AdhanKeepAliveService.isRunningNow)
+                true
+            }
+            else -> false
+        }
     }
 
     private fun stopAdhanServiceAndOverlay() {
@@ -1042,6 +1090,7 @@ class MainActivity : FlutterActivity() {
                 pendingOverlay = null
             }
         }
+        AdhanKeepAliveService.syncState(applicationContext)
     }
 
     override fun onNewIntent(intent: Intent) {
