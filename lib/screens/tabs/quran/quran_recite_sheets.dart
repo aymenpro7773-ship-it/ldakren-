@@ -97,10 +97,7 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                             trailing: const Icon(Icons.mic_rounded, color: teal, size: 20),
                             onTap: () async {
                               Navigator.pop(ctx);
-                              _jumpToPage(s.startPage);
-                              await _ensurePageLoaded(s.startPage);
-                              final ayahs = _pageMemoryCache[s.startPage];
-                              final target = _firstAyahOfSurahOnPage(ayahs, s.number);
+                              final target = await _findExactSurahStartAyah(s.number);
                               if (target != null && mounted) {
                                 await _startRecitingFromAyah(target);
                               }
@@ -131,8 +128,10 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
 
     final pageAyahs = _pageMemoryCache[_currentPage];
     final pageSurahs = _surahsOnPage(_currentPage, pageAyahs);
-    int selectedSurahNum =
-        startAyah?.surahNumber ?? _reciteAyah?.surahNumber ?? pageSurahs.first.number;
+    int selectedSurahNum = startAyah?.surahNumber ??
+        ((_reciteAyah != null && _reciteAyah!.page == _currentPage)
+            ? _reciteAyah!.surahNumber
+            : pageSurahs.first.number);
     int activeTab = 0;
 
     bool settingsSheetOpen = true;
@@ -330,11 +329,7 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                         Navigator.pop(ctx);
                         var target = targetStartAyah;
                         if (target == null) {
-                          await _ensurePageLoaded(_currentPage);
-                          target = _firstAyahOfSurahOnPage(
-                            _pageMemoryCache[_currentPage],
-                            selectedSurahNum,
-                          );
+                          target = await _findExactSurahStartAyah(selectedSurahNum);
                         }
                         if (target != null && mounted) {
                           await _startRecitingFromAyah(target);
@@ -588,11 +583,7 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
             Navigator.pop(ctx);
             var target = targetStartAyah;
             if (target == null) {
-              await _ensurePageLoaded(_currentPage);
-              target = _firstAyahOfSurahOnPage(
-                _pageMemoryCache[_currentPage],
-                selectedSurahNum,
-              );
+              target = await _findExactSurahStartAyah(selectedSurahNum);
             }
             if (target != null && mounted) {
               await _startRecitingFromAyah(
@@ -1200,6 +1191,57 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
             (v) => _reciteAutoResumeAfterCorrect = v),
         sw('انتقال يدوي بزر "التالية" بعد كل آية', _reciteManualNextAfterAyah,
             (v) => _reciteManualNextAfterAyah = v),
+        const SizedBox(height: 10),
+        Material(
+          color: isDark ? const Color(0xFF102A27) : const Color(0xFFECFDF5),
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () {
+              Navigator.pop(ctx);
+              _openOfflineCorrectionAudioSheet(primary);
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: teal.withOpacity(0.32)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.download_for_offline_rounded, color: teal, size: 21),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'تحميل صوت التصحيح والتلقين أوفلاين',
+                          style: AppTheme.resolveFontStyle(
+                            widget.fontFamily,
+                            fontSize: 12.6,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white : const Color(0xFF064E3B),
+                          ),
+                        ),
+                        Text(
+                          _ayahOfflineDownloading
+                              ? 'جاري التحميل: ${_toArabicDigits(_ayahOfflineDoneCount)}/${_toArabicDigits(_ayahOfflineTotalCount)} آية'
+                              : 'اختر الشيخ + جزء (١–٣٠) أو سورة (١–١١٤) بحجم خفيف',
+                          style: TextStyle(fontSize: 10.9, color: sub),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_left_rounded, color: teal, size: 20),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        sw('الناطق الصوتي أوفلاين عند الخطأ (TTS بديل بدون نت)', _reciteOfflineTtsFallback,
+            (v) => _reciteOfflineTtsFallback = v),
         sw('تلميح بالحرف الأول للكلمات المخفية', _reciteHintFirstLetter,
             (v) => _reciteHintFirstLetter = v),
         sw('وضع التسهيل المتسامح مع المدود والوقفات', _reciteLenientMode,
