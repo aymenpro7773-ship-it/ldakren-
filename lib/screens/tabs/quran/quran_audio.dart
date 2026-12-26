@@ -2892,11 +2892,7 @@ extension _QuranAudioExt on _QuranScreenState {
                                             if (val == null) return;
                                             setSheetState(() => selectedReciterId = val);
                                             _applyState(() => _reciteReplyReciterId = val);
-                                            unawaited(() async {
-                                      final p = _prefs ?? await SharedPreferences.getInstance();
-                                      _prefs = p;
-                                      await p.setBool(_prefOfflineTtsFallbackLocal, v);
-                                    }());
+                                            unawaited(_persistRecitePrefs());
                                           },
                                   ),
                                 ),
