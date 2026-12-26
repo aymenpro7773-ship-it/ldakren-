@@ -584,13 +584,23 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
             style: TextStyle(fontSize: 11, color: sub),
           ),
           trailing: Icon(Icons.chevron_left_rounded, color: sub),
-          onTap: () {
+          onTap: () async {
             Navigator.pop(ctx);
-            _startRecitingFromAyah(
-              targetStartAyah,
-              resetProgress: true,
-              autoStartListen: true,
-            );
+            var target = targetStartAyah;
+            if (target == null) {
+              await _ensurePageLoaded(_currentPage);
+              target = _firstAyahOfSurahOnPage(
+                _pageMemoryCache[_currentPage],
+                selectedSurahNum,
+              );
+            }
+            if (target != null && mounted) {
+              await _startRecitingFromAyah(
+                target,
+                resetProgress: true,
+                autoStartListen: true,
+              );
+            }
           },
         ),
       ],
