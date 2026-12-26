@@ -1,4 +1,4 @@
-name: Build Android (AAB + APK) & iOS
+name: Build Android (AAB + Split APKs) & iOS
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build_android:
-    name: Android Play Store (AAB) & Universal APK (arm64 + armv7)
+    name: Android Play Store (AAB) & Split APKs (arm64 + armv7)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -160,7 +160,7 @@ jobs:
             git push origin "HEAD:$branch_name" || echo "Push skipped (check repository workflow permissions)"
           fi
 
-      - name: Verify dependencies, patch record_android if needed, and build arm64 + armeabi-v7a
+      - name: Verify dependencies, patch record_android if needed, and build AAB + split APKs
         run: |
           flutter pub get
           python3 - <<'EOF'
@@ -184,27 +184,25 @@ jobs:
           EOF
           mkdir -p build/app/outputs/symbols
           flutter build appbundle --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build appbundle --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
-          flutter build apk --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build apk --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
+          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols || (sleep 10 && flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols)
           ls -lh build/app/outputs/bundle/release/*.aab build/app/outputs/flutter-apk/*.apk
 
-      - name: Verify both ABIs contain libflutter.so and libapp.so
+      - name: Verify both split APKs contain libflutter.so and libapp.so
         shell: bash
         run: |
           set -e
-          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
-          for req in \
-            "lib/arm64-v8a/libflutter.so" \
-            "lib/arm64-v8a/libapp.so" \
-            "lib/armeabi-v7a/libflutter.so" \
-            "lib/armeabi-v7a/libapp.so"; do
-            if ! unzip -l "$APK_PATH" | grep -q "$req"; then
-              echo "::error::Missing $req inside APK!"
-              exit 1
-            fi
-            echo "OK: $req"
+          ARM64_APK="build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
+          ARMV7_APK="build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk"
+          for req in "lib/arm64-v8a/libflutter.so" "lib/arm64-v8a/libapp.so"; do
+            unzip -l "$ARM64_APK" | grep -q "$req" || (echo "::error::Missing $req in $ARM64_APK"; exit 1)
+            echo "OK ($ARM64_APK): $req"
+          done
+          for req in "lib/armeabi-v7a/libflutter.so" "lib/armeabi-v7a/libapp.so"; do
+            unzip -l "$ARMV7_APK" | grep -q "$req" || (echo "::error::Missing $req in $ARMV7_APK"; exit 1)
+            echo "OK ($ARMV7_APK): $req"
           done
 
-      - name: Size breakdown (AAB, APK, assets, native .so)
+      - name: Size breakdown (AAB, split APKs, assets, native .so)
         shell: bash
         run: |
           echo "=== APK / AAB sizes ==="
@@ -241,11 +239,18 @@ jobs:
           path: build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
 
-      - name: Upload Universal APK Artifact (arm64 + armv7)
+      - name: Upload arm64 APK Artifact (modern phones)
         uses: actions/upload-artifact@v4
         with:
-          name: muslim-adhkar-universal-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: muslim-adhkar-arm64-apk
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          retention-days: 30
+
+      - name: Upload armeabi-v7a APK Artifact (older 32-bit phones)
+        uses: actions/upload-artifact@v4
+        with:
+          name: muslim-adhkar-armv7-apk
+          path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
           retention-days: 30
 
   build_ios:
