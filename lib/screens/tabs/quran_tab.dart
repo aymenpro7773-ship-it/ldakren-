@@ -201,6 +201,16 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   bool _reciteShowWhileListening = true;
   bool _reciteLenientMode = true;
   bool _reciteLessonDone = false;
+  // بديل الناطق الصوتي أوفلاين + تحميل صوت المصحّح والتلقين (آية بآية: جزء أو سورة)
+  bool _reciteOfflineTtsFallback = true;
+  bool _ayahOfflineDownloading = false;
+  bool _ayahOfflineCancel = false;
+  double _ayahOfflineProgress = 0.0;
+  int _ayahOfflineDoneCount = 0;
+  int _ayahOfflineTotalCount = 0;
+  String _ayahOfflineStatusMsg = '';
+  String? _ayahOfflineDirPath;
+  Map<String, int> _ayahOfflineReciterCounts = <String, int>{};
   int? _reciteLastPage;
   String? _reciteLastAyahKey;
   int? _reciteLastSurahNum;
@@ -331,6 +341,14 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         });
       }
     });
+    unawaited(
+      SharedPreferences.getInstance().then((p) {
+        final saved = p.getBool('quran_recite_offline_tts_fallback_v1');
+        if (saved != null && mounted) {
+          setState(() => _reciteOfflineTtsFallback = saved);
+        }
+      }).catchError((_) {}),
+    );
     _initStateAsync();
   }
 
@@ -369,6 +387,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         _reciteEngineState == _ReciteEngineState.talqeenPlaying;
     if (!_resumeAfterInterruption) _interruptedAt = DateTime.now();
     _isAppForeground = false;
+    unawaited(_stopOfflineTts());
     _pauseRecitingOnLeave(updateUi: true);
     _resumeAfterInterruption = wasActive && _isReciteMode;
   }
@@ -399,6 +418,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     _ayahCompleteSub?.cancel();
     _surahAudioSub?.cancel();
     unawaited(OfflineQuranAsrService.instance.stopListening());
+    unawaited(_stopOfflineTts());
     unawaited(_speech.cancel());
     _ayahPlayer.dispose();
     for (final rec in _ayahRecognizers.values) {
