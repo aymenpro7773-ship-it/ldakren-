@@ -1,11 +1,15 @@
-
 package com.example.muslim_adhkar
 
+import android.app.Activity
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,6 +31,451 @@ data class PrayerAlarmEntry(
     val hour: Int,
     val minute: Int
 )
+
+object OemPowerHelper {
+    private fun brandBlob(): String {
+        return "${Build.MANUFACTURER} ${Build.BRAND} ${Build.MODEL}".lowercase(Locale.US)
+    }
+
+    fun isXiaomiFamily(): Boolean {
+        val b = brandBlob()
+        return b.contains("xiaomi") || b.contains("redmi") || b.contains("poco") || b.contains("blackshark")
+    }
+
+    fun isOppoRealmeOnePlus(): Boolean {
+        val b = brandBlob()
+        return b.contains("oppo") || b.contains("realme") || b.contains("oneplus")
+    }
+
+    fun isVivoFamily(): Boolean {
+        val b = brandBlob()
+        return b.contains("vivo") || b.contains("iqoo")
+    }
+
+    fun isHuaweiOrHonor(): Boolean {
+        val b = brandBlob()
+        return b.contains("huawei") || b.contains("honor")
+    }
+
+    fun isTranssionFamily(): Boolean {
+        val b = brandBlob()
+        return b.contains("tecno") || b.contains("infinix") || b.contains("itel")
+    }
+
+    fun isAggressiveOem(): Boolean {
+        val b = brandBlob()
+        return isXiaomiFamily() ||
+            isOppoRealmeOnePlus() ||
+            isVivoFamily() ||
+            isHuaweiOrHonor() ||
+            isTranssionFamily() ||
+            b.contains("meizu") ||
+            b.contains("asus") ||
+            b.contains("letv") ||
+            b.contains("leeco") ||
+            b.contains("lenovo")
+    }
+
+    private fun canResolve(context: Context, intent: Intent): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.queryIntentActivities(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                ).isNotEmpty()
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.queryIntentActivities(
+                    intent,
+                    PackageManager.MATCH_DEFAULT_ONLY
+                ).isNotEmpty()
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun tryStartIntents(context: Context, intents: List<Intent>): Boolean {
+        for (intent in intents) {
+            try {
+                if (context !is Activity) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (canResolve(context, intent)) {
+                    context.startActivity(intent)
+                    return true
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
+
+    private fun openAppDetailsFallback(context: Context): Boolean {
+        return try {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            )
+            if (context !is Activity) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun openAutostartSettings(context: Context): Boolean {
+        val pkg = context.packageName
+        val candidates = mutableListOf<Intent>()
+
+        if (isXiaomiFamily()) {
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.miui.securitycenter",
+                        "com.miui.permcenter.autostart.AutoStartManagementActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent("miui.intent.action.OP_AUTO_START").addCategory(Intent.CATEGORY_DEFAULT)
+            )
+        }
+
+        if (isOppoRealmeOnePlus()) {
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.coloros.safecenter",
+                        "com.coloros.safecenter.permission.startup.StartupAppListActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.coloros.safecenter",
+                        "com.coloros.safecenter.startupapp.StartupAppListActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.oplus.safecenter",
+                        "com.oplus.safecenter.permission.startup.StartupAppListActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.oppo.safe",
+                        "com.oppo.safe.permission.startup.StartupAppListActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.oneplus.security",
+                        "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"
+                    )
+                )
+            )
+        }
+
+        if (isVivoFamily()) {
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.vivo.permissionmanager",
+                        "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.iqoo.secure",
+                        "com.iqoo.secure.ui.phoneoptimize.BgStartUpManagerActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.iqoo.secure",
+                        "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.vivo.permissionmanager",
+                        "com.vivo.permissionmanager.activity.PurviewTabActivity"
+                    )
+                )
+            )
+        }
+
+        if (isHuaweiOrHonor()) {
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.huawei.systemmanager",
+                        "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.huawei.systemmanager",
+                        "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.huawei.systemmanager",
+                        "com.huawei.systemmanager.optimize.process.ProtectActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.hihonor.systemmanager",
+                        "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.hihonor.systemmanager",
+                        "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
+                    )
+                )
+            )
+        }
+
+        if (isTranssionFamily()) {
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.transsion.phonemaster",
+                        "com.cyin.himgr.autostart.AutoStartActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.transsion.powercenter",
+                        "com.transsion.powercenter.autostart.AutoStartActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.itel.phonemaster",
+                        "com.cyin.himgr.autostart.AutoStartActivity"
+                    )
+                )
+            )
+        }
+
+        candidates.add(
+            Intent().setComponent(
+                ComponentName(
+                    "com.asus.mobilemanager",
+                    "com.asus.mobilemanager.autostart.AutoStartActivity"
+                )
+            )
+        )
+        candidates.add(
+            Intent().setComponent(
+                ComponentName(
+                    "com.letv.android.letvsafe",
+                    "com.letv.android.letvsafe.AutobootManageActivity"
+                )
+            )
+        )
+        candidates.add(
+            Intent("com.meizu.safe.security.SHOW_APPSEC")
+                .addCategory(Intent.CATEGORY_DEFAULT)
+                .putExtra("packageName", pkg)
+        )
+
+        if (tryStartIntents(context, candidates)) return true
+        return openAppDetailsFallback(context)
+    }
+
+    fun openOemBatterySettings(context: Context): Boolean {
+        val pkg = context.packageName
+        val appLabel = try {
+            context.applicationInfo.loadLabel(context.packageManager).toString()
+        } catch (_: Exception) {
+            "أذكاري"
+        }
+
+        val candidates = mutableListOf<Intent>()
+
+        if (isXiaomiFamily()) {
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.miui.powerkeeper",
+                        "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"
+                    )
+                ).apply {
+                    putExtra("package_name", pkg)
+                    putExtra("package_label", appLabel)
+                }
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.miui.powerkeeper",
+                        "com.miui.powerkeeper.ui.HiddenAppsContainerManagementActivity"
+                    )
+                )
+            )
+        }
+
+        if (isOppoRealmeOnePlus()) {
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.oplus.battery",
+                        "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.coloros.oppoguardelf",
+                        "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.coloros.oppoguardelf",
+                        "com.coloros.powermanager.fuelgaue.PowerConsumptionActivity"
+                    )
+                )
+            )
+        }
+
+        if (isVivoFamily()) {
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.vivo.abe",
+                        "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity"
+                    )
+                )
+            )
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.iqoo.powersaving",
+                        "com.iqoo.powersaving.PowerSavingManagerActivity"
+                    )
+                )
+            )
+        }
+
+        if (isHuaweiOrHonor()) {
+            if (openAutostartSettings(context)) return true
+        }
+
+        if (tryStartIntents(context, candidates)) return true
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                val intent = Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$pkg")
+                )
+                if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+
+        return openAppDetailsFallback(context)
+    }
+
+    fun openOemLockscreenSettings(context: Context): Boolean {
+        val pkg = context.packageName
+        val candidates = mutableListOf<Intent>()
+
+        if (isXiaomiFamily()) {
+            candidates.add(
+                Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                    setClassName(
+                        "com.miui.securitycenter",
+                        "com.miui.permcenter.permissions.PermissionsEditorActivity"
+                    )
+                    putExtra("extra_pkgname", pkg)
+                }
+            )
+            candidates.add(
+                Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                    setClassName(
+                        "com.miui.securitycenter",
+                        "com.miui.permcenter.permissions.AppPermissionsEditorActivity"
+                    )
+                    putExtra("extra_pkgname", pkg)
+                }
+            )
+        }
+
+        if (isOppoRealmeOnePlus()) {
+            candidates.add(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.coloros.safecenter",
+                        "com.coloros.safecenter.permission.floatwindow.FloatWindowListActivity"
+                    )
+                )
+            )
+        }
+
+        if (tryStartIntents(context, candidates)) return true
+        return openAppDetailsFallback(context)
+    }
+
+    fun getDeviceInfoMap(context: Context): Map<String, Any> {
+        return mapOf(
+            "manufacturer" to Build.MANUFACTURER,
+            "brand" to Build.BRAND,
+            "model" to Build.MODEL,
+            "isAggressiveOem" to isAggressiveOem(),
+            "isXiaomi" to isXiaomiFamily(),
+            "isOppoRealme" to isOppoRealmeOnePlus(),
+            "isVivo" to isVivoFamily(),
+            "isHuaweiOrHonor" to isHuaweiOrHonor(),
+            "isTranssion" to isTranssionFamily(),
+            "keepAliveEnabled" to AdhanScheduler.isKeepAliveEnabled(context),
+            "keepAliveServiceDeclared" to AdhanKeepAliveService.isServiceDeclared(context),
+            "keepAliveRunning" to AdhanKeepAliveService.isRunningNow
+        )
+    }
+}
 
 object AdhanScheduler {
 
@@ -54,6 +503,7 @@ object AdhanScheduler {
     private const val FLUTTER_ONLINE_CACHE_KEY = "flutter.azkari_online_prayer_cache_v1"
     private const val FLUTTER_METHOD_KEY = "flutter.azkari_prayer_calc_method_v1"
     private const val FLUTTER_LOCATION_KEY = "flutter.azkari_user_location_v1"
+    private const val FLUTTER_KEEP_ALIVE_KEY = "flutter.azkari_adhan_keep_alive_mode_v1"
 
     const val EXTRA_PRAYER_NAME = "extra_prayer_name"
     const val EXTRA_PRAYER_HOUR = "extra_prayer_hour"
@@ -67,7 +517,11 @@ object AdhanScheduler {
         "com.example.muslim_adhkar.ACTION_PRE_ADHAN_5MIN_"
     private const val PRE_ADHAN_LEAD_MS = 5 * 60_000L
     private const val PRE_ADHAN_REQUEST_BASE = 7600
-    private const val DAYS_AHEAD = 30
+
+    private const val NON_OEM_DAYS_AHEAD = 30
+    private const val AGGRESSIVE_OEM_DAYS_AHEAD = 5
+    private const val HUAWEI_HONOR_DAYS_AHEAD = 2
+    private const val AGGRESSIVE_PRE_ADHAN_DAYS_AHEAD = 2
     private const val SLOT_MOD = 31
 
     val FIVE_PRAYERS = listOf(
@@ -78,6 +532,22 @@ object AdhanScheduler {
         "العشاء"
     )
 
+    private fun mainDaysAhead(): Int {
+        return when {
+            OemPowerHelper.isHuaweiOrHonor() -> HUAWEI_HONOR_DAYS_AHEAD
+            OemPowerHelper.isAggressiveOem() -> AGGRESSIVE_OEM_DAYS_AHEAD
+            else -> NON_OEM_DAYS_AHEAD
+        }
+    }
+
+    private fun preAdhanDaysAhead(): Int {
+        return if (OemPowerHelper.isAggressiveOem()) {
+            AGGRESSIVE_PRE_ADHAN_DAYS_AHEAD
+        } else {
+            NON_OEM_DAYS_AHEAD
+        }
+    }
+
     private fun prayerIndex(name: String): Int {
         val idx = FIVE_PRAYERS.indexOf(name)
         return if (idx >= 0) idx else 99
@@ -85,8 +555,8 @@ object AdhanScheduler {
 
     private fun isValidPrayer(prayer: PrayerAlarmEntry): Boolean {
         return prayer.name in FIVE_PRAYERS &&
-                prayer.hour in 0..23 &&
-                prayer.minute in 0..59
+            prayer.hour in 0..23 &&
+            prayer.minute in 0..59
     }
 
     private fun slotForCalendar(date: Calendar): Int {
@@ -102,6 +572,30 @@ object AdhanScheduler {
         } catch (_: Exception) {
             false
         }
+    }
+
+    fun isKeepAliveEnabled(context: Context): Boolean {
+        return try {
+            val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+            if (flutterPrefs.contains(FLUTTER_KEEP_ALIVE_KEY)) {
+                flutterPrefs.getBoolean(FLUTTER_KEEP_ALIVE_KEY, OemPowerHelper.isAggressiveOem())
+            } else {
+                OemPowerHelper.isAggressiveOem()
+            }
+        } catch (_: Exception) {
+            OemPowerHelper.isAggressiveOem()
+        }
+    }
+
+    fun setKeepAliveEnabled(context: Context, enabled: Boolean) {
+        try {
+            context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(FLUTTER_KEEP_ALIVE_KEY, enabled)
+                .apply()
+        } catch (_: Exception) {
+        }
+        AdhanKeepAliveService.syncState(context)
     }
 
     fun isMasterEnabled(context: Context): Boolean {
@@ -239,12 +733,12 @@ object AdhanScheduler {
         context: Context,
         prayers: List<PrayerAlarmEntry>
     ) {
-        val jsonArray = org.json.JSONArray()
+        val jsonArray = JSONArray()
 
         for (prayer in prayers) {
             if (!isValidPrayer(prayer)) continue
 
-            val obj = org.json.JSONObject()
+            val obj = JSONObject()
 
             obj.put("name", prayer.name)
             obj.put("hour", prayer.hour)
@@ -308,7 +802,7 @@ object AdhanScheduler {
             "karachi" -> Triple(18.0, 18.0, 0)
             "isna" -> Triple(15.0, 15.0, 0)
             "turkey" -> Triple(18.0, 17.0, 0)
-            else -> Triple(18.0, 17.0, 0) // mwl
+            else -> Triple(18.0, 17.0, 0)
         }
     }
 
@@ -550,8 +1044,8 @@ object AdhanScheduler {
         val validFive = FIVE_PRAYERS.mapNotNull { name ->
             prayers.firstOrNull {
                 it.name == name &&
-                        it.hour in 0..23 &&
-                        it.minute in 0..59
+                    it.hour in 0..23 &&
+                    it.minute in 0..59
             }
         }
 
@@ -587,11 +1081,11 @@ object AdhanScheduler {
 
         val nowMs = System.currentTimeMillis()
         if (!force && lastScheduleSigMem == signature && (nowMs - lastScheduleAtMs) in 0L until RAPID_DUP_WINDOW_MS) {
+            AdhanKeepAliveService.syncState(context)
             Log.d(TAG, "Skipping rapid duplicate scheduleAll")
             return
         }
 
-        // حفظ المواقيت الأساسية فوراً لضمان قراءتها بعد إعادة التشغيل أو تغيير الوقت
         savePrayers(
             context,
             validFive
@@ -609,15 +1103,12 @@ object AdhanScheduler {
             return
         }
 
-        // إلغاء الصلوات المعطّلة فقط؛ الصلوات المفعّلة يتم تحديث خاناتها مباشرة بـ FLAG_UPDATE_CURRENT
-        // لتجنّب وجود أي لحظة يختفي فيها المنبّه أو يحدث سباق مع AlarmManager
         for (disabledName in disabledPrayers) {
             if (disabledName in FIVE_PRAYERS) {
                 cancelPrayer(context, disabledName)
             }
         }
 
-        // قراءة الكاش والموقع مرة واحدة فقط لتحسين سرعة الفتح
         val cachedDaysObj: JSONObject? = if (!manualMode) {
             val cacheRaw = flutterPrefs.getString(FLUTTER_ONLINE_CACHE_KEY, null)
             if (!cacheRaw.isNullOrBlank()) {
@@ -662,13 +1153,22 @@ object AdhanScheduler {
             } else null
         }
 
+        val daysWindow = mainDaysAhead()
+        val preAdhanWindow = preAdhanDaysAhead()
         val scheduledDaySlots = mutableSetOf<Int>()
+        val preAdhanDaySlots = mutableSetOf<Int>()
 
-        for (dayOffset in 0 until DAYS_AHEAD) {
+        for (dayOffset in 0 until daysWindow) {
             val targetDate = (now.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_YEAR, dayOffset)
             }
-            scheduledDaySlots.add(slotForCalendar(targetDate))
+            val slot = slotForCalendar(targetDate)
+            scheduledDaySlots.add(slot)
+            val includePreAdhan = dayOffset < preAdhanWindow
+            if (includePreAdhan) {
+                preAdhanDaySlots.add(slot)
+            }
+
             val dayPrayers = when {
                 dayOffset == 0 -> validFive
                 manualMode -> validFive
@@ -703,37 +1203,42 @@ object AdhanScheduler {
                     cachedShowIntent = showIntent,
                     prayer = prayer,
                     date = targetDate,
-                    now = now
+                    now = now,
+                    schedulePreAdhan = includePreAdhan
                 )
             }
         }
 
-        // إزالة أي خانات قديمة خارج نافذة الـ 30 يوماً (إن وُجدت)
         for (unusedSlot in 0 until SLOT_MOD) {
-            if (unusedSlot in scheduledDaySlots) continue
-            for (index in FIVE_PRAYERS.indices) {
-                val pi = buildCancellationPendingIntent(
-                    context,
-                    actionName = "${ACTION_PREFIX}${unusedSlot}_$index",
-                    requestCode = 7100 + (unusedSlot * 10) + index
-                )
-                if (pi != null) {
-                    try {
-                        alarmManager.cancel(pi)
-                        pi.cancel()
-                    } catch (_: Exception) {
+            if (unusedSlot !in scheduledDaySlots) {
+                for (index in FIVE_PRAYERS.indices) {
+                    val pi = buildCancellationPendingIntent(
+                        context,
+                        actionName = "${ACTION_PREFIX}${unusedSlot}_$index",
+                        requestCode = 7100 + (unusedSlot * 10) + index
+                    )
+                    if (pi != null) {
+                        try {
+                            alarmManager.cancel(pi)
+                            pi.cancel()
+                        } catch (_: Exception) {
+                        }
                     }
                 }
-                val prePi = buildCancellationPendingIntent(
-                    context,
-                    actionName = "${PRE_ADHAN_ACTION_PREFIX}${unusedSlot}_$index",
-                    requestCode = PRE_ADHAN_REQUEST_BASE + (unusedSlot * 10) + index
-                )
-                if (prePi != null) {
-                    try {
-                        alarmManager.cancel(prePi)
-                        prePi.cancel()
-                    } catch (_: Exception) {
+            }
+            if (unusedSlot !in preAdhanDaySlots) {
+                for (index in FIVE_PRAYERS.indices) {
+                    val prePi = buildCancellationPendingIntent(
+                        context,
+                        actionName = "${PRE_ADHAN_ACTION_PREFIX}${unusedSlot}_$index",
+                        requestCode = PRE_ADHAN_REQUEST_BASE + (unusedSlot * 10) + index
+                    )
+                    if (prePi != null) {
+                        try {
+                            alarmManager.cancel(prePi)
+                            prePi.cancel()
+                        } catch (_: Exception) {
+                        }
                     }
                 }
             }
@@ -742,9 +1247,11 @@ object AdhanScheduler {
         lastScheduleSigMem = signature
         lastScheduleAtMs = nowMs
         nativePrefs.edit().putString(LAST_SCHEDULE_SIG_KEY, signature).apply()
+        AdhanKeepAliveService.syncState(context)
+
         Log.i(
             TAG,
-            "All prayer alarms scheduled for $DAYS_AHEAD days (force=$force, manual=$manualMode)"
+            "All prayer alarms scheduled for $daysWindow days (preAdhan=$preAdhanWindow, force=$force, manual=$manualMode)"
         )
     }
 
@@ -773,7 +1280,8 @@ object AdhanScheduler {
         cachedShowIntent: PendingIntent?,
         prayer: PrayerAlarmEntry,
         date: Calendar,
-        now: Calendar
+        now: Calendar,
+        schedulePreAdhan: Boolean = true
     ) {
         if (!isValidPrayer(prayer)) return
 
@@ -804,14 +1312,16 @@ object AdhanScheduler {
             slot = slot,
             triggerAtMillis = target.timeInMillis
         )
-        schedulePreAdhan5MinFast(
-            context = context,
-            alarmManager = alarmManager,
-            prayer = prayer,
-            slot = slot,
-            adhanTriggerAtMillis = target.timeInMillis,
-            nowMillis = now.timeInMillis
-        )
+        if (schedulePreAdhan) {
+            schedulePreAdhan5MinFast(
+                context = context,
+                alarmManager = alarmManager,
+                prayer = prayer,
+                slot = slot,
+                adhanTriggerAtMillis = target.timeInMillis,
+                nowMillis = now.timeInMillis
+            )
+        }
     }
 
     private fun setAlarmForSlotFast(
@@ -877,7 +1387,8 @@ object AdhanScheduler {
         context: Context,
         prayer: PrayerAlarmEntry,
         date: Calendar,
-        now: Calendar = Calendar.getInstance()
+        now: Calendar = Calendar.getInstance(),
+        schedulePreAdhan: Boolean = true
     ) {
         if (!isValidPrayer(prayer)) return
         if (!isMasterEnabled(context) || !isPrayerEnabled(context, prayer.name)) return
@@ -907,16 +1418,18 @@ object AdhanScheduler {
             slot,
             target.timeInMillis
         )
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-        if (alarmManager != null) {
-            schedulePreAdhan5MinFast(
-                context = context,
-                alarmManager = alarmManager,
-                prayer = prayer,
-                slot = slot,
-                adhanTriggerAtMillis = target.timeInMillis,
-                nowMillis = now.timeInMillis
-            )
+        if (schedulePreAdhan) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            if (alarmManager != null) {
+                schedulePreAdhan5MinFast(
+                    context = context,
+                    alarmManager = alarmManager,
+                    prayer = prayer,
+                    slot = slot,
+                    adhanTriggerAtMillis = target.timeInMillis,
+                    nowMillis = now.timeInMillis
+                )
+            }
         }
     }
 
@@ -930,7 +1443,6 @@ object AdhanScheduler {
                 TAG,
                 "Invalid prayer entry: ${prayer.name}"
             )
-
             return
         }
 
@@ -955,7 +1467,7 @@ object AdhanScheduler {
             }
         }
 
-        schedulePrayerForDate(context, prayer, targetDate, now)
+        schedulePrayerForDate(context, prayer, targetDate, now, schedulePreAdhan = true)
     }
 
     @Synchronized
@@ -972,7 +1484,6 @@ object AdhanScheduler {
                 TAG,
                 "Invalid next day prayer time: $prayerName"
             )
-
             return
         }
 
@@ -983,15 +1494,16 @@ object AdhanScheduler {
                 context,
                 prayerName
             )
-
             return
         }
 
         val now = Calendar.getInstance()
         val manualMode = isManualModeEnabled(context)
+        val daysWindow = mainDaysAhead()
+        val preAdhanWindow = preAdhanDaysAhead()
 
-        // تثبيت اليوم التالي وإضافة اليوم الثلاثين للحفاظ على نافذة 30 يوماً متواصلة
-        for (offset in listOf(1, DAYS_AHEAD)) {
+        val offsets = listOf(1, daysWindow).distinct()
+        for (offset in offsets) {
             val targetDate = Calendar.getInstance().apply {
                 add(Calendar.DAY_OF_YEAR, offset)
             }
@@ -1002,12 +1514,18 @@ object AdhanScheduler {
                     .firstOrNull { it.name == prayerName }
                     ?: PrayerAlarmEntry(prayerName, hour, minute)
             }
-            schedulePrayerForDate(context, resolvedEntry, targetDate, now)
+            schedulePrayerForDate(
+                context = context,
+                prayer = resolvedEntry,
+                date = targetDate,
+                now = now,
+                schedulePreAdhan = (offset < preAdhanWindow)
+            )
         }
 
         Log.d(
             TAG,
-            "Rolling 30-day window updated for $prayerName"
+            "Rolling $daysWindow-day window updated for $prayerName"
         )
     }
 
@@ -1019,7 +1537,7 @@ object AdhanScheduler {
     ) {
         val alarmManager =
             context.getSystemService(Context.ALARM_SERVICE)
-                    as? AlarmManager ?: return
+                as? AlarmManager ?: return
 
         val pendingIntent = buildPendingIntent(
             context,
@@ -1085,7 +1603,6 @@ object AdhanScheduler {
                 TAG,
                 "Scheduled ${prayer.name} slot=$slot at $formattedTime -> $triggerAtMillis"
             )
-
         } catch (e: SecurityException) {
             Log.w(
                 TAG,
@@ -1099,7 +1616,6 @@ object AdhanScheduler {
                     triggerAtMillis,
                     pendingIntent
                 )
-
             } catch (inner: Exception) {
                 Log.e(
                     TAG,
@@ -1107,7 +1623,6 @@ object AdhanScheduler {
                     inner
                 )
             }
-
         } catch (e: Exception) {
             Log.e(
                 TAG,
@@ -1125,11 +1640,10 @@ object AdhanScheduler {
 
         val alarmManager =
             context.getSystemService(Context.ALARM_SERVICE)
-                    as? AlarmManager ?: return
+                as? AlarmManager ?: return
 
         val index = prayerIndex(prayerName)
 
-        // إلغاء جميع خانات الـ 31 يوماً لهذه الصلاة + تنبيه ما قبل الأذان + الخانة القديمة إن وُجدت
         for (slot in 0 until SLOT_MOD) {
             val pi = buildCancellationPendingIntent(
                 context,
@@ -1198,6 +1712,7 @@ object AdhanScheduler {
 
         val intent = Intent(context, AdhanAlarmReceiver::class.java).apply {
             action = actionName
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND or Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
             putExtra(EXTRA_PRAYER_NAME, prayer.name)
             putExtra(EXTRA_PRAYER_HOUR, prayer.hour)
             putExtra(EXTRA_PRAYER_MINUTE, prayer.minute)
@@ -1265,6 +1780,7 @@ object AdhanScheduler {
                 .apply()
         } catch (_: Exception) {
         }
+        AdhanKeepAliveService.stop(context)
 
         Log.d(
             TAG,
@@ -1284,6 +1800,7 @@ object AdhanScheduler {
             AdhanAlarmReceiver::class.java
         ).apply {
             action = "${ACTION_PREFIX}${slot}_$index"
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND or Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
 
             putExtra(
                 EXTRA_PRAYER_NAME,
@@ -1308,7 +1825,7 @@ object AdhanScheduler {
 
         val flags =
             PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_IMMUTABLE
 
         return PendingIntent.getBroadcast(
             context,
@@ -1332,7 +1849,7 @@ object AdhanScheduler {
 
         val flags =
             PendingIntent.FLAG_NO_CREATE or
-                    PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_IMMUTABLE
 
         return PendingIntent.getBroadcast(
             context,
