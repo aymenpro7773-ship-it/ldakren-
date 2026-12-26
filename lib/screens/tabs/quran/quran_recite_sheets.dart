@@ -1203,4 +1203,4 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
       ],
     );
   }
-
+}
