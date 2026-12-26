@@ -2451,11 +2451,35 @@ extension _QuranAudioExt on _QuranScreenState {
     } catch (_) {}
   }
 
-  Future<bool> _isOfflineTtsAvailable() async {
+  Future<bool> _isOfflineTtsAvailable({bool force = false}) async {
     if (!Platform.isAndroid) return false;
     try {
       final res = await _QuranScreenState._screenWakeChannel
-          .invokeMethod<bool>('isOfflineTtsAvailable');
+          .invokeMethod<bool>('isOfflineTtsAvailable', <String, dynamic>{
+        'force': force,
+      });
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _openOfflineTtsSettings() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final res = await _QuranScreenState._screenWakeChannel
+          .invokeMethod<bool>('openOfflineTtsSettings');
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _installOfflineTtsVoice() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final res = await _QuranScreenState._screenWakeChannel
+          .invokeMethod<bool>('installOfflineTtsVoice');
       return res == true;
     } catch (_) {
       return false;
@@ -2685,6 +2709,9 @@ extension _QuranAudioExt on _QuranScreenState {
     int selectedJuz = _juzForPage(_currentPage);
     int selectedSurah = _surahForPage(_currentPage, _pageMemoryCache[_currentPage]).number;
     bool? ttsAvailable;
+    bool ttsChecking = false;
+    bool ttsTesting = false;
+    _TtsSheetResumeObserver? ttsResumeObserver;
     bool initialized = false;
 
     String bitrateBadge(_QuranReciter r) {
@@ -2723,9 +2750,19 @@ extension _QuranAudioExt on _QuranScreenState {
                 unawaited(_scanOfflineAyahReciters().then((_) {
                   if (sheetCtx.mounted) setSheetState(() {});
                 }));
-                unawaited(_isOfflineTtsAvailable().then((ok) {
-                  if (sheetCtx.mounted) setSheetState(() => ttsAvailable = ok);
-                }));
+                void refreshTtsStatus({bool force = true}) {
+                  if (ttsChecking) return;
+                  ttsChecking = true;
+                  unawaited(_isOfflineTtsAvailable(force: force).then((ok) {
+                    ttsChecking = false;
+                    if (sheetCtx.mounted) setSheetState(() => ttsAvailable = ok);
+                  }));
+                }
+                ttsResumeObserver = _TtsSheetResumeObserver(() {
+                  if (sheetCtx.mounted) refreshTtsStatus(force: true);
+                });
+                WidgetsBinding.instance.addObserver(ttsResumeObserver!);
+                refreshTtsStatus(force: true);
               }
 
               final chosenReciter = ayahReciters.firstWhere(
@@ -2810,42 +2847,179 @@ extension _QuranAudioExt on _QuranScreenState {
                                         : sub.withOpacity(0.20),
                                   ),
                                 ),
-                                child: SwitchListTile.adaptive(
-                                  contentPadding: EdgeInsets.zero,
-                                  activeColor: teal,
-                                  secondary: Icon(
-                                    Icons.volume_up_rounded,
-                                    color: _reciteOfflineTtsFallback ? teal : sub,
-                                  ),
-                                  title: Text(
-                                    'الناطق الصوتي أوفلاين (بديل بدون نت)',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 13.0,
-                                      fontWeight: FontWeight.bold,
-                                      color: ink,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SwitchListTile.adaptive(
+                                      contentPadding: EdgeInsets.zero,
+                                      activeColor: teal,
+                                      secondary: Icon(
+                                        Icons.volume_up_rounded,
+                                        color: _reciteOfflineTtsFallback ? teal : sub,
+                                      ),
+                                      title: Text(
+                                        'الناطق الصوتي أوفلاين (بديل بدون نت)',
+                                        style: AppTheme.resolveFontStyle(
+                                          widget.fontFamily,
+                                          fontSize: 13.0,
+                                          fontWeight: FontWeight.bold,
+                                          color: ink,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        ttsAvailable == false
+                                            ? 'لم يُعثر على صوت عربي في محركات TTS بهاتفك — اضغط «تفعيل الصوت العربي» بالأسفل أو حمّل صوت الشيخ'
+                                            : (ttsAvailable == true
+                                                ? 'الصوت العربي جاهز ✓ ينطق الكلمة أو الآية عند الخطأ بدون نت'
+                                                : 'جاري فحص الصوت العربي في هاتفك...'),
+                                        style: AppTheme.resolveFontStyle(
+                                          widget.fontFamily,
+                                          fontSize: 11.0,
+                                          color: ttsAvailable == false
+                                              ? const Color(0xFFD97706)
+                                              : (ttsAvailable == true ? teal : sub),
+                                        ),
+                                      ),
+                                      value: _reciteOfflineTtsFallback,
+                                      onChanged: (v) {
+                                        _applyState(() => _reciteOfflineTtsFallback = v);
+                                        setSheetState(() {});
+                                        unawaited(() async {
+                                          final p = _prefs ?? await SharedPreferences.getInstance();
+                                          _prefs = p;
+                                          await p.setBool(_prefOfflineTtsFallbackLocal, v);
+                                        }());
+                                        if (v && ttsAvailable == false) {
+                                          unawaited(_openOfflineTtsSettings());
+                                        }
+                                      },
                                     ),
-                                  ),
-                                  subtitle: Text(
-                                    ttsAvailable == false
-                                        ? 'الصوت العربي غير مثبت في إعدادات TTS بهاتفك (حمّل صوت الشيخ بالأسفل أو فعّل الصوت العربي بالنظام)'
-                                        : 'ينطق الكلمة أو الآية تلقائياً عند الخطأ بدون نت وعدم تحميل السورة',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 11.0,
-                                      color: ttsAvailable == false ? const Color(0xFFD97706) : sub,
-                                    ),
-                                  ),
-                                  value: _reciteOfflineTtsFallback,
-                                  onChanged: (v) {
-                                    _applyState(() => _reciteOfflineTtsFallback = v);
-                                    setSheetState(() {});
-                                    unawaited(() async {
-                                      final p = _prefs ?? await SharedPreferences.getInstance();
-                                      _prefs = p;
-                                      await p.setBool(_prefOfflineTtsFallbackLocal, v);
-                                    }());
-                                  },
+                                    if (ttsAvailable == false) ...[
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: OutlinedButton.icon(
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: const Color(0xFFD97706),
+                                                side: const BorderSide(color: Color(0xFFD97706)),
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius: BorderRadius.circular(12),
+                                                ),
+                                              ),
+                                              onPressed: () async {
+                                                await _openOfflineTtsSettings();
+                                              },
+                                              icon: const Icon(Icons.settings_rounded, size: 16),
+                                              label: Text(
+                                                'تفعيل الصوت العربي',
+                                                style: AppTheme.resolveFontStyle(
+                                                  widget.fontFamily,
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: const Color(0xFFD97706),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          OutlinedButton.icon(
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor: teal,
+                                              side: BorderSide(color: teal.withOpacity(0.5)),
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 8,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(12),
+                                              ),
+                                            ),
+                                            onPressed: () async {
+                                              setSheetState(() => ttsAvailable = null);
+                                              final ok = await _isOfflineTtsAvailable(force: true);
+                                              if (sheetCtx.mounted) {
+                                                setSheetState(() => ttsAvailable = ok);
+                                              }
+                                            },
+                                            icon: const Icon(Icons.refresh_rounded, size: 16),
+                                            label: Text(
+                                              'تحقق',
+                                              style: AppTheme.resolveFontStyle(
+                                                widget.fontFamily,
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.bold,
+                                                color: teal,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Align(
+                                        alignment: AlignmentDirectional.centerStart,
+                                        child: TextButton.icon(
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                          ),
+                                          onPressed: () async {
+                                            await _installOfflineTtsVoice();
+                                          },
+                                          icon: Icon(Icons.download_rounded, size: 15, color: sub),
+                                          label: Text(
+                                            'تنزيل بيانات صوت Google العربية مباشرة',
+                                            style: AppTheme.resolveFontStyle(
+                                              widget.fontFamily,
+                                              fontSize: 10.8,
+                                              color: sub,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ] else if (ttsAvailable == true) ...[
+                                      Align(
+                                        alignment: AlignmentDirectional.centerStart,
+                                        child: TextButton.icon(
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                          ),
+                                          onPressed: ttsTesting
+                                              ? null
+                                              : () async {
+                                                  setSheetState(() => ttsTesting = true);
+                                                  await _speakOfflineTts(
+                                                    'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+                                                  );
+                                                  if (sheetCtx.mounted) {
+                                                    setSheetState(() => ttsTesting = false);
+                                                  }
+                                                },
+                                          icon: Icon(
+                                            ttsTesting ? Icons.graphic_eq_rounded : Icons.play_arrow_rounded,
+                                            size: 16,
+                                            color: teal,
+                                          ),
+                                          label: Text(
+                                            ttsTesting ? 'جاري التجربة...' : 'تجربة نطق الصوت العربي الآن',
+                                            style: AppTheme.resolveFontStyle(
+                                              widget.fontFamily,
+                                              fontSize: 11.2,
+                                              fontWeight: FontWeight.bold,
+                                              color: teal,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ),
                               const SizedBox(height: 12),
@@ -3201,7 +3375,26 @@ extension _QuranAudioExt on _QuranScreenState {
           ),
         );
       },
-    );
+    ).whenComplete(() {
+      final obs = ttsResumeObserver;
+      if (obs != null) {
+        WidgetsBinding.instance.removeObserver(obs);
+        ttsResumeObserver = null;
+      }
+      unawaited(_stopOfflineTts());
+    });
   }
 
+}
+
+class _TtsSheetResumeObserver with WidgetsBindingObserver {
+  _TtsSheetResumeObserver(this.onResumed);
+  final VoidCallback onResumed;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      onResumed();
+    }
+  }
 }
