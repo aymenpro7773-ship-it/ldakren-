@@ -39,8 +39,9 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         multiDexEnabled = true
+
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
@@ -75,7 +76,6 @@ android {
         jniLibs {
             useLegacyPackaging = true
             excludes += setOf(
-                "lib/armeabi-v7a/**",
                 "lib/x86/**",
                 "lib/x86_64/**"
             )
