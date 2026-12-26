@@ -501,11 +501,20 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "isOfflineTtsAvailable" -> {
-                    ensureOfflineTtsReady { ok ->
+                    val force = call.argument<Boolean>("force") ?: false
+                    ensureOfflineTtsReady(forceRefresh = force || !offlineTtsArabicSupported) { ok ->
                         runOnUiThread {
                             result.success(ok && offlineTtsArabicSupported)
                         }
                     }
+                }
+
+                "openOfflineTtsSettings" -> {
+                    result.success(openSystemTtsSettings())
+                }
+
+                "installOfflineTtsVoice" -> {
+                    result.success(openInstallTtsVoiceData())
                 }
 
                 "speakOfflineTts" -> {
@@ -1190,8 +1199,208 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun ensureOfflineTtsReady(onReady: (Boolean) -> Unit) {
-        if (offlineTtsReady) {
+    private fun openSystemTtsSettings(): Boolean {
+        val candidates = listOf(
+            Intent("com.android.settings.TTS_SETTINGS"),
+            Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA),
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        for (intent in candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
+
+    private fun openInstallTtsVoiceData(): Boolean {
+        val candidates = listOf(
+            Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).apply {
+                setPackage("com.google.android.tts")
+            },
+            Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA),
+            Intent("com.android.settings.TTS_SETTINGS"),
+        )
+        for (intent in candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return openSystemTtsSettings()
+    }
+
+    private fun trySelectArabicLocale(tts: TextToSpeech): Boolean {
+        val locales = listOf(
+            Locale("ar"),
+            Locale("ar", "SA"),
+            Locale("ar", "EG"),
+            Locale("ar", "AE"),
+        )
+        for (loc in locales) {
+            val res = try {
+                tts.setLanguage(loc)
+            } catch (_: Exception) {
+                TextToSpeech.LANG_NOT_SUPPORTED
+            }
+            if (res != TextToSpeech.LANG_MISSING_DATA &&
+                res != TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                return true
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            try {
+                val arabicVoice = tts.voices?.firstOrNull { v ->
+                    val lang = v.locale?.language?.lowercase(Locale.ROOT) ?: ""
+                    lang == "ar" && !v.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+                }
+                if (arabicVoice != null) {
+                    tts.voice = arabicVoice
+                    return true
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
+
+    private fun attachTtsListener(tts: TextToSpeech) {
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) {
+                resolvePendingTtsResult(true)
+            }
+            @Suppress("DEPRECATION")
+            override fun onError(utteranceId: String?) {
+                resolvePendingTtsResult(false)
+            }
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                resolvePendingTtsResult(false)
+            }
+        })
+    }
+
+    private fun finishOfflineTtsWaiters(ok: Boolean) {
+        offlineTtsInitInProgress = false
+        val waiters = offlineTtsWaiters.toList()
+        offlineTtsWaiters.clear()
+        waiters.forEach { it(ok) }
+    }
+
+    private fun tryInitOfflineTtsEngineQueue(
+        queue: MutableList<String?>,
+        firstAttempt: Boolean = false,
+        knownEngines: MutableList<String> = mutableListOf(),
+    ) {
+        if (queue.isEmpty()) {
+            offlineTtsReady = true
+            offlineTtsArabicSupported = false
+            finishOfflineTtsWaiters(offlineTts != null)
+            return
+        }
+        val pkg = queue.removeAt(0)
+        var candidate: TextToSpeech? = null
+        try {
+            val listener = TextToSpeech.OnInitListener { status ->
+                mainHandler.post {
+                    val tts = candidate
+                    if (status == TextToSpeech.SUCCESS && tts != null) {
+                        if (firstAttempt && knownEngines.isEmpty()) {
+                            try {
+                                val installed = tts.engines.mapNotNull { it.name }
+                                val prioritized = installed.sortedBy {
+                                    when (it) {
+                                        "com.google.android.tts" -> 0
+                                        else -> 1
+                                    }
+                                }
+                                knownEngines.addAll(prioritized)
+                                val currentDefault = try {
+                                    tts.defaultEngine
+                                } catch (_: Exception) {
+                                    null
+                                }
+                                for (eng in prioritized) {
+                                    if (eng != currentDefault && !queue.contains(eng)) {
+                                        queue.add(eng)
+                                    }
+                                }
+                            } catch (_: Exception) {
+                            }
+                        }
+
+                        if (trySelectArabicLocale(tts)) {
+                            if (offlineTts != null && offlineTts !== tts) {
+                                try {
+                                    offlineTts?.stop()
+                                    offlineTts?.shutdown()
+                                } catch (_: Exception) {
+                                }
+                            }
+                            offlineTts = tts
+                            attachTtsListener(tts)
+                            offlineTtsReady = true
+                            offlineTtsArabicSupported = true
+                            finishOfflineTtsWaiters(true)
+                            return@post
+                        }
+
+                        // هذا المحرك لا يدعم العربية: احتفظ به كمرجع فقط إن لم يوجد غيره وجرّب التالي
+                        if (offlineTts == null) {
+                            offlineTts = tts
+                            attachTtsListener(tts)
+                        } else {
+                            try {
+                                tts.stop()
+                                tts.shutdown()
+                            } catch (_: Exception) {
+                            }
+                        }
+                    } else {
+                        try {
+                            tts?.shutdown()
+                        } catch (_: Exception) {
+                        }
+                    }
+                    tryInitOfflineTtsEngineQueue(queue, firstAttempt = false, knownEngines = knownEngines)
+                }
+            }
+            candidate = if (pkg.isNullOrBlank()) {
+                TextToSpeech(applicationContext, listener)
+            } else {
+                TextToSpeech(applicationContext, listener, pkg)
+            }
+        } catch (_: Exception) {
+            try {
+                candidate?.shutdown()
+            } catch (_: Exception) {
+            }
+            tryInitOfflineTtsEngineQueue(queue, firstAttempt = false, knownEngines = knownEngines)
+        }
+    }
+
+    private fun ensureOfflineTtsReady(
+        forceRefresh: Boolean = false,
+        onReady: (Boolean) -> Unit,
+    ) {
+        if (forceRefresh && !offlineTtsInitInProgress && !offlineTtsArabicSupported) {
+            try {
+                offlineTts?.stop()
+                offlineTts?.shutdown()
+            } catch (_: Exception) {
+            }
+            offlineTts = null
+            offlineTtsReady = false
+            offlineTtsArabicSupported = false
+        }
+        if (offlineTtsReady && (!forceRefresh || offlineTtsArabicSupported)) {
             onReady(offlineTts != null)
             return
         }
@@ -1199,52 +1408,9 @@ class MainActivity : FlutterActivity() {
         if (offlineTtsInitInProgress) return
         offlineTtsInitInProgress = true
 
-        try {
-            offlineTts = TextToSpeech(applicationContext) { status ->
-                mainHandler.post {
-                    offlineTtsInitInProgress = false
-                    if (status == TextToSpeech.SUCCESS) {
-                        val tts = offlineTts
-                        val langRes = try {
-                            tts?.setLanguage(Locale("ar")) ?: TextToSpeech.LANG_NOT_SUPPORTED
-                        } catch (_: Exception) {
-                            TextToSpeech.LANG_NOT_SUPPORTED
-                        }
-                        offlineTtsArabicSupported =
-                            langRes != TextToSpeech.LANG_MISSING_DATA &&
-                                langRes != TextToSpeech.LANG_NOT_SUPPORTED
-                        offlineTtsReady = true
-                        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                            override fun onStart(utteranceId: String?) {}
-                            override fun onDone(utteranceId: String?) {
-                                resolvePendingTtsResult(true)
-                            }
-                            @Suppress("DEPRECATION")
-                            override fun onError(utteranceId: String?) {
-                                resolvePendingTtsResult(false)
-                            }
-                            override fun onError(utteranceId: String?, errorCode: Int) {
-                                resolvePendingTtsResult(false)
-                            }
-                        })
-                    } else {
-                        offlineTtsReady = false
-                        offlineTtsArabicSupported = false
-                    }
-                    val waiters = offlineTtsWaiters.toList()
-                    offlineTtsWaiters.clear()
-                    val ok = offlineTtsReady && offlineTts != null
-                    waiters.forEach { it(ok) }
-                }
-            }
-        } catch (_: Exception) {
-            offlineTtsInitInProgress = false
-            offlineTtsReady = false
-            offlineTtsArabicSupported = false
-            val waiters = offlineTtsWaiters.toList()
-            offlineTtsWaiters.clear()
-            waiters.forEach { it(false) }
-        }
+        // جرّب المحرك الافتراضي أولاً ثم انتقل تلقائياً لمحرك Google TTS وبقية المحركات المثبتة بحثاً عن العربية
+        val queue = mutableListOf<String?>(null, "com.google.android.tts")
+        tryInitOfflineTtsEngineQueue(queue, firstAttempt = true)
     }
 
     private fun speakOfflineArabic(
