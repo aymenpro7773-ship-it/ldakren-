@@ -1572,19 +1572,20 @@ extension _QuranAudioExt on _QuranScreenState {
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (ctx) {
-        VoidCallback? liveListener;
+        final sheetListeners = <VoidCallback>[];
         return Directionality(
           textDirection: TextDirection.rtl,
           child: StatefulBuilder(
             builder: (sheetCtx, setSheetState) {
               if (!loadedScan) {
                 loadedScan = true;
-                liveListener = () {
+                void onDownloadTick() {
                   if (sheetCtx.mounted) {
                     setSheetState(() {});
                   }
-                };
-                _downloadManagerListeners.add(liveListener!);
+                }
+                sheetListeners.add(onDownloadTick);
+                _downloadManagerListeners.add(onDownloadTick);
                 unawaited(
                   _ensureSurahDownloadsScanned().then((_) async {
                     final bytes = await _calculateOfflineSurahBytes();
@@ -2284,9 +2285,8 @@ extension _QuranAudioExt on _QuranScreenState {
         );
       },
     ).whenComplete(() {
-      final listener = liveListener;
-      if (listener != null) {
-        _downloadManagerListeners.remove(listener);
+      for (final cb in sheetListeners) {
+        _downloadManagerListeners.remove(cb);
       }
     });
   }
