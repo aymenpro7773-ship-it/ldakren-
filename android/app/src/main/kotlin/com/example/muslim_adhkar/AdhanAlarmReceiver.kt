@@ -33,19 +33,20 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         const val ACTION_TRIGGER_PLAY_ADHAN =
             "com.example.muslim_adhkar.TRIGGER_PLAY_ADHAN_FROM_NOTIF"
 
+        const val ACTION_RESTORE_AFTER_SWIPE =
+            "com.example.muslim_adhkar.RESTORE_ADHAN_AFTER_SWIPE"
+
         private const val TAG = "AdhanAlarmReceiver"
 
         private const val ALERT_CHANNEL_ID =
             "adhan_alert_actions_v2"
 
-        // قنوات احتياطية منفصلة حتى يتحدّث الصوت تلقائياً في Android 8+ عند إضافة res/raw/adhan_call.mp3 لاحقاً
         const val ALARM_FALLBACK_RAW_CHANNEL_ID =
             "adhan_alarm_fallback_raw_v4"
 
         const val ALARM_FALLBACK_TONE_CHANNEL_ID =
             "adhan_alarm_fallback_tone_v4"
 
-        // اسم متوافق مع أي مراجع قديمة
         const val ALARM_FALLBACK_CHANNEL_ID =
             ALARM_FALLBACK_RAW_CHANNEL_ID
 
@@ -67,11 +68,24 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         private const val FLUTTER_PREFS =
             "FlutterSharedPreferences"
 
-        // إذا تأخر التنبيه أكثر من 3 دقائق يُعرض إشعار "فات الأذان" مع زر تشغيل يدوي فقط.
-        // خلال 3 دقائق أو أقل يبقى المسار الطبيعي (بما في ذلك Samsung) دون تغيير.
         private const val MAX_AUTO_PLAY_DELAY_MINUTES = 3
 
         private const val PRE_ADHAN_STALE_AFTER_MINUTES = 5
+
+        fun triggerFromKeepAlive(
+            context: Context,
+            prayerName: String,
+            hour: Int,
+            minute: Int
+        ) {
+            val intent = Intent(context, AdhanAlarmReceiver::class.java).apply {
+                action = "com.example.muslim_adhkar.KEEP_ALIVE_TRIGGER_${prayerName.hashCode()}"
+                putExtra(AdhanScheduler.EXTRA_PRAYER_NAME, prayerName)
+                putExtra(AdhanScheduler.EXTRA_PRAYER_HOUR, hour)
+                putExtra(AdhanScheduler.EXTRA_PRAYER_MINUTE, minute)
+            }
+            AdhanAlarmReceiver().onReceive(context.applicationContext, intent)
+        }
 
         private fun parsePrayerTimePair(
             hour: Int,
@@ -92,12 +106,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             }
         }
 
-        /**
-         * يحسب الفارق الزمني بالدقائق (الوقت الحالي - وقت الصلاة) مع معالجة عبور منتصف الليل.
-         * يُرجع قيمة ضمن [-720, +719]:
-         * - موجبة تعني أن التنبيه وصل بعد موعد الصلاة.
-         * - سالبة تعني أنه وصل قبل موعد الصلاة.
-         */
         private fun computeSignedDelayMinutes(
             prayerHour: Int,
             prayerMinute: Int
@@ -146,9 +154,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             }
         }
 
-        /**
-         * إشعار احتياطي حازم يُستخدم فقط وفقط عند فشل بدء خدمة الأذان الأمامية.
-         */
         fun showAlarmFallbackNotification(
             context: Context,
             prayerName: String,
@@ -286,6 +291,19 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
 
                 if (launchIntent != null) {
                     builder.setContentIntent(launchIntent)
+                    try {
+                        val canFullScreen = if (Build.VERSION.SDK_INT >= 34) {
+                            (NotificationManager::class.java
+                                .getMethod("canUseFullScreenIntent")
+                                .invoke(manager) as? Boolean) ?: false
+                        } else {
+                            true
+                        }
+                        if (canFullScreen) {
+                            builder.setFullScreenIntent(launchIntent, true)
+                        }
+                    } catch (_: Exception) {
+                    }
                 }
 
                 manager.notify(ALERT_NOTIFICATION_ID, builder.build())
@@ -315,12 +333,28 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         if (intent.action == ACTION_TRIGGER_PLAY_ADHAN) {
             dismissPreAdhanAlert(context)
             cancelFallbackNotification(context)
+            AdhanPlaybackService.acquireHandoffWakeLock(context)
             startAdhanPlayback(
                 context,
                 intent.getStringExtra("prayer_name") ?: "الصلاة",
                 intent.getStringExtra("prayer_time") ?: "",
                 releaseSlotOnTotalFailure = false
             )
+            return
+        }
+
+        if (intent.action == ACTION_RESTORE_AFTER_SWIPE) {
+            val pendingResult = goAsync()
+            Thread {
+                try {
+                    AdhanScheduler.rescheduleSaved(context.applicationContext, force = true)
+                    AdhanKeepAliveService.syncState(context.applicationContext)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to restore after swipe", e)
+                } finally {
+                    pendingResult.finish()
+                }
+            }.start()
             return
         }
 
@@ -357,176 +391,154 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             intent.getStringExtra("prayer_time") ?: ""
         }
 
+        AdhanPlaybackService.acquireHandoffWakeLock(context)
+
+        var handoffTransferredToService = false
+        var claimedSlot = false
+
+        try {
+            val prefs = context.getSharedPreferences(
+                FLUTTER_PREFS,
+                Context.MODE_PRIVATE
+            )
+
+            if (!prefs.getBoolean(MASTER_KEY, true)) {
+                Log.d(TAG, "Adhan master disabled")
+                return
+            }
+
+            if (
+                isPrayerDisabled(
+                    prefs.getString(DISABLED_KEY, null),
+                    prayerName
+                )
+            ) {
+                Log.d(TAG, "$prayerName disabled in Flutter")
+                return
+            }
+
+            if (!AdhanScheduler.isPrayerEnabled(context, prayerName)) {
+                Log.d(TAG, "$prayerName native disabled")
+                return
+            }
+
+            dismissPreAdhanAlert(context)
+
+            val isFreshSlot = AdhanPlaybackService.claimPrayerSlotIfFresh(
+                context,
+                prayerName,
+                prayerTime
+            )
+            claimedSlot = isFreshSlot
+
+            if (isFreshSlot) {
+                val soundEnabled = prefs.getBoolean(AUDIO_KEY, true)
+                val parsedTime = parsePrayerTimePair(hour, minute, prayerTime)
+                val signedDelayMin = parsedTime?.let { (h, m) ->
+                    computeSignedDelayMinutes(h, m)
+                }
+                val isLateDelivery =
+                    signedDelayMin != null && signedDelayMin > MAX_AUTO_PLAY_DELAY_MINUTES
+
+                if (isLateDelivery) {
+                    Log.w(
+                        TAG,
+                        "Late adhan alarm skipped auto-play ($signedDelayMin min late) for $prayerName $prayerTime"
+                    )
+                    showSilentPrayerNotification(
+                        context,
+                        prayerName,
+                        prayerTime,
+                        offerPlayButton = soundEnabled,
+                        lateMinutes = signedDelayMin
+                    )
+                } else if (soundEnabled) {
+                    handoffTransferredToService = startAdhanPlayback(
+                        context,
+                        prayerName,
+                        prayerTime,
+                        releaseSlotOnTotalFailure = true
+                    )
+                } else {
+                    showSilentPrayerNotification(
+                        context,
+                        prayerName,
+                        prayerTime,
+                        offerPlayButton = false
+                    )
+                    AdhanPlaybackService.notifyFlutterStart(
+                        prayerName,
+                        prayerTime,
+                        false
+                    )
+                }
+
+                if (!isLateDelivery) {
+                    showOverlayIfAllowed(
+                        context,
+                        prayerName,
+                        prayerTime
+                    )
+                }
+
+                Log.d(TAG, "Adhan triggered for $prayerName at $prayerTime")
+            } else {
+                Log.d(TAG, "Duplicate adhan ignored: $prayerName")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to process adhan alarm", e)
+            val fallbackPosted = showAlarmFallbackNotification(
+                context,
+                prayerName,
+                prayerTime,
+                offerPlayButton = true
+            )
+            if (claimedSlot && !fallbackPosted) {
+                AdhanPlaybackService.releasePrayerSlot(context, prayerName, prayerTime)
+            }
+        } finally {
+            if (!handoffTransferredToService) {
+                AdhanPlaybackService.releaseHandoffWakeLock()
+            }
+        }
+
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val wakeLock: PowerManager.WakeLock? = try {
+        val scheduleWakeLock: PowerManager.WakeLock? = try {
             pm?.newWakeLock(
                 PowerManager.PARTIAL_WAKE_LOCK,
-                "azkari:adhan_receiver"
+                "azkari:adhan_reschedule"
             )?.apply {
                 setReferenceCounted(false)
-                acquire(20_000L)
+                acquire(12_000L)
             }
         } catch (_: Exception) {
             null
         }
 
         val pendingResult = goAsync()
-
         Thread {
-            var claimedSlot = false
             try {
-                val prefs = context.getSharedPreferences(
-                    FLUTTER_PREFS,
-                    Context.MODE_PRIVATE
-                )
-
-                if (!prefs.getBoolean(MASTER_KEY, true)) {
-                    Log.d(TAG, "Adhan master disabled")
-                    return@Thread
-                }
-
-                if (
-                    isPrayerDisabled(
-                        prefs.getString(DISABLED_KEY, null),
-                        prayerName
-                    )
-                ) {
-                    Log.d(TAG, "$prayerName disabled in Flutter")
-                    return@Thread
-                }
-
-                if (
-                    !AdhanScheduler.isPrayerEnabled(
-                        context,
-                        prayerName
-                    )
-                ) {
-                    Log.d(TAG, "$prayerName native disabled")
-                    return@Thread
-                }
-
-                dismissPreAdhanAlert(context)
-
-                val isFreshSlot = AdhanPlaybackService.claimPrayerSlotIfFresh(
-                    context,
-                    prayerName,
-                    prayerTime
-                )
-                claimedSlot = isFreshSlot
-
-                if (isFreshSlot) {
-                    val soundEnabled = prefs.getBoolean(
-                        AUDIO_KEY,
-                        true
-                    )
-                    val parsedTime = parsePrayerTimePair(hour, minute, prayerTime)
-                    val signedDelayMin = parsedTime?.let { (h, m) ->
-                        computeSignedDelayMinutes(h, m)
-                    }
-                    val isLateDelivery =
-                        signedDelayMin != null && signedDelayMin > MAX_AUTO_PLAY_DELAY_MINUTES
-
-                    if (isLateDelivery) {
-                        Log.w(
-                            TAG,
-                            "Late adhan alarm skipped auto-play ($signedDelayMin min late) for $prayerName $prayerTime"
-                        )
-                        showSilentPrayerNotification(
-                            context,
-                            prayerName,
-                            prayerTime,
-                            offerPlayButton = soundEnabled,
-                            lateMinutes = signedDelayMin
-                        )
-                    } else if (soundEnabled) {
-                        startAdhanPlayback(
-                            context,
-                            prayerName,
-                            prayerTime,
-                            releaseSlotOnTotalFailure = true
-                        )
-                    } else {
-                        showSilentPrayerNotification(
-                            context,
-                            prayerName,
-                            prayerTime,
-                            offerPlayButton = false
-                        )
-                        AdhanPlaybackService.notifyFlutterStart(
-                            prayerName,
-                            prayerTime,
-                            false
-                        )
-                    }
-
-                    // عرض التنبيه العائم مباشرة قبل pendingResult.finish() فقط إذا لم يكن التنبيه متأخراً
-                    if (!isLateDelivery) {
-                        showOverlayIfAllowed(
-                            context,
-                            prayerName,
-                            prayerTime
-                        )
-                    }
-
-                    Log.d(
-                        TAG,
-                        "Adhan triggered for $prayerName at $prayerTime"
-                    )
-                } else {
-                    Log.d(
-                        TAG,
-                        "Duplicate adhan ignored: $prayerName"
-                    )
-                }
-
                 if (hour in 0..23 && minute in 0..59) {
-                    try {
-                        AdhanScheduler.scheduleNextDay(
-                            context,
-                            prayerName,
-                            hour,
-                            minute
-                        )
-                        Log.d(
-                            TAG,
-                            "Next day alarm scheduled for $prayerName"
-                        )
-                    } catch (e: Exception) {
-                        Log.e(
-                            TAG,
-                            "Failed to schedule next day for $prayerName",
-                            e
-                        )
-                    }
-                } else {
-                    Log.w(
-                        TAG,
-                        "Invalid prayer time; cannot schedule next day"
+                    AdhanScheduler.scheduleNextDay(
+                        context.applicationContext,
+                        prayerName,
+                        hour,
+                        minute
                     )
+                    Log.d(TAG, "Next day alarm scheduled for $prayerName")
+                } else {
+                    Log.w(TAG, "Invalid prayer time; cannot schedule next day")
                 }
+                AdhanKeepAliveService.refreshIfRunning(context.applicationContext)
             } catch (e: Exception) {
-                Log.e(
-                    TAG,
-                    "Failed to process adhan alarm",
-                    e
-                )
-                val fallbackPosted = showAlarmFallbackNotification(
-                    context,
-                    prayerName,
-                    prayerTime,
-                    offerPlayButton = true
-                )
-                if (claimedSlot && !fallbackPosted) {
-                    AdhanPlaybackService.releasePrayerSlot(context, prayerName, prayerTime)
-                }
+                Log.e(TAG, "Failed to schedule next day for $prayerName", e)
             } finally {
                 try {
-                    if (wakeLock?.isHeld == true) {
-                        wakeLock.release()
+                    if (scheduleWakeLock?.isHeld == true) {
+                        scheduleWakeLock.release()
                     }
                 } catch (_: Exception) {
                 }
-
                 pendingResult.finish()
             }
         }.start()
@@ -537,7 +549,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         prayerName: String,
         prayerTime: String,
         releaseSlotOnTotalFailure: Boolean = false
-    ) {
+    ): Boolean {
         val serviceIntent = Intent(
             context,
             AdhanPlaybackService::class.java
@@ -555,17 +567,19 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             )
         }
 
-        try {
+        return try {
             ContextCompat.startForegroundService(
                 context,
                 serviceIntent
             )
+            true
         } catch (e: Exception) {
             Log.e(
                 TAG,
                 "Unable to start adhan playback service — using single alarm fallback",
                 e
             )
+            AdhanPlaybackService.releaseHandoffWakeLock()
             val fallbackPosted = showAlarmFallbackNotification(
                 context,
                 prayerName,
@@ -575,6 +589,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             if (releaseSlotOnTotalFailure && !fallbackPosted) {
                 AdhanPlaybackService.releasePrayerSlot(context, prayerName, prayerTime)
             }
+            false
         }
     }
 
