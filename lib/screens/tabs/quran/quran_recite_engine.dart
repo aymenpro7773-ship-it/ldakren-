@@ -243,6 +243,7 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     await prefs.setBool(_prefReciteShowWhileListening, _reciteShowWhileListening);
     await prefs.setBool(_prefReciteLenientMode, _reciteLenientMode);
     await prefs.setBool(_prefReciteLessonDone, _reciteLessonDone);
+    await prefs.setBool('quran_recite_offline_tts_fallback_v1', _reciteOfflineTtsFallback);
   }
 
   void _saveReciteResumeSpot(_QuranAyah ayah) {
@@ -797,12 +798,50 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     return out.isEmpty ? <_SurahInfo>[_surahForPage(page, ayahs)] : out;
   }
 
-  _QuranAyah? _firstAyahOfSurahOnPage(List<_QuranAyah>? ayahs, int surahNum) {
+  _QuranAyah? _firstAyahOfSurahOnPage(
+    List<_QuranAyah>? ayahs,
+    int surahNum, {
+    bool allowFallbackToPageFirst = false,
+  }) {
     if (ayahs == null || ayahs.isEmpty) return null;
+    // الأولوية: الآية رقم 1 من السورة المختارة على الصفحة (حتى لو كانت أسفل الصفحة)
+    for (final a in ayahs) {
+      if (a.surahNumber == surahNum && a.numberInSurah == 1) return a;
+    }
     for (final a in ayahs) {
       if (a.surahNumber == surahNum) return a;
     }
-    return ayahs.first;
+    return allowFallbackToPageFirst ? ayahs.first : null;
+  }
+
+  /// يعيد الآية الأولى الفعلية للسورة (سورة:1) بدقة عالية دون القفز للسورة السابقة أعلى الصفحة.
+  Future<_QuranAyah?> _findExactSurahStartAyah(int surahNum) async {
+    final sNum = surahNum.clamp(1, 114);
+    final info = _surahByNumber(sNum);
+
+    // 1) البحث المباشر في بيانات المصحف المحلي الكامل (أدق مصدر ولا يتأثر بتفاوت أرقام الصفحات)
+    final offline = _offlineAllAyahs;
+    if (offline != null && offline.isNotEmpty) {
+      for (final a in offline) {
+        if (a.surahNumber == sNum && a.numberInSurah == 1) return a;
+      }
+    }
+
+    // 2) البحث في صفحة البداية والصفحات المجاورة لها عند الاعتماد على الشبكة
+    final candidates = <int>[
+      info.startPage,
+      if (info.startPage + 1 <= _totalPages) info.startPage + 1,
+      if (info.startPage - 1 >= 1) info.startPage - 1,
+    ];
+    for (final p in candidates) {
+      await _ensurePageLoaded(p);
+      final list = _pageMemoryCache[p];
+      if (list == null) continue;
+      for (final a in list) {
+        if (a.surahNumber == sNum && a.numberInSurah == 1) return a;
+      }
+    }
+    return _firstAyahOfSurahOnPage(_pageMemoryCache[info.startPage], sNum);
   }
 
   List<String> _extractReciteWords(_QuranAyah ayah) {
@@ -2132,8 +2171,19 @@ extension _QuranReciteEngineExt on _QuranScreenState {
       return;
     }
 
-    // عند استخدام المحرك المحلي بدون إنترنت: لا نوقف الميكروفون ولا نقفل الاستقبال (keepMistakeStop: false)!
-    final bool hasNetForCorrection = await _hasInternetConnection(timeoutMs: 450);
+    // 1) إن كان ملف صوت الآية محمّلاً بلا نت، شغّله مباشرة حتى بدون إنترنت!
+    final ayahReciter = _resolveAyahReciter(forRecite: true);
+    final bool hasLocalAyahAudio = await _hasOfflineAyahFile(
+      ayahReciter.id,
+      targetAyah.surahNumber,
+      targetAyah.numberInSurah,
+    );
+    if (!mounted || mySession != _reciteSessionId || !_isReciteMode) return;
+
+    // 2) عند غياب الملف المحمّل، افحص الاتصال ثم استخدم الناطق الصوتي أوفلاين (TTS) إن كان مفعّلاً
+    final bool hasNetForCorrection = hasLocalAyahAudio
+        ? true
+        : await _hasInternetConnection(timeoutMs: 450);
     if (!mounted || mySession != _reciteSessionId || !_isReciteMode) return;
     if (!hasNetForCorrection) {
       _reciteMistakeFreezeUntil = DateTime.now().add(const Duration(milliseconds: 300));
@@ -2142,6 +2192,51 @@ extension _QuranReciteEngineExt on _QuranScreenState {
       _speechAyahBaseMatched = safeIdx;
       _utteranceAnchorAyahKey = targetAyah.key;
       _utteranceAnchorWordIdx = safeIdx;
+
+      if (_reciteOfflineTtsFallback) {
+        final String ttsText = _reciteFullAyahOnMistake
+            ? _cleanAyahText(targetAyah)
+            : snippetWords;
+        if (OfflineQuranAsrService.instance.isStreamAlive) {
+          OfflineQuranAsrService.instance.setCaptureMuted(true);
+        } else {
+          _speechIsTransitioning = true;
+          try {
+            await _speech.cancel();
+          } catch (_) {}
+          _speechIsTransitioning = false;
+        }
+        if (!mounted || mySession != _reciteSessionId || !_isReciteMode) return;
+        _transitionReciteState(
+          _ReciteEngineState.correctingMistake,
+          statusMsg: 'تصحيح بالناطق الصوتي أوفلاين: «$snippetWords»',
+        );
+        final bool spoken = await _speakOfflineTts(
+          ttsText,
+          rate: (_reciteAudioRate * 0.92).clamp(0.65, 1.3),
+        );
+        if (!mounted || mySession != _reciteSessionId || !_isReciteMode) return;
+        _reciteMistakeFreezeUntil = DateTime.now().add(const Duration(milliseconds: 280));
+        if (OfflineQuranAsrService.instance.isStreamAlive) {
+          OfflineQuranAsrService.instance.setCaptureMuted(false, unmuteGraceMs: 180);
+        }
+        _transitionReciteState(
+          _ReciteEngineState.listening,
+          statusMsg: spoken
+              ? (wordOnlyMode
+                  ? 'أعد «$snippetWords» الآن (تم التصحيح أوفلاين ✓)'
+                  : 'أعد القراءة الآن (تم التصحيح أوفلاين ✓)')
+              : (wordOnlyMode
+                  ? 'أخطأت في «$snippetWords» — أعدها الآن والميكروفون يسمعك'
+                  : 'انتبه عند «$snippetWords» — أعد القراءة (بلا نت)'),
+          keepMistakeStop: false,
+        );
+        if (!OfflineQuranAsrService.instance.isStreamAlive) {
+          await _beginSpeechListen(isRestart: true);
+        }
+        return;
+      }
+
       if (OfflineQuranAsrService.instance.isStreamAlive) {
         OfflineQuranAsrService.instance.setCaptureMuted(false, unmuteGraceMs: 160);
       }
@@ -2615,14 +2710,8 @@ extension _QuranReciteEngineExt on _QuranScreenState {
                         );
                       }
                     } else if (hasNextSurah) {
-                      final sInfo = _surahByNumber(nextSurahNum);
-                      await _ensurePageLoaded(sInfo.startPage);
-                      final target = _firstAyahOfSurahOnPage(
-                        _pageMemoryCache[sInfo.startPage],
-                        nextSurahNum,
-                      );
+                      final target = await _findExactSurahStartAyah(nextSurahNum);
                       if (target != null && mounted) {
-                        _jumpToPage(sInfo.startPage, animate: true);
                         await _startRecitingFromAyah(
                           target,
                           resetProgress: true,
@@ -2661,14 +2750,8 @@ extension _QuranReciteEngineExt on _QuranScreenState {
                       onPressed: () async {
                         Navigator.pop(dlgCtx);
                         if (isSurah) {
-                          final sInfo = _surahByNumber(completedAyah.surahNumber);
-                          await _ensurePageLoaded(sInfo.startPage);
-                          final target = _firstAyahOfSurahOnPage(
-                            _pageMemoryCache[sInfo.startPage],
-                            completedAyah.surahNumber,
-                          );
+                          final target = await _findExactSurahStartAyah(completedAyah.surahNumber);
                           if (target != null && mounted) {
-                            _jumpToPage(sInfo.startPage, animate: true);
                             await _startRecitingFromAyah(
                               target,
                               resetProgress: true,
@@ -2791,6 +2874,7 @@ extension _QuranReciteEngineExt on _QuranScreenState {
     try {
       await _speech.cancel();
     } catch (_) {}
+    await _stopOfflineTts();
     if (wasPlayingCorrection) {
       await _stopAyahPlayback(updateUi: updateUi);
     }
