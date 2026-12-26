@@ -1562,6 +1562,7 @@ extension _QuranAudioExt on _QuranScreenState {
     String surahQuery = '';
     int totalSavedBytes = 0;
     bool loadedScan = false;
+    final sheetListeners = <VoidCallback>[];
 
     showModalBottomSheet<void>(
       context: context,
@@ -1572,7 +1573,6 @@ extension _QuranAudioExt on _QuranScreenState {
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (ctx) {
-        final sheetListeners = <VoidCallback>[];
         return Directionality(
           textDirection: TextDirection.rtl,
           child: StatefulBuilder(
