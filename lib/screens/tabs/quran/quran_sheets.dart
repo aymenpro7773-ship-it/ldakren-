@@ -1480,4 +1480,19 @@ extension _QuranSheetsExt on _QuranScreenState {
                       selectedColor: primary,
                       onSelected: (_) async {
                         _applyState(() => _wirdGoal = g);
-                    
+                        setSheetState(() {});
+                        if (!mounted || !ctx.mounted) return;
+                      await _saveAndScheduleQuranWird(primary);
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+}
