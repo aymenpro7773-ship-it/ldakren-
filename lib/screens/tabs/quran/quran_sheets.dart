@@ -1035,8 +1035,14 @@ extension _QuranSheetsExt on _QuranScreenState {
         );
       },
     ).whenComplete(() {
-      searchCtrl.dispose();
-      pageJumpCtrl.dispose();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        try {
+          searchCtrl.dispose();
+        } catch (_) {}
+        try {
+          pageJumpCtrl.dispose();
+        } catch (_) {}
+      });
     });
   }
 
@@ -1427,7 +1433,8 @@ extension _QuranSheetsExt on _QuranScreenState {
                 onChanged: (v) async {
                   _applyState(() => _wirdEnabled = v);
                   setSheetState(() {});
-                  await _saveAndScheduleQuranWird(primary);
+                  if (!mounted || !ctx.mounted) return;
+                      await _saveAndScheduleQuranWird(primary);
                 },
               ),
               if (_wirdEnabled) ...[
@@ -1443,6 +1450,7 @@ extension _QuranSheetsExt on _QuranScreenState {
                     if (picked != null) {
                       _applyState(() => _wirdTime = picked);
                       setSheetState(() {});
+                      if (!mounted || !ctx.mounted) return;
                       await _saveAndScheduleQuranWird(primary);
                     }
                   },
@@ -1472,18 +1480,4 @@ extension _QuranSheetsExt on _QuranScreenState {
                       selectedColor: primary,
                       onSelected: (_) async {
                         _applyState(() => _wirdGoal = g);
-                        setSheetState(() {});
-                        await _saveAndScheduleQuranWird(primary);
-                      },
-                    );
-                  }).toList(),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-}
+                    
