@@ -475,6 +475,8 @@ extension _QuranAudioExt on _QuranScreenState {
           _ReciteEngineState.preparing,
           statusMsg: 'انتهى التصحيح — جاري متابعة الاستماع...',
         );
+        await Future<void>.delayed(const Duration(milliseconds: 280));
+        if (!mounted || !_isReciteMode || _reciteUserPaused) return;
         await _beginSpeechListen(isRestart: true);
       } else {
         _transitionReciteState(
