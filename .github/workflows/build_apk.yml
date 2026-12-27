@@ -172,11 +172,11 @@ jobs:
                   text = gradle_file.read_text(encoding="utf-8")
                   patched = text
                   patched = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdk 35', patched)
-                  patched = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdk 23', patched)
+                  patched = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdk 24', patched)
                   patched = re.sub(r'targetSdkVersion\s+flutter\.targetSdkVersion', 'targetSdk 35', patched)
                   patched = re.sub(r'compileSdk\s+flutter\.compileSdkVersion', 'compileSdk 35', patched)
                   patched = re.sub(r'flutter\.compileSdkVersion', '35', patched)
-                  patched = re.sub(r'flutter\.minSdkVersion', '23', patched)
+                  patched = re.sub(r'flutter\.minSdkVersion', '24', patched)
                   patched = re.sub(r'flutter\.targetSdkVersion', '35', patched)
                   if patched != text:
                       gradle_file.write_text(patched, encoding="utf-8")
