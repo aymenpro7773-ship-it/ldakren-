@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Color
@@ -12,8 +13,13 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.animation.DecelerateInterpolator
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -165,6 +171,170 @@ class DhikrOverlayService : Service() {
             }
         } catch (_: Exception) {
             fallback
+        }
+    }
+
+    private data class SerenityVisual(
+        val symbol: String,
+        val tintColor: Int,
+        val virtue: String
+    )
+
+    private fun readPrefBool(
+        prefs: android.content.SharedPreferences,
+        key: String,
+        fallback: Boolean
+    ): Boolean {
+        return try {
+            val raw = prefs.all[key]
+            when (raw) {
+                is Boolean -> raw
+                is String -> when (raw.trim().lowercase()) {
+                    "true", "1" -> true
+                    "false", "0" -> false
+                    else -> fallback
+                }
+                else -> fallback
+            }
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+
+    private fun classifySerenityDhikr(text: String): SerenityVisual {
+        val t = text.trim()
+        return when {
+            t.contains("سبحان الله وبحمده") ||
+                t.contains("سبحان الله العظيم") ||
+                t.contains("الباقيات") ||
+                t.contains("غرس") ||
+                t.contains("نخلة") ||
+                t.contains("الحمد لله") ->
+                SerenityVisual("🌿", 0xFF10B981.toInt(), "غرس في الجنة بإذن الله")
+
+            t.contains("أستغفر") ||
+                t.contains("استغفر") ||
+                t.contains("عفو") ||
+                t.contains("كفارة") ||
+                t.contains("سبحانك اللهم") ||
+                t.contains("توب") ||
+                t.contains("ذنب") ||
+                t.contains("خطايا") ->
+                SerenityVisual("✧", 0xFF38BDF8.toInt(), "سكينة ومغفرة بإذن الله")
+
+            t.contains("صلّ") ||
+                t.contains("صل على") ||
+                t.contains("صلى الله") ||
+                t.contains("النبي") ||
+                t.contains("لا حول ولا قوة") ||
+                t.contains("كنز") ->
+                SerenityVisual("✦", 0xFFD4A349.toInt(), "بركة وحسنات مضاعفة بإذن الله")
+
+            t.contains("لا إله إلا الله") ||
+                t.contains("حسبنا الله") ||
+                t.contains("أعوذ") ||
+                t.contains("بسم الله الذي لا يضر") ||
+                t.contains("يحفظ") ||
+                t.contains("توكلت") ||
+                t.contains("الكرسي") ->
+                SerenityVisual("◌", 0xFF14B8A6.toInt(), "حفظ وطمأنينة وكفاية")
+
+            else ->
+                SerenityVisual("❀", 0xFFC08457.toInt(), "طمأنينة للقلب وذكر يبقى أثره")
+        }
+    }
+
+    private fun triggerSerenityHaptic(anchorView: View) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                    vm?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+                if (vibrator != null && vibrator.hasVibrator()) {
+                    vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+                    return
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                @Suppress("DEPRECATION")
+                val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                if (vibrator != null && vibrator.hasVibrator()) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(15L, 45))
+                    return
+                }
+            }
+            anchorView.performHapticFeedback(
+                HapticFeedbackConstants.CLOCK_TICK,
+                HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun playSerenityPulse(
+        haloView: View,
+        symbolView: TextView,
+        cardView: View,
+        withEntrance: Boolean
+    ) {
+        val interp = DecelerateInterpolator()
+        try {
+            if (withEntrance) {
+                cardView.alpha = 0f
+                cardView.translationY = dp(14).toFloat()
+                cardView.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(280L)
+                    .setInterpolator(interp)
+                    .start()
+            }
+
+            haloView.animate().cancel()
+            haloView.alpha = 0f
+            haloView.scaleX = 0.98f
+            haloView.scaleY = 0.98f
+            haloView.animate()
+                .alpha(0.85f)
+                .scaleX(1.035f)
+                .scaleY(1.035f)
+                .setDuration(360L)
+                .setInterpolator(interp)
+                .withEndAction {
+                    haloView.animate()
+                        .alpha(0f)
+                        .scaleX(1.0f)
+                        .scaleY(1.0f)
+                        .setDuration(520L)
+                        .setInterpolator(interp)
+                        .start()
+                }
+                .start()
+
+            symbolView.animate().cancel()
+            symbolView.visibility = View.VISIBLE
+            symbolView.alpha = 0f
+            symbolView.translationY = dp(6).toFloat()
+            symbolView.scaleX = 0.78f
+            symbolView.scaleY = 0.78f
+            symbolView.animate()
+                .alpha(0.95f)
+                .translationY(-dp(28).toFloat())
+                .scaleX(1.08f)
+                .scaleY(1.08f)
+                .setDuration(1450L)
+                .setInterpolator(interp)
+                .withEndAction {
+                    symbolView.animate()
+                        .alpha(0f)
+                        .setDuration(220L)
+                        .start()
+                }
+                .start()
+        } catch (_: Exception) {
         }
     }
 
@@ -413,10 +583,87 @@ class DhikrOverlayService : Service() {
         card.addView(bodyView)
         card.addView(buttons)
 
-        val wrapper = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, dp(16), 0)
-            addView(card)
+        val serenityMotionEnabled = !isAdhan &&
+            readPrefBool(prefs, "flutter.serenityMotionEnabled", true)
+        val serenityHapticEnabled = !isAdhan &&
+            readPrefBool(prefs, "flutter.serenityHapticEnabled", true)
+
+        val wrapper: View = if (serenityMotionEnabled) {
+            val serenity = classifySerenityDhikr("$title $body")
+            val tintWithAlpha = Color.argb(
+                44,
+                Color.red(serenity.tintColor),
+                Color.green(serenity.tintColor),
+                Color.blue(serenity.tintColor)
+            )
+            val haloView = View(this).apply {
+                alpha = 0f
+                background = GradientDrawable().apply {
+                    setColor(tintWithAlpha)
+                    cornerRadius = dp(radiusDp + 4).toFloat()
+                    setStroke(dp(1), Color.argb(90, Color.red(serenity.tintColor), Color.green(serenity.tintColor), Color.blue(serenity.tintColor)))
+                }
+            }
+            val floatingSymbol = TextView(this).apply {
+                text = serenity.symbol
+                textSize = 21f
+                setTextColor(serenity.tintColor)
+                gravity = Gravity.CENTER
+                alpha = 0f
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val root = FrameLayout(this).apply {
+                clipChildren = false
+                clipToPadding = false
+                setPadding(dp(16), dp(34), dp(16), dp(6))
+                addView(
+                    haloView,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+                addView(
+                    card,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT
+                    )
+                )
+                addView(
+                    floatingSymbol,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    ).apply {
+                        topMargin = -dp(6)
+                    }
+                )
+            }
+            card.setOnClickListener {
+                playSerenityPulse(haloView, floatingSymbol, card, withEntrance = false)
+                if (serenityHapticEnabled) {
+                    triggerSerenityHaptic(card)
+                }
+            }
+            root.post {
+                playSerenityPulse(haloView, floatingSymbol, card, withEntrance = true)
+                if (serenityHapticEnabled) {
+                    triggerSerenityHaptic(card)
+                }
+            }
+            root
+        } else {
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), 0, dp(16), 0)
+                addView(card)
+            }.also { plainRoot ->
+                if (serenityHapticEnabled) {
+                    plainRoot.post { triggerSerenityHaptic(card) }
+                }
+            }
         }
 
         try {
