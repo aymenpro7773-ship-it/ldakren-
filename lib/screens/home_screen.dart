@@ -185,9 +185,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     NotificationService.addRouteListener(_onExternalRoute);
     _serenityPrefsListener = () {
-      if (mounted) {
-        unawaited(_reloadSerenityAndSchedulePrefs());
-      }
+      if (mounted) unawaited(_reloadSerenityAndSchedulePrefs());
     };
     NotificationService.serenityPrefsRevision.addListener(_serenityPrefsListener!);
     FastingService.isFastingTabVisible().then((visible) {
@@ -541,28 +539,67 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _fridayKahfEnabled =
             prefs.getBool(NotificationService.fridayKahfEnabledKey) ?? true;
         _fridayKahfHour =
-            (prefs.getInt(NotificationService.fridayKahfHourKey) ?? 8)
-                .clamp(0, 23);
+            (prefs.getInt(NotificationService.fridayKahfHourKey) ?? 8).clamp(0, 23);
         _fridayKahfMinute =
-            (prefs.getInt(NotificationService.fridayKahfMinuteKey) ?? 0)
-                .clamp(0, 59);
+            (prefs.getInt(NotificationService.fridayKahfMinuteKey) ?? 0).clamp(0, 59);
         _fridaySalawatEnabled =
             prefs.getBool(NotificationService.fridaySalawatEnabledKey) ?? true;
         _fridaySalawatHour =
-            (prefs.getInt(NotificationService.fridaySalawatHourKey) ?? 16)
-                .clamp(0, 23);
+            (prefs.getInt(NotificationService.fridaySalawatHourKey) ?? 16).clamp(0, 23);
         _fridaySalawatMinute =
-            (prefs.getInt(NotificationService.fridaySalawatMinuteKey) ?? 0)
-                .clamp(0, 59);
+            (prefs.getInt(NotificationService.fridaySalawatMinuteKey) ?? 0).clamp(0, 59);
         _qiyamEnabled =
             prefs.getBool(NotificationService.qiyamEnabledKey) ?? true;
         _qiyamHour =
             (prefs.getInt(NotificationService.qiyamHourKey) ?? 23).clamp(0, 23);
         _qiyamMinute =
-            (prefs.getInt(NotificationService.qiyamMinuteKey) ?? 0)
-                .clamp(0, 59);
+            (prefs.getInt(NotificationService.qiyamMinuteKey) ?? 0).clamp(0, 59);
       });
     } catch (_) {}
+  }
+
+  void _dismissAlertWithCoinBurst(_PrimaryAlertBannerData alert, Offset globalPos) {
+    _alertAutoHideTimer?.cancel();
+    if (_serenityHapticEnabled) {
+      HapticFeedback.selectionClick();
+    }
+    final bool shouldBurst =
+        _serenityMotionEnabled && !alert.isMorningEveningCircle && !alert.isWird;
+    final OverlayState? overlayState = shouldBurst ? Overlay.maybeOf(context) : null;
+    setState(() => _primaryAlert = null);
+
+    if (overlayState != null) {
+      final SerenityDhikrMeta meta =
+          NotificationService.classifySerenityDhikr('${alert.title} ${alert.body}');
+      final Size screen = MediaQuery.of(context).size;
+      const double boxW = 260;
+      const double boxH = 210;
+      final double left = (globalPos.dx - boxW / 2).clamp(0.0, (screen.width - boxW).clamp(0.0, double.infinity));
+      final double top = (globalPos.dy - boxH * 0.66).clamp(0.0, (screen.height - boxH).clamp(0.0, double.infinity));
+      late final OverlayEntry entry;
+      bool removed = false;
+      void safeRemove() {
+        if (removed) return;
+        removed = true;
+        try {
+          entry.remove();
+        } catch (_) {}
+      }
+      entry = OverlayEntry(
+        builder: (_) => Positioned(
+          left: left,
+          top: top,
+          child: GoldCoinBurstWidget(
+            meta: meta,
+            width: boxW,
+            height: boxH,
+            onCompleted: safeRemove,
+          ),
+        ),
+      );
+      overlayState.insert(entry);
+      Timer(const Duration(milliseconds: 1450), safeRemove);
+    }
   }
 
   Future<void> _persistCircleDayKey(String prefKey, String dayKey) async {
@@ -656,7 +693,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       unawaited(
         _showPrimaryAlert(
           title: 'ساعة الجمعة • الصلاة على النبي ﷺ',
-          body: 'اللهم صلّ وسلّم وبارك على نبينا محمد ﷺ — اغتنم هذه الساعة المباركة قبل المغرب بالدعاء.',
+          body: 'اللهم صلّ وسلّم وبارك على نبينا محمد ﷺ',
           isWird: false,
           durationSeconds: 18,
           isSimulation: false,
@@ -676,7 +713,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       unawaited(
         _showPrimaryAlert(
           title: 'قيام الليل',
-          body: 'أفضل الصلاة بعد الفريضة صلاة الليل — ولو ركعتين خفيفتين والوتر.',
+          body: 'قيام الليل ولو ركعتين والوتر',
           isWird: false,
           durationSeconds: 18,
           isSimulation: false,
@@ -961,8 +998,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     if (_appSettings.notifVibrationEnabled && _isAppForeground) {
       HapticFeedback.mediumImpact();
-    } else if (_serenityHapticEnabled && !isWird && _isAppForeground) {
-      HapticFeedback.selectionClick();
     }
     if (_appSettings.notifSoundEnabled && _isAppForeground) {
       SystemSound.play(SystemSoundType.click);
@@ -1672,10 +1707,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   : (alert.body.length > 42 ? 0.88 : 0.94)))
           .clamp(11.0, 16.5);
       return GestureDetector(
-        onTap: () {
-          _alertAutoHideTimer?.cancel();
-          setState(() => _primaryAlert = null);
-        },
+        onTapUp: (details) => _dismissAlertWithCoinBurst(alert, details.globalPosition),
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: 0.72, end: 1.0),
           duration: const Duration(milliseconds: 350),
@@ -1848,98 +1880,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     return GestureDetector(
-      onTap: () {
-        _alertAutoHideTimer?.cancel();
-        setState(() => _primaryAlert = null);
-      },
-      child: _wrapWithSerenityEffect(cardBody, alert),
-    );
-  }
-
-  Widget _wrapWithSerenityEffect(
-    Widget child,
-    _PrimaryAlertBannerData alert,
-  ) {
-    if (!_serenityMotionEnabled || alert.isMorningEveningCircle || alert.isWird) {
-      return child;
-    }
-    final SerenityDhikrMeta meta =
-        NotificationService.classifySerenityDhikr('${alert.title} ${alert.body}');
-    final Color tint = Color(meta.colorValue);
-    final String effectKey = '${alert.title}|${alert.body}|${meta.key}';
-    return Stack(
-      clipBehavior: Clip.none,
-      alignment: Alignment.center,
-      children: [
-        TweenAnimationBuilder<double>(
-          key: ValueKey('hs_halo_$effectKey'),
-          tween: Tween<double>(begin: 0.0, end: 1.0),
-          duration: const Duration(milliseconds: 900),
-          builder: (context, t, _) {
-            final double fade =
-                t < 0.38 ? (t / 0.38) : (1.0 - (t - 0.38) / 0.62);
-            return Positioned.fill(
-              child: IgnorePointer(
-                child: Transform.scale(
-                  scale: 0.98 + (t * 0.05),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(
-                          color: tint.withOpacity((0.26 * fade).clamp(0.0, 0.28)),
-                          blurRadius: 18,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-        TweenAnimationBuilder<double>(
-          key: ValueKey('hs_in_$effectKey'),
-          tween: Tween<double>(begin: 0.0, end: 1.0),
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
-          builder: (context, t, inner) => Opacity(
-            opacity: t.clamp(0.0, 1.0),
-            child: Transform.translate(
-              offset: Offset(0, (1.0 - t) * 12.0),
-              child: inner,
-            ),
-          ),
-          child: child,
-        ),
-        Positioned(
-          top: -6,
-          child: IgnorePointer(
-            child: TweenAnimationBuilder<double>(
-              key: ValueKey('hs_sym_$effectKey'),
-              tween: Tween<double>(begin: 0.0, end: 1.0),
-              duration: const Duration(milliseconds: 1450),
-              curve: Curves.easeOut,
-              builder: (context, t, symChild) {
-                final double op =
-                    t < 0.25 ? (t / 0.25) : (1.0 - (t - 0.25) / 0.75);
-                return Transform.translate(
-                  offset: Offset(0, -30.0 * t),
-                  child: Opacity(
-                    opacity: op.clamp(0.0, 1.0),
-                    child: symChild,
-                  ),
-                );
-              },
-              child: Text(
-                meta.symbol,
-                style: TextStyle(fontSize: 22, color: tint),
-              ),
-            ),
-          ),
-        ),
-      ],
+      onTapUp: (details) => _dismissAlertWithCoinBurst(alert, details.globalPosition),
+      child: cardBody,
     );
   }
 
