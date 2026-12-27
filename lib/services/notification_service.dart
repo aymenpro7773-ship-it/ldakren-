@@ -44,6 +44,22 @@ enum OverlayCardSize {
   large,
 }
 
+class SerenityDhikrMeta {
+  final String key;
+  final String label;
+  final String symbol;
+  final int colorValue;
+  final String virtue;
+
+  const SerenityDhikrMeta({
+    required this.key,
+    required this.label,
+    required this.symbol,
+    required this.colorValue,
+    required this.virtue,
+  });
+}
+
 double _safeDouble(dynamic value, double fallback, double min, double max) {
   if (value is num && value.isFinite) {
     return value.toDouble().clamp(min, max);
@@ -1842,6 +1858,8 @@ class NotificationService {
     } catch (_) {}
   }
   static const String _periodChannelId = 'azkari_period_channel_v2';
+  static const String _fridaySalawatChannelId = 'azkari_friday_salawat_v1';
+  static const String _qiyamQuietChannelId = 'azkari_qiyam_quiet_v1';
   static const String _wirdChannelId = 'azkari_wird_channel_v2';
   static const String _periodicChannelId = 'azkari_periodic_channel_v2';
   static const String _prayerChannelId = 'azkari_prayer_channel_v2';
@@ -1850,6 +1868,97 @@ class NotificationService {
   static const int _morningId = 101;
   static const int _eveningId = 102;
   static const int _fridayId = 8153;
+  static const int _fridaySalawatId = 8154;
+  static const int _fridaySalawatClosingId = 8155;
+  static const int _qiyamId = 8156;
+
+  static const String serenityMotionEnabledKey = 'serenityMotionEnabled';
+  static const String serenityHapticEnabledKey = 'serenityHapticEnabled';
+  static const String fridayKahfEnabledKey = 'fridayKahfEnabled';
+  static const String fridayKahfHourKey = 'fridayKahfHour';
+  static const String fridayKahfMinuteKey = 'fridayKahfMinute';
+  static const String fridaySalawatEnabledKey = 'fridaySalawatEnabled';
+  static const String fridaySalawatHourKey = 'fridaySalawatHour';
+  static const String fridaySalawatMinuteKey = 'fridaySalawatMinute';
+  static const String qiyamEnabledKey = 'qiyamEnabled';
+  static const String qiyamHourKey = 'qiyamHour';
+  static const String qiyamMinuteKey = 'qiyamMinute';
+
+  static final ValueNotifier<int> serenityPrefsRevision = ValueNotifier<int>(0);
+
+  static void notifySerenityPrefsChanged() {
+    serenityPrefsRevision.value = serenityPrefsRevision.value + 1;
+  }
+
+  static SerenityDhikrMeta classifySerenityDhikr(String text) {
+    final String t = text.trim();
+    if (t.contains('سبحان الله وبحمده') ||
+        t.contains('سبحان الله العظيم') ||
+        t.contains('الباقيات') ||
+        t.contains('غرس') ||
+        t.contains('نخلة') ||
+        t.contains('الحمد لله')) {
+      return const SerenityDhikrMeta(
+        key: 'ghars',
+        label: 'أذكار الغرس والتسبيح',
+        symbol: '🌿',
+        colorValue: 0xFF10B981,
+        virtue: 'غرس في الجنة بإذن الله',
+      );
+    }
+    if (t.contains('أستغفر') ||
+        t.contains('استغفر') ||
+        t.contains('عفو') ||
+        t.contains('كفارة') ||
+        t.contains('سبحانك اللهم') ||
+        t.contains('توب') ||
+        t.contains('ذنب') ||
+        t.contains('خطايا')) {
+      return const SerenityDhikrMeta(
+        key: 'forgiveness',
+        label: 'الاستغفار والعفو',
+        symbol: '✧',
+        colorValue: 0xFF38BDF8,
+        virtue: 'سكينة ومغفرة بإذن الله',
+      );
+    }
+    if (t.contains('صلّ') ||
+        t.contains('صل على') ||
+        t.contains('صلى الله') ||
+        t.contains('النبي') ||
+        t.contains('لا حول ولا قوة') ||
+        t.contains('كنز')) {
+      return const SerenityDhikrMeta(
+        key: 'salawat',
+        label: 'الصلاة على النبي ﷺ والكنوز',
+        symbol: '✦',
+        colorValue: 0xFFD4A349,
+        virtue: 'بركة وحسنات مضاعفة بإذن الله',
+      );
+    }
+    if (t.contains('لا إله إلا الله') ||
+        t.contains('حسبنا الله') ||
+        t.contains('أعوذ') ||
+        t.contains('بسم الله الذي لا يضر') ||
+        t.contains('يحفظ') ||
+        t.contains('توكلت') ||
+        t.contains('الكرسي')) {
+      return const SerenityDhikrMeta(
+        key: 'protection',
+        label: 'التوحيد والحفظ والكفاية',
+        symbol: '◌',
+        colorValue: 0xFF14B8A6,
+        virtue: 'حفظ وطمأنينة وكفاية',
+      );
+    }
+    return const SerenityDhikrMeta(
+      key: 'duaa',
+      label: 'الأدعية والرضا والطمأنينة',
+      symbol: '❀',
+      colorValue: 0xFFC08457,
+      virtue: 'طمأنينة للقلب وذكر يبقى أثره',
+    );
+  }
   static const int _wirdScheduledId = 150;
   static const int _wirdCountdownNotifId = 151;
   static const int _persistentLauncherId = 200;
@@ -2185,6 +2294,26 @@ class NotificationService {
             description: 'اشعار سريع لفتح التطبيق',
             importance: Importance.low,
             playSound: false,
+          ),
+        );
+        await androidPlugin.createNotificationChannel(
+          const AndroidNotificationChannel(
+            _fridaySalawatChannelId,
+            'ساعة الجمعة والصلاة على النبي',
+            description: 'تذكير لطيف يوم الجمعة بالإكثار من الصلاة على النبي ﷺ قبل المغرب',
+            importance: Importance.high,
+            playSound: true,
+          ),
+        );
+        await androidPlugin.createNotificationChannel(
+          const AndroidNotificationChannel(
+            _qiyamQuietChannelId,
+            'تذكير قيام الليل الهادئ',
+            description: 'تذكير صامت بدون صوت أو اهتزاز لقيام الليل حتى لا يزعج النوم',
+            importance: Importance.low,
+            playSound: false,
+            enableVibration: false,
+            enableLights: false,
           ),
         );
       }
@@ -3478,6 +3607,28 @@ class NotificationService {
           sharedPrefs.getInt('quran_bookmark_page_v1') ??
           sharedPrefs.getInt('quran_last_page_v1') ??
           1;
+      final bool serenityMotionEnabled =
+          sharedPrefs.getBool(serenityMotionEnabledKey) ?? true;
+      final bool serenityHapticEnabled =
+          sharedPrefs.getBool(serenityHapticEnabledKey) ?? true;
+      final bool fridayKahfEnabled =
+          sharedPrefs.getBool(fridayKahfEnabledKey) ?? true;
+      final int fridayKahfHour =
+          _safeInt(sharedPrefs.getInt(fridayKahfHourKey), 8, 0, 23);
+      final int fridayKahfMinute =
+          _safeInt(sharedPrefs.getInt(fridayKahfMinuteKey), 0, 0, 59);
+      final bool fridaySalawatEnabled =
+          sharedPrefs.getBool(fridaySalawatEnabledKey) ?? true;
+      final int fridaySalawatHour =
+          _safeInt(sharedPrefs.getInt(fridaySalawatHourKey), 16, 0, 23);
+      final int fridaySalawatMinute =
+          _safeInt(sharedPrefs.getInt(fridaySalawatMinuteKey), 0, 0, 59);
+      final bool qiyamEnabled =
+          sharedPrefs.getBool(qiyamEnabledKey) ?? true;
+      final int qiyamHour =
+          _safeInt(sharedPrefs.getInt(qiyamHourKey), 23, 0, 23);
+      final int qiyamMinute =
+          _safeInt(sharedPrefs.getInt(qiyamMinuteKey), 0, 0, 59);
 
       final String schedSig = [
         cfg.generalNotifications,
@@ -3494,6 +3645,17 @@ class NotificationService {
         cfg.eveningMinute,
         eveningAudio,
         fridayAudio,
+        serenityMotionEnabled,
+        serenityHapticEnabled,
+        fridayKahfEnabled,
+        fridayKahfHour,
+        fridayKahfMinute,
+        fridaySalawatEnabled,
+        fridaySalawatHour,
+        fridaySalawatMinute,
+        qiyamEnabled,
+        qiyamHour,
+        qiyamMinute,
         cfg.wirdNotifications,
         cfg.wirdHour,
         cfg.wirdMinute,
@@ -3536,6 +3698,9 @@ class NotificationService {
       await _plugin.cancel(_morningId);
       await _plugin.cancel(_eveningId);
       await _plugin.cancel(_fridayId);
+      await _plugin.cancel(_fridaySalawatId);
+      await _plugin.cancel(_fridaySalawatClosingId);
+      await _plugin.cancel(_qiyamId);
       await _plugin.cancel(_wirdScheduledId);
       if (_isAndroid) {
         try {
@@ -3771,72 +3936,168 @@ class NotificationService {
         }
       }
 
-      final tz.TZDateTime fridayTime =
-          _nextInstanceOfWeekdayTime(DateTime.friday, 8, 0);
-      bool fridayCircleScheduled = false;
-      if (_isAndroid) {
-        try {
-          fridayCircleScheduled = await _overlayChannel.invokeMethod<bool>(
-                'scheduleCircularOverlay',
-                <String, dynamic>{
-                  'id': _fridayId,
-                  'hour': 8,
-                  'minute': 0,
-                  'dayOfWeek': 6,
-                  'weeklyOnly': true,
-                  'title': 'يوم الجمعة',
-                  'body': 'أكثروا من الصلاة على النبي ﷺ، واقرأ سورة الكهف',
-                  'overlayType': 'circle',
-                  'sectionKey': 'friday',
-                  'audioAsset': fridayAudio,
-                  'durationSeconds': 0,
-                  'persistent': true,
-                  'placement': placement,
-                  'sideAlignment': sideAlignment,
-                  'shapeIndex': shapeIndex,
-                  'iconShapeName': iconShapeName,
-                  'fontFamily': resolvedAlertFont,
-                  'templateColor': templateColorInt,
-                  'borderColor': accentBorderInt,
-                  'textColor': textColorInt,
-                  'iconColor': iconColorInt,
-                  'scale': balancedScale,
-                  'decoration': decoration,
-                  'progressiveHighlight': progressiveHighlight,
-                  'colorName': colorName,
-                },
-              ) ==
-              true;
-        } catch (_) {}
+      if (fridayKahfEnabled) {
+        final tz.TZDateTime fridayTime = _nextInstanceOfWeekdayTime(
+          DateTime.friday,
+          fridayKahfHour,
+          fridayKahfMinute,
+        );
+        bool fridayCircleScheduled = false;
+        if (_isAndroid) {
+          try {
+            fridayCircleScheduled = await _overlayChannel.invokeMethod<bool>(
+                  'scheduleCircularOverlay',
+                  <String, dynamic>{
+                    'id': _fridayId,
+                    'hour': fridayKahfHour,
+                    'minute': fridayKahfMinute,
+                    'dayOfWeek': 6,
+                    'weeklyOnly': true,
+                    'title': 'يوم الجمعة',
+                    'body': 'أكثروا من الصلاة على النبي ﷺ، واقرأ سورة الكهف',
+                    'overlayType': 'circle',
+                    'sectionKey': 'friday',
+                    'audioAsset': fridayAudio,
+                    'durationSeconds': 0,
+                    'persistent': true,
+                    'placement': placement,
+                    'sideAlignment': sideAlignment,
+                    'shapeIndex': shapeIndex,
+                    'iconShapeName': iconShapeName,
+                    'fontFamily': resolvedAlertFont,
+                    'templateColor': templateColorInt,
+                    'borderColor': accentBorderInt,
+                    'textColor': textColorInt,
+                    'iconColor': iconColorInt,
+                    'scale': balancedScale,
+                    'decoration': decoration,
+                    'progressiveHighlight': progressiveHighlight,
+                    'colorName': colorName,
+                  },
+                ) ==
+                true;
+          } catch (_) {}
+        }
+        if (!fridayCircleScheduled) {
+          const AndroidNotificationDetails fridayDetails =
+              AndroidNotificationDetails(
+            _periodChannelId,
+            'الجمعة وسورة الكهف',
+            channelDescription: 'تذكير أسبوعي بسورة الكهف',
+            importance: Importance.high,
+            priority: Priority.high,
+            visibility: NotificationVisibility.public,
+            ongoing: true,
+            autoCancel: false,
+            actions: <AndroidNotificationAction>[
+              AndroidNotificationAction(
+                _actionDismissCircle,
+                'إلغاء',
+                showsUserInterface: false,
+                cancelNotification: true,
+              ),
+            ],
+          );
+          await _zonedScheduleSafe(
+            id: _fridayId,
+            title: 'يوم الجمعة',
+            body: 'أكثروا من الصلاة على النبي ﷺ، واقرأ سورة الكهف',
+            scheduledDate: fridayTime,
+            androidDetails: fridayDetails,
+            matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+            payload: 'dismiss_route:/friday',
+          );
+        }
       }
-      if (!fridayCircleScheduled) {
-        const AndroidNotificationDetails fridayDetails =
+
+      if (fridaySalawatEnabled) {
+        const AndroidNotificationDetails salawatDetails =
             AndroidNotificationDetails(
-          _periodChannelId,
-          'الجمعة وسورة الكهف',
-          channelDescription: 'تذكير أسبوعي بسورة الكهف',
+          _fridaySalawatChannelId,
+          'ساعة الجمعة والصلاة على النبي',
+          channelDescription:
+              'تذكير لطيف يوم الجمعة بالإكثار من الصلاة على النبي ﷺ قبل المغرب',
           importance: Importance.high,
           priority: Priority.high,
           visibility: NotificationVisibility.public,
-          ongoing: true,
-          autoCancel: false,
-          actions: <AndroidNotificationAction>[
-            AndroidNotificationAction(
-              _actionDismissCircle,
-              'إلغاء',
-              showsUserInterface: false,
-              cancelNotification: true,
-            ),
-          ],
+          ongoing: false,
+          autoCancel: true,
+        );
+        final tz.TZDateTime salawatStartTime = _nextInstanceOfWeekdayTime(
+          DateTime.friday,
+          fridaySalawatHour,
+          fridaySalawatMinute,
         );
         await _zonedScheduleSafe(
-          id: _fridayId,
-          title: 'يوم الجمعة',
-          body: 'أكثروا من الصلاة على النبي ﷺ، واقرأ سورة الكهف',
-          scheduledDate: fridayTime,
-          androidDetails: fridayDetails,
+          id: _fridaySalawatId,
+          title: 'ساعة الجمعة • الصلاة على النبي ﷺ',
+          body:
+              '«إن من أفضل أيامكم يوم الجمعة فأكثروا عليّ من الصلاة فيه» — اغتنم الدعاء حتى المغرب.',
+          scheduledDate: salawatStartTime,
+          androidDetails: salawatDetails,
           matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-          payload: 'dismiss_route:/friday',
+          payload: 'route:/friday',
+        );
+
+        try {
+          final dynamic prayersMap = await AzkariHubService.loadPrayerTimes();
+          final dynamic maghribVal =
+              prayersMap is Map ? prayersMap['المغرب'] : null;
+          if (maghribVal is TimeOfDay) {
+            final int maghribTotal = maghribVal.hour * 60 + maghribVal.minute;
+            final int closingTotal = maghribTotal - 25;
+            final int startTotal = fridaySalawatHour * 60 + fridaySalawatMinute;
+            if (closingTotal > startTotal + 10 &&
+                closingTotal >= 0 &&
+                closingTotal < 24 * 60) {
+              final tz.TZDateTime closingTime = _nextInstanceOfWeekdayTime(
+                DateTime.friday,
+                closingTotal ~/ 60,
+                closingTotal % 60,
+              );
+              await _zonedScheduleSafe(
+                id: _fridaySalawatClosingId,
+                title: 'آخر ساعة الجمعة قبل المغرب',
+                body:
+                    'دقائق قليلة قبل أذان المغرب — أكثر من الصلاة على النبي ﷺ والدعاء لنفسك وأهلك.',
+                scheduledDate: closingTime,
+                androidDetails: salawatDetails,
+                matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+                payload: 'route:/friday',
+              );
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (qiyamEnabled) {
+        const AndroidNotificationDetails qiyamDetails =
+            AndroidNotificationDetails(
+          _qiyamQuietChannelId,
+          'تذكير قيام الليل الهادئ',
+          channelDescription:
+              'تذكير صامت بدون صوت أو اهتزاز لقيام الليل حتى لا يزعج النوم',
+          importance: Importance.low,
+          priority: Priority.low,
+          playSound: false,
+          enableVibration: false,
+          enableLights: false,
+          visibility: NotificationVisibility.public,
+          ongoing: false,
+          autoCancel: true,
+        );
+        final tz.TZDateTime qiyamTime =
+            _nextInstanceOfTime(qiyamHour, qiyamMinute);
+        await _zonedScheduleSafe(
+          id: _qiyamId,
+          title: 'قيام الليل • ولو ركعتين',
+          body:
+              '«أفضل الصلاة بعد الفريضة صلاة الليل» — ركعتان خفيفتان والوتر تنير ليلتك بهدوء.',
+          scheduledDate: qiyamTime,
+          androidDetails: qiyamDetails,
+          matchDateTimeComponents: DateTimeComponents.time,
+          payload: 'route:/notif',
+          allowWhileIdle: false,
         );
       }
 
