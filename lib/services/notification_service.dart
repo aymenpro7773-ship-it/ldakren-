@@ -47,17 +47,382 @@ enum OverlayCardSize {
 class SerenityDhikrMeta {
   final String key;
   final String label;
-  final String symbol;
-  final int colorValue;
-  final String virtue;
+  final int coinCount;
+  final int primaryColorValue;
+  final int sparkColorValue;
+  final bool isSilverCoin;
+  final bool showRing;
 
   const SerenityDhikrMeta({
     required this.key,
     required this.label,
-    required this.symbol,
-    required this.colorValue,
-    required this.virtue,
+    required this.coinCount,
+    required this.primaryColorValue,
+    required this.sparkColorValue,
+    this.isSilverCoin = false,
+    this.showRing = false,
   });
+}
+
+class GoldCoinBurstWidget extends StatefulWidget {
+  final SerenityDhikrMeta meta;
+  final VoidCallback? onCompleted;
+  final double width;
+  final double height;
+
+  const GoldCoinBurstWidget({
+    super.key,
+    required this.meta,
+    this.onCompleted,
+    this.width = 260,
+    this.height = 210,
+  });
+
+  @override
+  State<GoldCoinBurstWidget> createState() => _GoldCoinBurstWidgetState();
+}
+
+class _GoldCoinBurstWidgetState extends State<GoldCoinBurstWidget>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    final int ms = widget.meta.coinCount >= 10 ? 1150 : 950;
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: ms),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          widget.onCompleted?.call();
+        }
+      });
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: SizedBox(
+        width: widget.width,
+        height: widget.height,
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) => CustomPaint(
+            painter: _GoldCoinBurstPainter(
+              progress: Curves.easeOut.transform(_controller.value),
+              meta: widget.meta,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GoldCoinBurstPainter extends CustomPainter {
+  final double progress;
+  final SerenityDhikrMeta meta;
+
+  static const List<double> _angles = <double>[
+    -1.57, -1.24, -1.90, -0.92, -2.22,
+    -0.62, -2.52, -1.42, -1.72, -1.08,
+  ];
+  static const List<double> _speeds = <double>[
+    1.00, 0.92, 0.95, 0.86, 0.88,
+    0.76, 0.78, 0.68, 0.72, 0.82,
+  ];
+
+  const _GoldCoinBurstPainter({
+    required this.progress,
+    required this.meta,
+  });
+
+  void _drawStar4(
+    Canvas canvas,
+    Offset center,
+    double outerR,
+    Color color,
+    double opacity,
+  ) {
+    if (opacity <= 0.01 || outerR <= 0.5) return;
+    final double innerR = outerR * 0.30;
+    final Path path = Path();
+    for (int i = 0; i < 8; i++) {
+      final double r = i.isEven ? outerR : innerR;
+      final double ang = i * (math.pi / 4.0) - (math.pi / 2.0);
+      final double px = center.dx + math.cos(ang) * r;
+      final double py = center.dy + math.sin(ang) * r;
+      if (i == 0) {
+        path.moveTo(px, py);
+      } else {
+        path.lineTo(px, py);
+      }
+    }
+    path.close();
+    final Paint paint = Paint()
+      ..isAntiAlias = true
+      ..color = color.withOpacity(opacity.clamp(0.0, 1.0));
+    canvas.drawPath(path, paint);
+  }
+
+  void _drawCoin(
+    Canvas canvas,
+    Offset center,
+    double radius,
+    double spinRad,
+    double opacity,
+    bool isSilver,
+  ) {
+    final double op = opacity.clamp(0.0, 1.0);
+    if (op <= 0.02 || radius <= 1.0) return;
+    final double cosVal = math.cos(spinRad);
+    final double scaleX = cosVal.abs().clamp(0.16, 1.0);
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+
+    final Color glow =
+        isSilver ? const Color(0xFF7DD3FC) : const Color(0xFFFDE047);
+    canvas.drawCircle(
+      Offset.zero,
+      radius * 1.9,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [glow.withOpacity(0.45 * op), glow.withOpacity(0.0)],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: radius * 1.9)),
+    );
+
+    canvas.scale(scaleX, 1.0);
+
+    final double edgeShift = (cosVal >= 0 ? 1.0 : -1.0) * (1.0 - scaleX) * radius * 0.55;
+    canvas.drawCircle(
+      Offset(edgeShift, 0),
+      radius,
+      Paint()
+        ..color = (isSilver ? const Color(0xFF64748B) : const Color(0xFF92400E))
+            .withOpacity(op),
+    );
+
+    final List<Color> rimCols = isSilver
+        ? [
+            Colors.white.withOpacity(op),
+            const Color(0xFF94A3B8).withOpacity(op),
+            const Color(0xFF475569).withOpacity(op),
+          ]
+        : [
+            const Color(0xFFFEF08A).withOpacity(op),
+            const Color(0xFFF59E0B).withOpacity(op),
+            const Color(0xFFB45309).withOpacity(op),
+          ];
+    canvas.drawCircle(
+      Offset.zero,
+      radius,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: rimCols,
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: radius)),
+    );
+
+    final double innerR = radius * 0.78;
+    final List<Color> faceCols = isSilver
+        ? [
+            const Color(0xFFF0F9FF).withOpacity(op),
+            const Color(0xFF7DD3FC).withOpacity(op),
+          ]
+        : [
+            const Color(0xFFFEF9C3).withOpacity(op),
+            const Color(0xFFF59E0B).withOpacity(op),
+          ];
+    canvas.drawCircle(
+      Offset.zero,
+      innerR,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.25, -0.30),
+          radius: 1.2,
+          colors: faceCols,
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: innerR)),
+    );
+
+    canvas.drawCircle(
+      Offset.zero,
+      innerR * 0.90,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3
+        ..color = (isSilver ? const Color(0xFF0284C7) : const Color(0xFFB45309))
+            .withOpacity(0.65 * op),
+    );
+
+    _drawStar4(
+      canvas,
+      Offset.zero,
+      innerR * 0.56,
+      isSilver ? Colors.white : const Color(0xFFFEF08A),
+      0.92 * op,
+    );
+
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset.zero, radius: innerR * 0.72),
+      -2.53,
+      1.02,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 2.0
+        ..color = Colors.white.withOpacity(0.78 * op),
+    );
+
+    canvas.restore();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double cx = size.width / 2.0;
+    final double baseY = size.height * 0.66;
+    final double t = progress.clamp(0.0, 1.0);
+    const double heroR = 21.0;
+    final Color spark = Color(meta.sparkColorValue);
+
+    if (meta.coinCount >= 10) {
+      if (t < 0.24) {
+        final double p = t / 0.24;
+        final double ease = 1.0 - (1.0 - p) * (1.0 - p);
+        final double riseY = baseY - (44.0 * ease);
+        final double pop = 0.45 + (0.72 * ease);
+        _drawCoin(canvas, Offset(cx, riseY), heroR * pop, p * 4.5, 1.0, false);
+      } else {
+        final double bp = ((t - 0.24) / 0.76).clamp(0.0, 1.0);
+        final double burstY0 = baseY - 44.0;
+        if (bp < 0.26) {
+          final double fOp = 1.0 - bp / 0.26;
+          final double fR = 16.0 + 62.0 * (bp / 0.26);
+          canvas.drawCircle(
+            Offset(cx, burstY0),
+            fR,
+            Paint()
+              ..shader = RadialGradient(
+                colors: [
+                  Colors.white.withOpacity(0.82 * fOp),
+                  const Color(0xFFFEF08A).withOpacity(0.45 * fOp),
+                  const Color(0xFFF59E0B).withOpacity(0.0),
+                ],
+              ).createShader(Rect.fromCircle(center: Offset(cx, burstY0), radius: fR)),
+          );
+        }
+        final double fade = bp < 0.62 ? 1.0 : (1.0 - (bp - 0.62) / 0.38);
+        for (int i = 0; i < 10; i++) {
+          final double ang = _angles[i];
+          final double spd = _speeds[i];
+          final double dist = 94.0 * spd * (1.0 - (1.0 - bp) * (1.0 - bp));
+          final double gx = cx + math.cos(ang) * dist * 1.05;
+          final double gy = burstY0 + math.sin(ang) * dist * 0.90 + (62.0 * bp * bp);
+          final double miniR = (11.5 + (i % 3) * 1.8) * (0.95 - bp * 0.22);
+          _drawCoin(
+            canvas,
+            Offset(gx, gy),
+            miniR,
+            bp * (7.5 + (i % 4) * 1.7) + i * 0.6,
+            fade,
+            false,
+          );
+        }
+        for (int s = 0; s < 8; s++) {
+          final double ang = s * (math.pi / 4.0) + 0.22;
+          final double dist = 28.0 + 76.0 * bp;
+          final Offset pos = Offset(
+            cx + math.cos(ang) * dist,
+            burstY0 + math.sin(ang) * dist - 14.0 * bp,
+          );
+          _drawStar4(canvas, pos, 7.5 * (1.0 - bp * 0.55), spark, 0.94 * fade);
+        }
+      }
+    } else {
+      if (t < 0.44) {
+        final double p = t / 0.44;
+        final double ease = 1.0 - (1.0 - p) * (1.0 - p);
+        final double riseY = baseY - (56.0 * ease);
+        final double pop = 0.50 + (0.58 * ease);
+        _drawCoin(
+          canvas,
+          Offset(cx, riseY),
+          heroR * pop,
+          p * 7.8,
+          1.0,
+          meta.isSilverCoin,
+        );
+        if (p > 0.25) {
+          _drawStar4(
+            canvas,
+            Offset(cx + 22.0, riseY - 14.0),
+            6.5,
+            spark,
+            ((p - 0.25) / 0.75) * 0.80,
+          );
+        }
+      } else {
+        final double bp = ((t - 0.44) / 0.56).clamp(0.0, 1.0);
+        final double burstY0 = baseY - 56.0;
+        final double fade = (1.0 - bp * bp).clamp(0.0, 1.0);
+        if (bp < 0.35) {
+          final double fR = heroR * (1.0 + bp * 1.15) * 1.5;
+          final double fOp = 1.0 - bp / 0.35;
+          canvas.drawCircle(
+            Offset(cx, burstY0),
+            fR,
+            Paint()
+              ..shader = RadialGradient(
+                colors: [
+                  Colors.white.withOpacity(0.86 * fOp),
+                  spark.withOpacity(0.45 * fOp),
+                  spark.withOpacity(0.0),
+                ],
+              ).createShader(Rect.fromCircle(center: Offset(cx, burstY0), radius: fR)),
+          );
+        }
+        if (meta.showRing) {
+          canvas.drawCircle(
+            Offset(cx, burstY0),
+            20.0 + 56.0 * bp,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.6 * (1.0 - bp * 0.5)
+              ..color = spark.withOpacity(0.82 * fade),
+          );
+        }
+        for (int i = 0; i < 8; i++) {
+          final double ang = i * (math.pi / 4.0);
+          final double dist = 14.0 + 68.0 * (1.0 - (1.0 - bp) * (1.0 - bp));
+          final Offset pos = Offset(
+            cx + math.cos(ang) * dist,
+            burstY0 + math.sin(ang) * dist - (8.0 * bp),
+          );
+          _drawStar4(
+            canvas,
+            pos,
+            9.5 * (1.0 - bp * 0.42),
+            i.isEven ? spark : Colors.white,
+            fade,
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _GoldCoinBurstPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.meta.key != meta.key;
 }
 
 double _safeDouble(dynamic value, double fallback, double min, double max) {
@@ -1868,9 +2233,9 @@ class NotificationService {
   static const int _morningId = 101;
   static const int _eveningId = 102;
   static const int _fridayId = 8153;
-  static const int _fridaySalawatId = 8154;
-  static const int _fridaySalawatClosingId = 8155;
-  static const int _qiyamId = 8156;
+  static const int _fridaySalawatId = 8254;
+  static const int _fridaySalawatClosingId = 8255;
+  static const int _qiyamId = 8256;
 
   static const String serenityMotionEnabledKey = 'serenityMotionEnabled';
   static const String serenityHapticEnabledKey = 'serenityHapticEnabled';
@@ -1892,18 +2257,18 @@ class NotificationService {
 
   static SerenityDhikrMeta classifySerenityDhikr(String text) {
     final String t = text.trim();
-    if (t.contains('سبحان الله وبحمده') ||
-        t.contains('سبحان الله العظيم') ||
-        t.contains('الباقيات') ||
-        t.contains('غرس') ||
-        t.contains('نخلة') ||
-        t.contains('الحمد لله')) {
+    if (t.contains('صلّ') ||
+        t.contains('صل على') ||
+        t.contains('صل وسلم') ||
+        t.contains('صلى الله') ||
+        t.contains('النبي') ||
+        t.contains('رسول الله')) {
       return const SerenityDhikrMeta(
-        key: 'ghars',
-        label: 'أذكار الغرس والتسبيح',
-        symbol: '🌿',
-        colorValue: 0xFF10B981,
-        virtue: 'غرس في الجنة بإذن الله',
+        key: 'salawat',
+        label: 'الصلاة على النبي ﷺ (10 عملات ذهبية)',
+        coinCount: 10,
+        primaryColorValue: 0xFFF59E0B,
+        sparkColorValue: 0xFFFEF08A,
       );
     }
     if (t.contains('أستغفر') ||
@@ -1917,23 +2282,24 @@ class NotificationService {
       return const SerenityDhikrMeta(
         key: 'forgiveness',
         label: 'الاستغفار والعفو',
-        symbol: '✧',
-        colorValue: 0xFF38BDF8,
-        virtue: 'سكينة ومغفرة بإذن الله',
+        coinCount: 1,
+        primaryColorValue: 0xFF38BDF8,
+        sparkColorValue: 0xFF7DD3FC,
+        isSilverCoin: true,
       );
     }
-    if (t.contains('صلّ') ||
-        t.contains('صل على') ||
-        t.contains('صلى الله') ||
-        t.contains('النبي') ||
-        t.contains('لا حول ولا قوة') ||
-        t.contains('كنز')) {
+    if (t.contains('سبحان الله وبحمده') ||
+        t.contains('سبحان الله العظيم') ||
+        t.contains('الباقيات') ||
+        t.contains('غرس') ||
+        t.contains('نخلة') ||
+        t.contains('الحمد لله')) {
       return const SerenityDhikrMeta(
-        key: 'salawat',
-        label: 'الصلاة على النبي ﷺ والكنوز',
-        symbol: '✦',
-        colorValue: 0xFFD4A349,
-        virtue: 'بركة وحسنات مضاعفة بإذن الله',
+        key: 'ghars',
+        label: 'التسبيح والحمد',
+        coinCount: 1,
+        primaryColorValue: 0xFFF59E0B,
+        sparkColorValue: 0xFF34D399,
       );
     }
     if (t.contains('لا إله إلا الله') ||
@@ -1945,18 +2311,19 @@ class NotificationService {
         t.contains('الكرسي')) {
       return const SerenityDhikrMeta(
         key: 'protection',
-        label: 'التوحيد والحفظ والكفاية',
-        symbol: '◌',
-        colorValue: 0xFF14B8A6,
-        virtue: 'حفظ وطمأنينة وكفاية',
+        label: 'التوحيد والحفظ',
+        coinCount: 1,
+        primaryColorValue: 0xFFF59E0B,
+        sparkColorValue: 0xFF2DD4BF,
+        showRing: true,
       );
     }
     return const SerenityDhikrMeta(
       key: 'duaa',
-      label: 'الأدعية والرضا والطمأنينة',
-      symbol: '❀',
-      colorValue: 0xFFC08457,
-      virtue: 'طمأنينة للقلب وذكر يبقى أثره',
+      label: 'الأدعية والرضا',
+      coinCount: 1,
+      primaryColorValue: 0xFFF59E0B,
+      sparkColorValue: 0xFFFDE047,
     );
   }
   static const int _wirdScheduledId = 150;
@@ -3709,7 +4076,7 @@ class NotificationService {
         try {
           await _overlayChannel.invokeMethod<void>('cancelPeriodicOverlay');
         } catch (_) {}
-        for (final id in const [8151, 8152, 8153]) {
+        for (final id in const [8151, 8152, 8153, 8256]) {
           try {
             await _overlayChannel.invokeMethod<void>(
               'cancelCircularOverlay',
@@ -4031,8 +4398,7 @@ class NotificationService {
         await _zonedScheduleSafe(
           id: _fridaySalawatId,
           title: 'ساعة الجمعة • الصلاة على النبي ﷺ',
-          body:
-              '«إن من أفضل أيامكم يوم الجمعة فأكثروا عليّ من الصلاة فيه» — اغتنم الدعاء حتى المغرب.',
+          body: 'اللهم صلّ وسلّم وبارك على نبينا محمد ﷺ — اغتنم الدعاء حتى المغرب.',
           scheduledDate: salawatStartTime,
           androidDetails: salawatDetails,
           matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
@@ -4058,8 +4424,7 @@ class NotificationService {
               await _zonedScheduleSafe(
                 id: _fridaySalawatClosingId,
                 title: 'آخر ساعة الجمعة قبل المغرب',
-                body:
-                    'دقائق قليلة قبل أذان المغرب — أكثر من الصلاة على النبي ﷺ والدعاء لنفسك وأهلك.',
+                body: 'دقائق قليلة قبل أذان المغرب — أكثر من الصلاة على النبي ﷺ والدعاء.',
                 scheduledDate: closingTime,
                 androidDetails: salawatDetails,
                 matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
@@ -4071,6 +4436,7 @@ class NotificationService {
       }
 
       if (qiyamEnabled) {
+        // 1) إشعار صامت في القائمة المنسدلة (لا يوقظ النائم)
         const AndroidNotificationDetails qiyamDetails =
             AndroidNotificationDetails(
           _qiyamQuietChannelId,
@@ -4091,14 +4457,48 @@ class NotificationService {
         await _zonedScheduleSafe(
           id: _qiyamId,
           title: 'قيام الليل • ولو ركعتين',
-          body:
-              '«أفضل الصلاة بعد الفريضة صلاة الليل» — ركعتان خفيفتان والوتر تنير ليلتك بهدوء.',
+          body: 'أفضل الصلاة بعد الفريضة صلاة الليل — ركعتان والوتر.',
           scheduledDate: qiyamTime,
           androidDetails: qiyamDetails,
           matchDateTimeComponents: DateTimeComponents.time,
           payload: 'route:/notif',
           allowWhileIdle: false,
         );
+
+        // 2) إشعار خارجي عائم صامت بنفس شكل بطاقتك (يظهر فقط إذا كان الهاتف مفتوحاً بيدك!)
+        if (_isAndroid) {
+          try {
+            await _overlayChannel.invokeMethod<bool>(
+              'scheduleCircularOverlay',
+              <String, dynamic>{
+                'id': _qiyamId,
+                'hour': qiyamHour,
+                'minute': qiyamMinute,
+                'dayOfWeek': 0,
+                'weeklyOnly': false,
+                'title': 'قيام الليل',
+                'body': 'قيام الليل ولو ركعتين والوتر',
+                'overlayType': 'compact',
+                'sectionKey': 'qiyam',
+                'durationSeconds': 18,
+                'persistent': false,
+                'placement': placement,
+                'sideAlignment': sideAlignment,
+                'shapeIndex': shapeIndex,
+                'iconShapeName': iconShapeName,
+                'fontFamily': resolvedAlertFont,
+                'templateColor': templateColorInt,
+                'borderColor': accentBorderInt,
+                'textColor': textColorInt,
+                'iconColor': iconColorInt,
+                'scale': balancedScale,
+                'decoration': decoration,
+                'progressiveHighlight': progressiveHighlight,
+                'colorName': colorName,
+              },
+            );
+          } catch (_) {}
+        }
       }
 
       if (cfg.wirdNotifications) {
