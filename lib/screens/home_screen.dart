@@ -92,12 +92,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const String _morningDismissedDayPref = 'azkari_dismissed_morning_circle_day_v1';
   static const String _eveningDismissedDayPref = 'azkari_dismissed_evening_circle_day_v1';
   static const String _fridayTriggeredDayPref = 'azkari_last_friday_circle_day_v1';
+  static const String _fridaySalawatTriggeredDayPref = 'azkari_last_friday_salawat_day_v1';
+  static const String _qiyamTriggeredDayPref = 'azkari_last_qiyam_day_v1';
 
   String? _lastTriggeredMorningDayKey;
   String? _lastTriggeredEveningDayKey;
   String? _dismissedMorningDayKey;
   String? _dismissedEveningDayKey;
   String? _lastTriggeredFridayDayKey;
+  String? _lastTriggeredFridaySalawatDayKey;
+  String? _lastTriggeredQiyamDayKey;
+  bool _serenityMotionEnabled = true;
+  bool _serenityHapticEnabled = true;
+  bool _fridayKahfEnabled = true;
+  int _fridayKahfHour = 8;
+  int _fridayKahfMinute = 0;
+  bool _fridaySalawatEnabled = true;
+  int _fridaySalawatHour = 16;
+  int _fridaySalawatMinute = 0;
+  bool _qiyamEnabled = true;
+  int _qiyamHour = 23;
+  int _qiyamMinute = 0;
+  VoidCallback? _serenityPrefsListener;
   bool _initialSettingsLoaded = false;
   bool _generalNotifsEnabled = true;
   bool _morningNotifsEnabled = true;
@@ -168,6 +184,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     NotificationService.addRouteListener(_onExternalRoute);
+    _serenityPrefsListener = () {
+      if (mounted) {
+        unawaited(_reloadSerenityAndSchedulePrefs());
+      }
+    };
+    NotificationService.serenityPrefsRevision.addListener(_serenityPrefsListener!);
     FastingService.isFastingTabVisible().then((visible) {
       if (mounted && visible != _showFastingTab) {
         setState(() {
@@ -321,6 +343,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (_serenityPrefsListener != null) {
+      NotificationService.serenityPrefsRevision.removeListener(_serenityPrefsListener!);
+      _serenityPrefsListener = null;
+    }
     WidgetsBinding.instance.removeObserver(this);
     NotificationService.removeRouteListener(_onExternalRoute);
     _alertAutoHideTimer?.cancel();
@@ -359,6 +385,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           prefs.getString(_eveningDismissedDayPref);
       final String? savedTriggeredFriday =
           prefs.getString(_fridayTriggeredDayPref);
+      final String? savedTriggeredFridaySalawat =
+          prefs.getString(_fridaySalawatTriggeredDayPref);
+      final String? savedTriggeredQiyam =
+          prefs.getString(_qiyamTriggeredDayPref);
+      final bool serenityMotion =
+          prefs.getBool(NotificationService.serenityMotionEnabledKey) ?? true;
+      final bool serenityHaptic =
+          prefs.getBool(NotificationService.serenityHapticEnabledKey) ?? true;
+      final bool kahfEnabled =
+          prefs.getBool(NotificationService.fridayKahfEnabledKey) ?? true;
+      final int kahfHour =
+          (prefs.getInt(NotificationService.fridayKahfHourKey) ?? 8).clamp(0, 23);
+      final int kahfMinute =
+          (prefs.getInt(NotificationService.fridayKahfMinuteKey) ?? 0).clamp(0, 59);
+      final bool salawatEnabled =
+          prefs.getBool(NotificationService.fridaySalawatEnabledKey) ?? true;
+      final int salawatHour =
+          (prefs.getInt(NotificationService.fridaySalawatHourKey) ?? 16).clamp(0, 23);
+      final int salawatMinute =
+          (prefs.getInt(NotificationService.fridaySalawatMinuteKey) ?? 0).clamp(0, 59);
+      final bool qiyamEnabled =
+          prefs.getBool(NotificationService.qiyamEnabledKey) ?? true;
+      final int qiyamHour =
+          (prefs.getInt(NotificationService.qiyamHourKey) ?? 23).clamp(0, 23);
+      final int qiyamMinute =
+          (prefs.getInt(NotificationService.qiyamMinuteKey) ?? 0).clamp(0, 59);
 
       final String? topThemeMode = prefs.getString('appThemeMode');
       final String? notifRaw = prefs.getString('azkari_notif_tab_state_v1');
@@ -453,6 +505,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _dismissedMorningDayKey ??= savedDismissedMorning;
         _dismissedEveningDayKey ??= savedDismissedEvening;
         _lastTriggeredFridayDayKey ??= savedTriggeredFriday;
+        _lastTriggeredFridaySalawatDayKey ??= savedTriggeredFridaySalawat;
+        _lastTriggeredQiyamDayKey ??= savedTriggeredQiyam;
+        _serenityMotionEnabled = serenityMotion;
+        _serenityHapticEnabled = serenityHaptic;
+        _fridayKahfEnabled = kahfEnabled;
+        _fridayKahfHour = kahfHour;
+        _fridayKahfMinute = kahfMinute;
+        _fridaySalawatEnabled = salawatEnabled;
+        _fridaySalawatHour = salawatHour;
+        _fridaySalawatMinute = salawatMinute;
+        _qiyamEnabled = qiyamEnabled;
+        _qiyamHour = qiyamHour;
+        _qiyamMinute = qiyamMinute;
         _initialSettingsLoaded = true;
       });
       _startMorningEveningWatch();
@@ -462,6 +527,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _startMorningEveningWatch();
       }
     }
+  }
+
+  Future<void> _reloadSerenityAndSchedulePrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _serenityMotionEnabled =
+            prefs.getBool(NotificationService.serenityMotionEnabledKey) ?? true;
+        _serenityHapticEnabled =
+            prefs.getBool(NotificationService.serenityHapticEnabledKey) ?? true;
+        _fridayKahfEnabled =
+            prefs.getBool(NotificationService.fridayKahfEnabledKey) ?? true;
+        _fridayKahfHour =
+            (prefs.getInt(NotificationService.fridayKahfHourKey) ?? 8)
+                .clamp(0, 23);
+        _fridayKahfMinute =
+            (prefs.getInt(NotificationService.fridayKahfMinuteKey) ?? 0)
+                .clamp(0, 59);
+        _fridaySalawatEnabled =
+            prefs.getBool(NotificationService.fridaySalawatEnabledKey) ?? true;
+        _fridaySalawatHour =
+            (prefs.getInt(NotificationService.fridaySalawatHourKey) ?? 16)
+                .clamp(0, 23);
+        _fridaySalawatMinute =
+            (prefs.getInt(NotificationService.fridaySalawatMinuteKey) ?? 0)
+                .clamp(0, 59);
+        _qiyamEnabled =
+            prefs.getBool(NotificationService.qiyamEnabledKey) ?? true;
+        _qiyamHour =
+            (prefs.getInt(NotificationService.qiyamHourKey) ?? 23).clamp(0, 23);
+        _qiyamMinute =
+            (prefs.getInt(NotificationService.qiyamMinuteKey) ?? 0)
+                .clamp(0, 59);
+      });
+    } catch (_) {}
   }
 
   Future<void> _persistCircleDayKey(String prefKey, String dayKey) async {
@@ -530,14 +631,57 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
     }
 
+    final int kahfMinutes = _fridayKahfHour * 60 + _fridayKahfMinute;
     if (_generalNotifsEnabled &&
+        _fridayKahfEnabled &&
         now.weekday == DateTime.friday &&
-        nowMinutes >= (8 * 60) &&
-        nowMinutes <= (8 * 60 + 1) &&
+        nowMinutes >= kahfMinutes &&
+        nowMinutes <= (kahfMinutes + 1) &&
         _lastTriggeredFridayDayKey != dayKey) {
       _lastTriggeredFridayDayKey = dayKey;
       unawaited(_persistCircleDayKey(_fridayTriggeredDayPref, dayKey));
       showFridayAdhkarCircleAlert();
+    }
+
+    final int salawatMinutes = _fridaySalawatHour * 60 + _fridaySalawatMinute;
+    if (_generalNotifsEnabled &&
+        _fridaySalawatEnabled &&
+        _isAppForeground &&
+        now.weekday == DateTime.friday &&
+        nowMinutes >= salawatMinutes &&
+        nowMinutes <= (salawatMinutes + 1) &&
+        _lastTriggeredFridaySalawatDayKey != dayKey) {
+      _lastTriggeredFridaySalawatDayKey = dayKey;
+      unawaited(_persistCircleDayKey(_fridaySalawatTriggeredDayPref, dayKey));
+      unawaited(
+        _showPrimaryAlert(
+          title: 'ساعة الجمعة • الصلاة على النبي ﷺ',
+          body: 'اللهم صلّ وسلّم وبارك على نبينا محمد ﷺ — اغتنم هذه الساعة المباركة قبل المغرب بالدعاء.',
+          isWird: false,
+          durationSeconds: 18,
+          isSimulation: false,
+        ),
+      );
+    }
+
+    final int qiyamMinutes = _qiyamHour * 60 + _qiyamMinute;
+    if (_generalNotifsEnabled &&
+        _qiyamEnabled &&
+        _isAppForeground &&
+        nowMinutes >= qiyamMinutes &&
+        nowMinutes <= (qiyamMinutes + 1) &&
+        _lastTriggeredQiyamDayKey != dayKey) {
+      _lastTriggeredQiyamDayKey = dayKey;
+      unawaited(_persistCircleDayKey(_qiyamTriggeredDayPref, dayKey));
+      unawaited(
+        _showPrimaryAlert(
+          title: 'قيام الليل',
+          body: 'أفضل الصلاة بعد الفريضة صلاة الليل — ولو ركعتين خفيفتين والوتر.',
+          isWird: false,
+          durationSeconds: 18,
+          isSimulation: false,
+        ),
+      );
     }
   }
 
@@ -817,6 +961,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     if (_appSettings.notifVibrationEnabled && _isAppForeground) {
       HapticFeedback.mediumImpact();
+    } else if (_serenityHapticEnabled && !isWird && _isAppForeground) {
+      HapticFeedback.selectionClick();
     }
     if (_appSettings.notifSoundEnabled && _isAppForeground) {
       SystemSound.play(SystemSoundType.click);
@@ -1706,7 +1852,94 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _alertAutoHideTimer?.cancel();
         setState(() => _primaryAlert = null);
       },
-      child: cardBody,
+      child: _wrapWithSerenityEffect(cardBody, alert),
+    );
+  }
+
+  Widget _wrapWithSerenityEffect(
+    Widget child,
+    _PrimaryAlertBannerData alert,
+  ) {
+    if (!_serenityMotionEnabled || alert.isMorningEveningCircle || alert.isWird) {
+      return child;
+    }
+    final SerenityDhikrMeta meta =
+        NotificationService.classifySerenityDhikr('${alert.title} ${alert.body}');
+    final Color tint = Color(meta.colorValue);
+    final String effectKey = '${alert.title}|${alert.body}|${meta.key}';
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        TweenAnimationBuilder<double>(
+          key: ValueKey('hs_halo_$effectKey'),
+          tween: Tween<double>(begin: 0.0, end: 1.0),
+          duration: const Duration(milliseconds: 900),
+          builder: (context, t, _) {
+            final double fade =
+                t < 0.38 ? (t / 0.38) : (1.0 - (t - 0.38) / 0.62);
+            return Positioned.fill(
+              child: IgnorePointer(
+                child: Transform.scale(
+                  scale: 0.98 + (t * 0.05),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [
+                        BoxShadow(
+                          color: tint.withOpacity((0.26 * fade).clamp(0.0, 0.28)),
+                          blurRadius: 18,
+                          spreadRadius: 2,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        TweenAnimationBuilder<double>(
+          key: ValueKey('hs_in_$effectKey'),
+          tween: Tween<double>(begin: 0.0, end: 1.0),
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          builder: (context, t, inner) => Opacity(
+            opacity: t.clamp(0.0, 1.0),
+            child: Transform.translate(
+              offset: Offset(0, (1.0 - t) * 12.0),
+              child: inner,
+            ),
+          ),
+          child: child,
+        ),
+        Positioned(
+          top: -6,
+          child: IgnorePointer(
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey('hs_sym_$effectKey'),
+              tween: Tween<double>(begin: 0.0, end: 1.0),
+              duration: const Duration(milliseconds: 1450),
+              curve: Curves.easeOut,
+              builder: (context, t, symChild) {
+                final double op =
+                    t < 0.25 ? (t / 0.25) : (1.0 - (t - 0.25) / 0.75);
+                return Transform.translate(
+                  offset: Offset(0, -30.0 * t),
+                  child: Opacity(
+                    opacity: op.clamp(0.0, 1.0),
+                    child: symChild,
+                  ),
+                );
+              },
+              child: Text(
+                meta.symbol,
+                style: TextStyle(fontSize: 22, color: tint),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
