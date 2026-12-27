@@ -718,25 +718,20 @@ class _NotificationTabState extends State<NotificationTab> {
     final bool loadedKahfEnabled =
         prefs.getBool(NotificationService.fridayKahfEnabledKey) ?? true;
     final TimeOfDay loadedKahfTime = TimeOfDay(
-      hour: (prefs.getInt(NotificationService.fridayKahfHourKey) ?? 8)
-          .clamp(0, 23),
-      minute: (prefs.getInt(NotificationService.fridayKahfMinuteKey) ?? 0)
-          .clamp(0, 59),
+      hour: (prefs.getInt(NotificationService.fridayKahfHourKey) ?? 8).clamp(0, 23),
+      minute: (prefs.getInt(NotificationService.fridayKahfMinuteKey) ?? 0).clamp(0, 59),
     );
     final bool loadedSalawatEnabled =
         prefs.getBool(NotificationService.fridaySalawatEnabledKey) ?? true;
     final TimeOfDay loadedSalawatTime = TimeOfDay(
-      hour: (prefs.getInt(NotificationService.fridaySalawatHourKey) ?? 16)
-          .clamp(0, 23),
-      minute: (prefs.getInt(NotificationService.fridaySalawatMinuteKey) ?? 0)
-          .clamp(0, 59),
+      hour: (prefs.getInt(NotificationService.fridaySalawatHourKey) ?? 16).clamp(0, 23),
+      minute: (prefs.getInt(NotificationService.fridaySalawatMinuteKey) ?? 0).clamp(0, 59),
     );
     final bool loadedQiyamEnabled =
         prefs.getBool(NotificationService.qiyamEnabledKey) ?? true;
     final TimeOfDay loadedQiyamTime = TimeOfDay(
       hour: (prefs.getInt(NotificationService.qiyamHourKey) ?? 23).clamp(0, 23),
-      minute: (prefs.getInt(NotificationService.qiyamMinuteKey) ?? 0)
-          .clamp(0, 59),
+      minute: (prefs.getInt(NotificationService.qiyamMinuteKey) ?? 0).clamp(0, 59),
     );
     final settingsRaw = prefs.getString('azkari_settings_tab_state_v1');
     if (settingsRaw != null && settingsRaw.isNotEmpty) {
@@ -2936,159 +2931,288 @@ class _NotificationTabState extends State<NotificationTab> {
     await _saveSerenityAndExtraPrefs();
   }
 
-  Future<void> _showSerenityPreviewDialog() async {
+  IconData _previewIconForShapeName(String name) {
+    switch (name) {
+      case 'نجمة':
+        return Icons.star_rounded;
+      case 'مسبحة':
+        return Icons.grain_rounded;
+      case 'جرس':
+        return Icons.notifications_rounded;
+      case 'مسجد':
+        return Icons.mosque_rounded;
+      default:
+        return Icons.nightlight_round;
+    }
+  }
+
+  Widget _buildStyledPreviewShapeCard({
+    required String text,
+    required NotificationConfigState cfg,
+    required Color accent,
+  }) {
+    final Color surf = Color(cfg.templateColorValue);
+    final Color ink = Color(cfg.textColorValue);
+    final Color iconBg = Color(cfg.iconColorValue);
+    final Color iconInk =
+        iconBg.computeLuminance() > 0.55 ? const Color(0xFF0F172A) : Colors.white;
+    final int idx = cfg.shapeIndex.clamp(0, 4);
+    final double borderW = cfg.borderLineStyle == 2
+        ? 2.6
+        : (cfg.borderLineStyle == 1 ? 2.0 : (cfg.notifDecoration ? 1.8 : 1.1));
+    final BorderRadius radius = switch (idx) {
+      0 => BorderRadius.circular(999),
+      1 => BorderRadius.circular(18),
+      2 => BorderRadius.circular(10),
+      3 => BorderRadius.circular(999),
+      _ => BorderRadius.circular(20),
+    };
+    final TextStyle textStyle = AppTheme.resolveFontStyle(
+      cfg.alertFontFamily,
+      fontSize: idx == 3 ? 13.5 : 15.0,
+      fontWeight: FontWeight.bold,
+      color: ink,
+      height: 1.45,
+    );
+    final Widget iconWidget = Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: iconBg,
+        shape: idx == 2 ? BoxShape.rectangle : BoxShape.circle,
+        borderRadius: idx == 2 ? BorderRadius.circular(8) : null,
+      ),
+      child: Icon(
+        _previewIconForShapeName(cfg.iconShapeName),
+        size: 18,
+        color: iconInk,
+      ),
+    );
+
+    if (idx == 3) {
+      return Container(
+        width: 162,
+        height: 162,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: surf,
+          shape: BoxShape.circle,
+          border: Border.all(color: accent, width: borderW),
+          boxShadow: [
+            BoxShadow(
+              color: accent.withOpacity(0.28),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            iconWidget,
+            const SizedBox(height: 8),
+            Text(text, textAlign: TextAlign.center, maxLines: 4, overflow: TextOverflow.ellipsis, style: textStyle),
+          ],
+        ),
+      );
+    }
+
+    final Widget baseCard = Container(
+      constraints: const BoxConstraints(maxWidth: 280),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: surf,
+        borderRadius: radius,
+        border: Border.all(color: accent, width: borderW),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withOpacity(cfg.notifDecoration ? 0.28 : 0.14),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          iconWidget,
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              text,
+              textAlign: TextAlign.right,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: textStyle,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (idx == 4) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(width: 8, height: 4, decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(99))),
+          Container(
+            width: 2.5,
+            height: 22,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [accent, iconBg],
+              ),
+            ),
+          ),
+          Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(
+              color: iconBg,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 1.2),
+            ),
+          ),
+          baseCard,
+        ],
+      );
+    }
+    return baseCard;
+  }
+
+  Future<void> _showCoinBurstPreviewDialog() async {
     const List<String> samples = <String>[
+      'اللهم صلّ وسلّم وبارك على نبينا محمد ﷺ',
       'سبحان الله وبحمده، سبحان الله العظيم',
       'أستغفر الله العظيم وأتوب إليه',
-      'اللهم صلّ وسلّم وبارك على نبينا محمد ﷺ',
       'حسبنا الله ونعم الوكيل',
       'رضيت بالله رباً، وبالإسلام ديناً، وبمحمد ﷺ نبياً',
     ];
     int idx = 0;
-    int pulseTick = 0;
-    if (_serenityHapticEnabled) {
-      HapticFeedback.selectionClick();
-    }
+    bool bursting = false;
+    int burstKey = 0;
+    final NotificationConfigState cfg = widget.config;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color accent = _resolveAccentColor(cfg.colorName, isDark);
+
     await showDialog<void>(
       context: context,
-      barrierColor: Colors.black.withOpacity(0.32),
+      barrierColor: Colors.black.withOpacity(0.42),
       builder: (dlgCtx) {
-        final bool isDark = Theme.of(dlgCtx).brightness == Brightness.dark;
         return StatefulBuilder(
           builder: (ctx, setDlgState) {
             final String text = samples[idx % samples.length];
             final SerenityDhikrMeta meta =
                 NotificationService.classifySerenityDhikr(text);
-            final Color tint = Color(meta.colorValue);
+
+            void triggerTapBurst() {
+              if (bursting) return;
+              if (_serenityHapticEnabled) {
+                HapticFeedback.selectionClick();
+              }
+              if (!_serenityMotionEnabled) {
+                setDlgState(() {
+                  idx = (idx + 1) % samples.length;
+                });
+                return;
+              }
+              setDlgState(() {
+                bursting = true;
+                burstKey++;
+              });
+            }
+
             return Directionality(
               textDirection: TextDirection.rtl,
               child: Dialog(
                 backgroundColor: Colors.transparent,
                 elevation: 0,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.center,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    TweenAnimationBuilder<double>(
-                      key: ValueKey('halo_$pulseTick'),
-                      tween: Tween<double>(begin: 0.0, end: 1.0),
-                      duration: const Duration(milliseconds: 900),
-                      builder: (context, t, _) {
-                        final double fade = t < 0.4 ? (t / 0.4) : (1.0 - (t - 0.4) / 0.6);
-                        return Transform.scale(
-                          scale: 0.96 + (t * 0.08),
-                          child: Container(
-                            padding: const EdgeInsets.all(26),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(24),
-                              color: tint.withOpacity(
-                                _serenityMotionEnabled ? (0.20 * fade).clamp(0.0, 0.22) : 0.0,
-                              ),
-                            ),
-                            child: const SizedBox(width: 260, height: 155),
-                          ),
-                        );
-                      },
+                    Text(
+                      'انقر على بطاقتك كما في الإشعار تماماً',
+                      style: _font(12.5, weight: FontWeight.bold, color: Colors.white),
                     ),
-                    Container(
-                      width: 285,
-                      padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF151E2B) : Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: tint.withOpacity(0.55), width: 1.5),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.18),
-                            blurRadius: 18,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 220,
+                      width: 290,
+                      child: Stack(
+                        alignment: Alignment.center,
                         children: [
-                          Text(
-                            meta.label,
-                            style: _font(12.5, weight: FontWeight.bold, color: tint),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            text,
-                            textAlign: TextAlign.center,
-                            style: _font(
-                              16.5,
-                              weight: FontWeight.bold,
-                              color: isDark ? Colors.white : const Color(0xFF0A192F),
-                              height: 1.55,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            meta.virtue,
-                            textAlign: TextAlign.center,
-                            style: _font(
-                              12,
-                              color: isDark ? Colors.white70 : const Color(0xFF475569),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton(
-                                  onPressed: () {
-                                    if (_serenityHapticEnabled) {
-                                      HapticFeedback.selectionClick();
-                                    }
-                                    setDlgState(() {
-                                      idx = (idx + 1) % samples.length;
-                                      pulseTick++;
-                                    });
-                                  },
-                                  child: Text('الذكر التالي', style: _font(12.5, weight: FontWeight.bold, color: tint)),
-                                ),
+                          if (!bursting)
+                            GestureDetector(
+                              onTap: triggerTapBurst,
+                              child: _buildStyledPreviewShapeCard(
+                                text: text,
+                                cfg: cfg,
+                                accent: accent,
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: tint,
-                                    foregroundColor: Colors.white,
-                                  ),
-                                  onPressed: () => Navigator.of(dlgCtx).pop(),
-                                  child: Text('إغلاق', style: _font(12.5, weight: FontWeight.bold, color: Colors.white)),
-                                ),
-                              ),
-                            ],
-                          ),
+                            )
+                          else
+                            GoldCoinBurstWidget(
+                              key: ValueKey('prev_coin_$burstKey'),
+                              meta: meta,
+                              width: 280,
+                              height: 220,
+                              onCompleted: () {
+                                if (!dlgCtx.mounted) return;
+                                setDlgState(() {
+                                  bursting = false;
+                                  idx = (idx + 1) % samples.length;
+                                });
+                              },
+                            ),
                         ],
                       ),
                     ),
-                    if (_serenityMotionEnabled)
-                      Positioned(
-                        top: -8,
-                        child: TweenAnimationBuilder<double>(
-                          key: ValueKey('sym_$pulseTick'),
-                          tween: Tween<double>(begin: 0.0, end: 1.0),
-                          duration: const Duration(milliseconds: 1450),
-                          curve: Curves.easeOut,
-                          builder: (context, t, child) {
-                            final double op = t < 0.25 ? (t / 0.25) : (1.0 - (t - 0.25) / 0.75);
-                            return Transform.translate(
-                              offset: Offset(0, -30.0 * t),
-                              child: Opacity(
-                                opacity: op.clamp(0.0, 1.0),
-                                child: child,
-                              ),
-                            );
-                          },
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: accent,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: triggerTapBurst,
                           child: Text(
-                            meta.symbol,
-                            style: TextStyle(fontSize: 28, color: tint),
+                            meta.coinCount >= 10
+                                ? 'جرّب (10 عملات)'
+                                : 'جرّب الحركة',
+                            style: _font(12.5, weight: FontWeight.bold, color: Colors.white),
                           ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.black.withOpacity(0.35),
+                            side: const BorderSide(color: Colors.white54),
+                          ),
+                          onPressed: () {
+                            setDlgState(() {
+                              bursting = false;
+                              idx = (idx + 1) % samples.length;
+                            });
+                          },
+                          child: Text(
+                            'التالي',
+                            style: _font(12.5, weight: FontWeight.bold, color: Colors.white),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: () => Navigator.of(dlgCtx).pop(),
+                          child: Text(
+                            'إغلاق',
+                            style: _font(12.5, weight: FontWeight.bold, color: Colors.white70),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -3125,15 +3249,15 @@ class _NotificationTabState extends State<NotificationTab> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'بطاقة السكينة وتذكيرات الجمعة والقيام',
-                  style: _font(15, weight: FontWeight.bold, color: textPrimary),
+                  'حركة النقر على الإشعار وتذكيرات الجمعة والقيام',
+                  style: _font(14.5, weight: FontWeight.bold, color: textPrimary),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
-            'إضافات هادئة واختيارية لا تغيّر شكل بطاقاتك ولا ألوانها ولا تؤثر على أي إعداد سابق.',
+            'مرتبطة مباشرةً بأشكالك الخمسة وألوانك ونصك دون أي نصوص إضافية تحت الذكر.',
             style: _font(12, color: subText, height: 1.4),
           ),
           const SizedBox(height: 8),
@@ -3141,11 +3265,11 @@ class _NotificationTabState extends State<NotificationTab> {
             contentPadding: EdgeInsets.zero,
             activeColor: accent,
             title: Text(
-              'حركة «بطاقة السكينة» الهادئة',
+              'حركة العملات الذهبية عند النقر',
               style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
             ),
             subtitle: Text(
-              'هالة ضوء خفيفة ورمز لطيف يتصاعد حسب نوع الذكر عند الظهور أو اللمس.',
+              'عند النقر يختفي الإشعار فوراً وتنطلق عملة ذهبية لامعة — و10 عملات عند الصلاة على النبي ﷺ.',
               style: _font(11.5, color: subText),
             ),
             value: _serenityMotionEnabled,
@@ -3158,11 +3282,11 @@ class _NotificationTabState extends State<NotificationTab> {
             contentPadding: EdgeInsets.zero,
             activeColor: accent,
             title: Text(
-              'لمسة اهتزاز خفيفة جداً',
+              'لمسة اهتزاز خفيفة عند النقر',
               style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
             ),
             subtitle: Text(
-              'نبضة واحدة ناعمة غير مزعجة لحظة ظهور بطاقة الذكر.',
+              'نبضة واحدة ناعمة غير مزعجة لحظة إغلاق الذكر.',
               style: _font(11.5, color: subText),
             ),
             value: _serenityHapticEnabled,
@@ -3181,10 +3305,10 @@ class _NotificationTabState extends State<NotificationTab> {
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            onPressed: _showSerenityPreviewDialog,
+            onPressed: _showCoinBurstPreviewDialog,
             icon: Icon(Icons.visibility_rounded, size: 18, color: onAccent),
             label: Text(
-              'معاينة بطاقة السكينة الآن',
+              'معاينة الحركة على شكل إشعارك',
               style: _font(13, weight: FontWeight.bold, color: onAccent),
             ),
           ),
@@ -3301,7 +3425,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
                   ),
                   subtitle: Text(
-                    'يصل بهدوء تام بدون صوت أو اهتزاز حتى لا يوقظك أثناء النوم — وإذا كان الهاتف بيدك يظهر بطاقة لطيفة.',
+                    'إشعار في القائمة المنسدلة + إشعار خارجي عائم بنفس شكل بطاقتك إذا كان الهاتف بيدك — بدون صوت أو اهتزاز.',
                     style: _font(11.5, color: subText, height: 1.35),
                   ),
                   value: _qiyamEnabled,
