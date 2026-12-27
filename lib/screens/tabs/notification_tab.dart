@@ -318,6 +318,14 @@ class _NotificationTabState extends State<NotificationTab> {
   bool _adhanAudioEnabled = true;
   bool _notifSoundEnabled = true;
   bool _notifVibrationEnabled = true;
+  bool _serenityMotionEnabled = true;
+  bool _serenityHapticEnabled = true;
+  bool _fridayKahfEnabled = true;
+  TimeOfDay _fridayKahfTime = const TimeOfDay(hour: 8, minute: 0);
+  bool _fridaySalawatEnabled = true;
+  TimeOfDay _fridaySalawatTime = const TimeOfDay(hour: 16, minute: 0);
+  bool _qiyamEnabled = true;
+  TimeOfDay _qiyamTime = const TimeOfDay(hour: 23, minute: 0);
   bool _playingAdhanAudio = false;
   bool _requestingBatteryExemption = false;
   String _activeAdhanSourceLabel = AdhanAudioRegistry.adhanAssetPath;
@@ -703,6 +711,33 @@ class _NotificationTabState extends State<NotificationTab> {
     final prefs = await SharedPreferences.getInstance();
     bool loadedSound = prefs.getBool('notifSoundEnabled') ?? true;
     bool loadedVibration = prefs.getBool('notifVibrationEnabled') ?? true;
+    final bool loadedSerenityMotion =
+        prefs.getBool(NotificationService.serenityMotionEnabledKey) ?? true;
+    final bool loadedSerenityHaptic =
+        prefs.getBool(NotificationService.serenityHapticEnabledKey) ?? true;
+    final bool loadedKahfEnabled =
+        prefs.getBool(NotificationService.fridayKahfEnabledKey) ?? true;
+    final TimeOfDay loadedKahfTime = TimeOfDay(
+      hour: (prefs.getInt(NotificationService.fridayKahfHourKey) ?? 8)
+          .clamp(0, 23),
+      minute: (prefs.getInt(NotificationService.fridayKahfMinuteKey) ?? 0)
+          .clamp(0, 59),
+    );
+    final bool loadedSalawatEnabled =
+        prefs.getBool(NotificationService.fridaySalawatEnabledKey) ?? true;
+    final TimeOfDay loadedSalawatTime = TimeOfDay(
+      hour: (prefs.getInt(NotificationService.fridaySalawatHourKey) ?? 16)
+          .clamp(0, 23),
+      minute: (prefs.getInt(NotificationService.fridaySalawatMinuteKey) ?? 0)
+          .clamp(0, 59),
+    );
+    final bool loadedQiyamEnabled =
+        prefs.getBool(NotificationService.qiyamEnabledKey) ?? true;
+    final TimeOfDay loadedQiyamTime = TimeOfDay(
+      hour: (prefs.getInt(NotificationService.qiyamHourKey) ?? 23).clamp(0, 23),
+      minute: (prefs.getInt(NotificationService.qiyamMinuteKey) ?? 0)
+          .clamp(0, 59),
+    );
     final settingsRaw = prefs.getString('azkari_settings_tab_state_v1');
     if (settingsRaw != null && settingsRaw.isNotEmpty) {
       try {
@@ -821,6 +856,14 @@ class _NotificationTabState extends State<NotificationTab> {
       _adhanAudioEnabled = audioAdhan;
       _notifSoundEnabled = loadedSound;
       _notifVibrationEnabled = loadedVibration;
+      _serenityMotionEnabled = loadedSerenityMotion;
+      _serenityHapticEnabled = loadedSerenityHaptic;
+      _fridayKahfEnabled = loadedKahfEnabled;
+      _fridayKahfTime = loadedKahfTime;
+      _fridaySalawatEnabled = loadedSalawatEnabled;
+      _fridaySalawatTime = loadedSalawatTime;
+      _qiyamEnabled = loadedQiyamEnabled;
+      _qiyamTime = loadedQiyamTime;
       _disabledPrayers = disabled;
     });
     widget.onConfigChanged(loaded);
@@ -2804,6 +2847,483 @@ class _NotificationTabState extends State<NotificationTab> {
                         ),
                       ),
                     ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          _buildSerenityAndSchedulesCard(
+            cardBg: cardBg,
+            accent: accent,
+            isDark: isDark,
+            textPrimary: textPrimary,
+            subText: textSecondary,
+            onAccent: onAccent,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _saveSerenityAndExtraPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(
+      NotificationService.serenityMotionEnabledKey,
+      _serenityMotionEnabled,
+    );
+    await prefs.setBool(
+      NotificationService.serenityHapticEnabledKey,
+      _serenityHapticEnabled,
+    );
+    await prefs.setBool(
+      NotificationService.fridayKahfEnabledKey,
+      _fridayKahfEnabled,
+    );
+    await prefs.setInt(
+      NotificationService.fridayKahfHourKey,
+      _fridayKahfTime.hour,
+    );
+    await prefs.setInt(
+      NotificationService.fridayKahfMinuteKey,
+      _fridayKahfTime.minute,
+    );
+    await prefs.setBool(
+      NotificationService.fridaySalawatEnabledKey,
+      _fridaySalawatEnabled,
+    );
+    await prefs.setInt(
+      NotificationService.fridaySalawatHourKey,
+      _fridaySalawatTime.hour,
+    );
+    await prefs.setInt(
+      NotificationService.fridaySalawatMinuteKey,
+      _fridaySalawatTime.minute,
+    );
+    await prefs.setBool(
+      NotificationService.qiyamEnabledKey,
+      _qiyamEnabled,
+    );
+    await prefs.setInt(
+      NotificationService.qiyamHourKey,
+      _qiyamTime.hour,
+    );
+    await prefs.setInt(
+      NotificationService.qiyamMinuteKey,
+      _qiyamTime.minute,
+    );
+    NotificationService.notifySerenityPrefsChanged();
+    NotificationService.scheduleRescheduleDebounced(force: true);
+  }
+
+  String _formatExtraArabicTime(TimeOfDay t) {
+    final bool isPm = t.hour >= 12;
+    final int h12 = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    final String mm = t.minute.toString().padLeft(2, '0');
+    return '$h12:$mm ${isPm ? "م" : "ص"}';
+  }
+
+  Future<void> _pickExtraScheduleTime({
+    required TimeOfDay current,
+    required ValueChanged<TimeOfDay> onPicked,
+  }) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: current,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => onPicked(picked));
+    await _saveSerenityAndExtraPrefs();
+  }
+
+  Future<void> _showSerenityPreviewDialog() async {
+    const List<String> samples = <String>[
+      'سبحان الله وبحمده، سبحان الله العظيم',
+      'أستغفر الله العظيم وأتوب إليه',
+      'اللهم صلّ وسلّم وبارك على نبينا محمد ﷺ',
+      'حسبنا الله ونعم الوكيل',
+      'رضيت بالله رباً، وبالإسلام ديناً، وبمحمد ﷺ نبياً',
+    ];
+    int idx = 0;
+    int pulseTick = 0;
+    if (_serenityHapticEnabled) {
+      HapticFeedback.selectionClick();
+    }
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withOpacity(0.32),
+      builder: (dlgCtx) {
+        final bool isDark = Theme.of(dlgCtx).brightness == Brightness.dark;
+        return StatefulBuilder(
+          builder: (ctx, setDlgState) {
+            final String text = samples[idx % samples.length];
+            final SerenityDhikrMeta meta =
+                NotificationService.classifySerenityDhikr(text);
+            final Color tint = Color(meta.colorValue);
+            return Directionality(
+              textDirection: TextDirection.rtl,
+              child: Dialog(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    TweenAnimationBuilder<double>(
+                      key: ValueKey('halo_$pulseTick'),
+                      tween: Tween<double>(begin: 0.0, end: 1.0),
+                      duration: const Duration(milliseconds: 900),
+                      builder: (context, t, _) {
+                        final double fade = t < 0.4 ? (t / 0.4) : (1.0 - (t - 0.4) / 0.6);
+                        return Transform.scale(
+                          scale: 0.96 + (t * 0.08),
+                          child: Container(
+                            padding: const EdgeInsets.all(26),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(24),
+                              color: tint.withOpacity(
+                                _serenityMotionEnabled ? (0.20 * fade).clamp(0.0, 0.22) : 0.0,
+                              ),
+                            ),
+                            child: const SizedBox(width: 260, height: 155),
+                          ),
+                        );
+                      },
+                    ),
+                    Container(
+                      width: 285,
+                      padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF151E2B) : Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: tint.withOpacity(0.55), width: 1.5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.18),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            meta.label,
+                            style: _font(12.5, weight: FontWeight.bold, color: tint),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            text,
+                            textAlign: TextAlign.center,
+                            style: _font(
+                              16.5,
+                              weight: FontWeight.bold,
+                              color: isDark ? Colors.white : const Color(0xFF0A192F),
+                              height: 1.55,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            meta.virtue,
+                            textAlign: TextAlign.center,
+                            style: _font(
+                              12,
+                              color: isDark ? Colors.white70 : const Color(0xFF475569),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () {
+                                    if (_serenityHapticEnabled) {
+                                      HapticFeedback.selectionClick();
+                                    }
+                                    setDlgState(() {
+                                      idx = (idx + 1) % samples.length;
+                                      pulseTick++;
+                                    });
+                                  },
+                                  child: Text('الذكر التالي', style: _font(12.5, weight: FontWeight.bold, color: tint)),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: tint,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  onPressed: () => Navigator.of(dlgCtx).pop(),
+                                  child: Text('إغلاق', style: _font(12.5, weight: FontWeight.bold, color: Colors.white)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_serenityMotionEnabled)
+                      Positioned(
+                        top: -8,
+                        child: TweenAnimationBuilder<double>(
+                          key: ValueKey('sym_$pulseTick'),
+                          tween: Tween<double>(begin: 0.0, end: 1.0),
+                          duration: const Duration(milliseconds: 1450),
+                          curve: Curves.easeOut,
+                          builder: (context, t, child) {
+                            final double op = t < 0.25 ? (t / 0.25) : (1.0 - (t - 0.25) / 0.75);
+                            return Transform.translate(
+                              offset: Offset(0, -30.0 * t),
+                              child: Opacity(
+                                opacity: op.clamp(0.0, 1.0),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: Text(
+                            meta.symbol,
+                            style: TextStyle(fontSize: 28, color: tint),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildSerenityAndSchedulesCard({
+    required Color cardBg,
+    required Color accent,
+    required bool isDark,
+    required Color textPrimary,
+    required Color subText,
+    required Color onAccent,
+  }) {
+    final Color softBoxBg =
+        isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.035);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: _themedSectionDecoration(
+        cardBg: cardBg,
+        accent: accent,
+        isDark: isDark,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: accent, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'بطاقة السكينة وتذكيرات الجمعة والقيام',
+                  style: _font(15, weight: FontWeight.bold, color: textPrimary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'إضافات هادئة واختيارية لا تغيّر شكل بطاقاتك ولا ألوانها ولا تؤثر على أي إعداد سابق.',
+            style: _font(12, color: subText, height: 1.4),
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            activeColor: accent,
+            title: Text(
+              'حركة «بطاقة السكينة» الهادئة',
+              style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
+            ),
+            subtitle: Text(
+              'هالة ضوء خفيفة ورمز لطيف يتصاعد حسب نوع الذكر عند الظهور أو اللمس.',
+              style: _font(11.5, color: subText),
+            ),
+            value: _serenityMotionEnabled,
+            onChanged: (val) async {
+              setState(() => _serenityMotionEnabled = val);
+              await _saveSerenityAndExtraPrefs();
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            activeColor: accent,
+            title: Text(
+              'لمسة اهتزاز خفيفة جداً',
+              style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
+            ),
+            subtitle: Text(
+              'نبضة واحدة ناعمة غير مزعجة لحظة ظهور بطاقة الذكر.',
+              style: _font(11.5, color: subText),
+            ),
+            value: _serenityHapticEnabled,
+            onChanged: (val) async {
+              setState(() => _serenityHapticEnabled = val);
+              await _saveSerenityAndExtraPrefs();
+            },
+          ),
+          const SizedBox(height: 6),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: accent,
+              foregroundColor: onAccent,
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: _showSerenityPreviewDialog,
+            icon: Icon(Icons.visibility_rounded, size: 18, color: onAccent),
+            label: Text(
+              'معاينة بطاقة السكينة الآن',
+              style: _font(13, weight: FontWeight.bold, color: onAccent),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: softBoxBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: accent.withOpacity(0.24)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: accent,
+                  title: Text(
+                    'ورد الجمعة • سورة الكهف',
+                    style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
+                  ),
+                  subtitle: Text(
+                    'الوقت الافتراضي 8:00 ص — اختر الوقت الذي يناسبك.',
+                    style: _font(11.5, color: subText),
+                  ),
+                  value: _fridayKahfEnabled,
+                  onChanged: (val) async {
+                    setState(() => _fridayKahfEnabled = val);
+                    await _saveSerenityAndExtraPrefs();
+                  },
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    onPressed: _fridayKahfEnabled
+                        ? () => _pickExtraScheduleTime(
+                              current: _fridayKahfTime,
+                              onPicked: (t) => _fridayKahfTime = t,
+                            )
+                        : null,
+                    icon: Icon(Icons.schedule_rounded, size: 17, color: accent),
+                    label: Text(
+                      'وقت العرض: ${_formatExtraArabicTime(_fridayKahfTime)}',
+                      style: _font(12.5, weight: FontWeight.bold, color: textPrimary),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: softBoxBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: accent.withOpacity(0.24)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: accent,
+                  title: Text(
+                    'ساعة الجمعة • الصلاة على النبي ﷺ',
+                    style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
+                  ),
+                  subtitle: Text(
+                    'تذكير واحد عند بداية الوقت (الافتراضي 4:00 م) + تذكير لطيف قبل أذان المغرب بـ 25 دقيقة دون تكرار مزعج.',
+                    style: _font(11.5, color: subText, height: 1.35),
+                  ),
+                  value: _fridaySalawatEnabled,
+                  onChanged: (val) async {
+                    setState(() => _fridaySalawatEnabled = val);
+                    await _saveSerenityAndExtraPrefs();
+                  },
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    onPressed: _fridaySalawatEnabled
+                        ? () => _pickExtraScheduleTime(
+                              current: _fridaySalawatTime,
+                              onPicked: (t) => _fridaySalawatTime = t,
+                            )
+                        : null,
+                    icon: Icon(Icons.schedule_rounded, size: 17, color: accent),
+                    label: Text(
+                      'وقت البداية: ${_formatExtraArabicTime(_fridaySalawatTime)}',
+                      style: _font(12.5, weight: FontWeight.bold, color: textPrimary),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: softBoxBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: accent.withOpacity(0.24)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: accent,
+                  title: Text(
+                    'تذكير قيام الليل اليومي (صامت)',
+                    style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
+                  ),
+                  subtitle: Text(
+                    'يصل بهدوء تام بدون صوت أو اهتزاز حتى لا يوقظك أثناء النوم — وإذا كان الهاتف بيدك يظهر بطاقة لطيفة.',
+                    style: _font(11.5, color: subText, height: 1.35),
+                  ),
+                  value: _qiyamEnabled,
+                  onChanged: (val) async {
+                    setState(() => _qiyamEnabled = val);
+                    await _saveSerenityAndExtraPrefs();
+                  },
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    onPressed: _qiyamEnabled
+                        ? () => _pickExtraScheduleTime(
+                              current: _qiyamTime,
+                              onPicked: (t) => _qiyamTime = t,
+                            )
+                        : null,
+                    icon: Icon(Icons.nights_stay_rounded, size: 17, color: accent),
+                    label: Text(
+                      'وقت التذكير: ${_formatExtraArabicTime(_qiyamTime)}',
+                      style: _font(12.5, weight: FontWeight.bold, color: textPrimary),
+                    ),
                   ),
                 ),
               ],
