@@ -51,6 +51,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.animation.BounceInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
@@ -84,58 +85,22 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         @Volatile
         private var lastWirdInteractionMs: Long = 0L
 
-        private var coinBurstView: View? = null
-        private var coinBurstCleanupRunnable: Runnable? = null
+        private var effectBurstView: View? = null
+        private var effectBurstCleanupRunnable: Runnable? = null
 
-        private data class CoinBurstTheme(
-            val key: String,
-            val coinCount: Int,
-            val sparkColor: Int,
-            val isSilver: Boolean,
-            val showRing: Boolean
-        )
+        private const val PREF_MOTION_ENABLED = "flutter.serenityMotionEnabled"
+        private const val PREF_HAPTIC_ENABLED = "flutter.serenityHapticEnabled"
+        private const val PREF_TAP_STYLE = "flutter.dhikrTapEffectStyle"
+        private const val PREF_ENTRANCE_STYLE = "flutter.dhikrEntranceStyle"
 
-        private fun classifyCoinTheme(text: String): CoinBurstTheme {
+        private fun isSalawatDhikr(text: String): Boolean {
             val t = text.trim()
-            return when {
-                t.contains("صلّ") ||
-                    t.contains("صل على") ||
-                    t.contains("صل وسلم") ||
-                    t.contains("صلى الله") ||
-                    t.contains("النبي") ||
-                    t.contains("رسول الله") ->
-                    CoinBurstTheme("salawat", 10, 0xFFFEF08A.toInt(), false, false)
-
-                t.contains("أستغفر") ||
-                    t.contains("استغفر") ||
-                    t.contains("عفو") ||
-                    t.contains("كفارة") ||
-                    t.contains("سبحانك اللهم") ||
-                    t.contains("توب") ||
-                    t.contains("ذنب") ||
-                    t.contains("خطايا") ->
-                    CoinBurstTheme("forgiveness", 1, 0xFF7DD3FC.toInt(), true, false)
-
-                t.contains("سبحان الله وبحمده") ||
-                    t.contains("سبحان الله العظيم") ||
-                    t.contains("الباقيات") ||
-                    t.contains("غرس") ||
-                    t.contains("نخلة") ||
-                    t.contains("الحمد لله") ->
-                    CoinBurstTheme("ghars", 1, 0xFF34D399.toInt(), false, false)
-
-                t.contains("لا إله إلا الله") ||
-                    t.contains("حسبنا الله") ||
-                    t.contains("أعوذ") ||
-                    t.contains("بسم الله الذي لا يضر") ||
-                    t.contains("يحفظ") ||
-                    t.contains("توكلت") ||
-                    t.contains("الكرسي") ->
-                    CoinBurstTheme("protection", 1, 0xFF2DD4BF.toInt(), false, true)
-
-                else ->
-                    CoinBurstTheme("duaa", 1, 0xFFFDE047.toInt(), false, false)
-            }
+            return t.contains("صلّ") ||
+                t.contains("صل على") ||
+                t.contains("صل وسلم") ||
+                t.contains("صلى الله") ||
+                t.contains("النبي") ||
+                t.contains("رسول الله")
         }
 
         private fun readPrefBoolSafe(prefs: SharedPreferences, key: String, fallback: Boolean): Boolean {
@@ -154,28 +119,34 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             }
         }
 
-        private fun triggerSoftCoinHaptic(context: Context, view: View) {
+        private fun readPrefStringSafe(prefs: SharedPreferences, key: String, fallback: String): String {
+            return try {
+                val s = prefs.getString(key, fallback)
+                if (s.isNullOrBlank()) fallback else s.trim()
+            } catch (_: Exception) {
+                fallback
+            }
+        }
+
+        // VIBRATE-1: ذبذبة تأكيد خفيفة جداً (~190ms بشدة ناعمة) عند إتمام النقرة
+        private fun triggerLightConfirmVibration(context: Context, view: View) {
             try {
                 val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                 if (am?.ringerMode == AudioManager.RINGER_MODE_SILENT) return
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+                if (vibrator != null && vibrator.hasVibrator()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vibrator.vibrate(VibrationEffect.createOneShot(190L, 62))
                     } else {
                         @Suppress("DEPRECATION")
-                        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                        vibrator.vibrate(190L)
                     }
-                    if (vibrator != null && vibrator.hasVibrator()) {
-                        vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-                        return
-                    }
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    @Suppress("DEPRECATION")
-                    val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-                    if (vibrator != null && vibrator.hasVibrator()) {
-                        vibrator.vibrate(VibrationEffect.createOneShot(14L, 45))
-                        return
-                    }
+                    return
                 }
                 view.performHapticFeedback(
                     HapticFeedbackConstants.CLOCK_TICK,
@@ -185,10 +156,10 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             }
         }
 
-        private fun removeCoinBurstOverlay() {
-            coinBurstCleanupRunnable?.let { mainHandler.removeCallbacks(it) }
-            coinBurstCleanupRunnable = null
-            val v = coinBurstView ?: return
+        private fun removeEffectBurstOverlay() {
+            effectBurstCleanupRunnable?.let { mainHandler.removeCallbacks(it) }
+            effectBurstCleanupRunnable = null
+            val v = effectBurstView ?: return
             try {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT || v.isAttachedToWindow) {
                     windowManager?.removeViewImmediate(v)
@@ -199,13 +170,14 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 } catch (_: Exception) {
                 }
             } finally {
-                coinBurstView = null
+                effectBurstView = null
             }
         }
 
-        private class GoldCoinBurstView(
+        private class DhikrParticleBurstView(
             context: Context,
-            private val theme: CoinBurstTheme
+            private val styleKey: String,
+            private val isSalawat: Boolean
         ) : View(context) {
             var progress: Float = 0f
                 set(value) {
@@ -216,236 +188,277 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             private val density = context.resources.displayMetrics.density
             private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
             private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+            private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+            }
             private val starPath = Path()
+            private val petalPath = Path()
             private val oval = RectF()
 
-            private val coinAngles = floatArrayOf(
-                -1.57f, -1.24f, -1.90f, -0.92f, -2.22f,
-                -0.62f, -2.52f, -1.42f, -1.72f, -1.08f
+            private val fanAngles = floatArrayOf(
+                -1.57f, -1.28f, -1.86f, -0.98f, -2.16f,
+                -0.68f, -2.46f, -1.42f, -1.72f, -1.12f
             )
-            private val coinSpeeds = floatArrayOf(
-                1.00f, 0.92f, 0.95f, 0.86f, 0.88f,
-                0.76f, 0.78f, 0.68f, 0.72f, 0.82f
+            private val fanSpeeds = floatArrayOf(
+                1.00f, 0.90f, 0.92f, 0.84f, 0.86f,
+                0.76f, 0.78f, 0.68f, 0.72f, 0.80f
             )
 
-            private fun drawStar4(canvas: Canvas, cx: Float, cy: Float, outerR: Float, color: Int, alpha: Int) {
-                if (alpha <= 2 || outerR <= 0.5f) return
-                val innerR = outerR * 0.30f
+            private fun withAlpha(color: Int, alphaFrac: Float): Int {
+                val a = (alphaFrac.coerceIn(0f, 1f) * 255f).toInt()
+                return (color and 0x00FFFFFF) or (a shl 24)
+            }
+
+            private fun drawStar(canvas: Canvas, cx: Float, cy: Float, outerR: Float, points: Int, color: Int, alpha: Float) {
+                if (alpha <= 0.02f || outerR <= 0.5f) return
+                val innerR = outerR * if (points >= 8) 0.42f else 0.30f
                 starPath.reset()
-                for (i in 0 until 8) {
+                val total = points * 2
+                for (i in 0 until total) {
                     val r = if (i % 2 == 0) outerR else innerR
-                    val ang = i * (PI / 4.0) - (PI / 2.0)
+                    val ang = i * (PI / points) - (PI / 2.0)
                     val px = cx + (cos(ang) * r).toFloat()
                     val py = cy + (sin(ang) * r).toFloat()
                     if (i == 0) starPath.moveTo(px, py) else starPath.lineTo(px, py)
                 }
                 starPath.close()
                 fillPaint.shader = null
-                fillPaint.color = (color and 0x00FFFFFF) or ((alpha.coerceIn(0, 255)) shl 24)
+                fillPaint.color = withAlpha(color, alpha)
                 canvas.drawPath(starPath, fillPaint)
             }
 
-            private fun drawCoin(
-                canvas: Canvas,
-                cx: Float,
-                cy: Float,
-                radius: Float,
-                spinRadians: Float,
-                alphaFraction: Float,
-                isSilver: Boolean
-            ) {
-                val a = (alphaFraction.coerceIn(0f, 1f) * 255f).toInt()
-                if (a <= 3 || radius <= 1f) return
-                val cosVal = cos(spinRadians.toDouble()).toFloat()
-                val scaleX = abs(cosVal).coerceAtLeast(0.16f)
-
+            private fun drawCoin(canvas: Canvas, cx: Float, cy: Float, radius: Float, spin: Float, alpha: Float) {
+                if (alpha <= 0.02f || radius <= 1f) return
+                val cosVal = cos(spin.toDouble()).toFloat()
+                val scaleX = abs(cosVal).coerceAtLeast(0.18f)
                 canvas.save()
                 canvas.translate(cx, cy)
-
-                val glowColor = if (isSilver) 0xFF7DD3FC.toInt() else 0xFFFDE047.toInt()
                 fillPaint.shader = RadialGradient(
-                    0f, 0f, radius * 1.9f,
-                    intArrayOf(
-                        (glowColor and 0x00FFFFFF) or (((a * 0.48f).toInt()) shl 24),
-                        (glowColor and 0x00FFFFFF)
-                    ),
-                    floatArrayOf(0.0f, 1.0f),
-                    Shader.TileMode.CLAMP
+                    0f, 0f, radius * 1.75f,
+                    intArrayOf(withAlpha(0xFFFDE047.toInt(), alpha * 0.38f), withAlpha(0xFFFDE047.toInt(), 0f)),
+                    floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
                 )
-                canvas.drawCircle(0f, 0f, radius * 1.9f, fillPaint)
-
+                canvas.drawCircle(0f, 0f, radius * 1.75f, fillPaint)
                 canvas.scale(scaleX, 1f)
-
-                val edgeShift = (if (cosVal >= 0f) 1f else -1f) * (1f - scaleX) * radius * 0.55f
-                fillPaint.shader = null
-                fillPaint.color = if (isSilver) {
-                    (0x0064748B) or (a shl 24)
-                } else {
-                    (0x0092400E) or (a shl 24)
-                }
-                canvas.drawCircle(edgeShift, 0f, radius, fillPaint)
-
-                val rimLight = if (isSilver) 0xFFFFFFFF.toInt() else 0xFFFEF08A.toInt()
-                val rimMid = if (isSilver) 0xFF94A3B8.toInt() else 0xFFF59E0B.toInt()
-                val rimDark = if (isSilver) 0xFF475569.toInt() else 0xFFB45309.toInt()
                 fillPaint.shader = LinearGradient(
                     -radius, -radius, radius, radius,
-                    intArrayOf(
-                        (rimLight and 0x00FFFFFF) or (a shl 24),
-                        (rimMid and 0x00FFFFFF) or (a shl 24),
-                        (rimDark and 0x00FFFFFF) or (a shl 24)
-                    ),
-                    floatArrayOf(0f, 0.52f, 1f),
-                    Shader.TileMode.CLAMP
+                    intArrayOf(withAlpha(0xFFFEF08A.toInt(), alpha), withAlpha(0xFFF59E0B.toInt(), alpha), withAlpha(0xFFB45309.toInt(), alpha)),
+                    floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
                 )
                 canvas.drawCircle(0f, 0f, radius, fillPaint)
-
-                val innerR = radius * 0.78f
-                val faceTop = if (isSilver) 0xFFF0F9FF.toInt() else 0xFFFEF9C3.toInt()
-                val faceBot = if (isSilver) 0xFF7DD3FC.toInt() else 0xFFF59E0B.toInt()
+                val innerR = radius * 0.76f
                 fillPaint.shader = RadialGradient(
-                    -innerR * 0.25f, -innerR * 0.30f, innerR * 1.3f,
-                    intArrayOf(
-                        (faceTop and 0x00FFFFFF) or (a shl 24),
-                        (faceBot and 0x00FFFFFF) or (a shl 24)
-                    ),
-                    floatArrayOf(0f, 1f),
-                    Shader.TileMode.CLAMP
+                    -innerR * 0.25f, -innerR * 0.25f, innerR * 1.25f,
+                    intArrayOf(withAlpha(0xFFFEF9C3.toInt(), alpha), withAlpha(0xFFF59E0B.toInt(), alpha)),
+                    floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
                 )
                 canvas.drawCircle(0f, 0f, innerR, fillPaint)
-
-                strokePaint.color = ((if (isSilver) 0xFF0284C7.toInt() else 0xFFB45309.toInt()) and 0x00FFFFFF) or (((a * 0.65f).toInt()) shl 24)
-                strokePaint.strokeWidth = (1.3f * density).coerceAtLeast(1f)
-                canvas.drawCircle(0f, 0f, innerR * 0.90f, strokePaint)
-
-                val embColor = if (isSilver) 0xFFFFFFFF.toInt() else 0xFFFEF08A.toInt()
-                drawStar4(canvas, 0f, 0f, innerR * 0.56f, embColor, (a * 0.92f).toInt())
-
-                oval.set(-innerR * 0.72f, -innerR * 0.72f, innerR * 0.72f, innerR * 0.72f)
-                strokePaint.color = 0x00FFFFFF or (((a * 0.78f).toInt()) shl 24)
-                strokePaint.strokeWidth = (2.0f * density).coerceAtLeast(1.4f)
-                strokePaint.strokeCap = Paint.Cap.ROUND
-                canvas.drawArc(oval, -145f, 58f, false, strokePaint)
-
+                drawStar(canvas, 0f, 0f, innerR * 0.50f, 4, 0xFFFEF08A.toInt(), alpha * 0.9f)
                 canvas.restore()
+            }
+
+            private fun drawCrescent(canvas: Canvas, cx: Float, cy: Float, r: Float, alpha: Float) {
+                if (alpha <= 0.02f || r <= 1f) return
+                canvas.save()
+                canvas.translate(cx, cy)
+                canvas.rotate(-22f)
+                fillPaint.shader = RadialGradient(
+                    0f, 0f, r * 1.85f,
+                    intArrayOf(withAlpha(0xFFFDE68A.toInt(), alpha * 0.34f), withAlpha(0xFFFDE68A.toInt(), 0f)),
+                    floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+                )
+                canvas.drawCircle(0f, 0f, r * 1.85f, fillPaint)
+                val outer = Path().apply { addCircle(0f, 0f, r, Path.Direction.CW) }
+                val cut = Path().apply { addCircle(r * 0.36f, -r * 0.14f, r * 0.80f, Path.Direction.CW) }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                    outer.op(cut, Path.Op.DIFFERENCE)
+                }
+                fillPaint.shader = null
+                fillPaint.color = withAlpha(0xFFFEF08A.toInt(), alpha)
+                canvas.drawPath(outer, fillPaint)
+                canvas.restore()
+            }
+
+            private fun drawPearl(canvas: Canvas, cx: Float, cy: Float, r: Float, alpha: Float) {
+                if (alpha <= 0.02f || r <= 0.8f) return
+                fillPaint.shader = RadialGradient(
+                    cx - r * 0.32f, cy - r * 0.32f, r * 1.35f,
+                    intArrayOf(
+                        withAlpha(0xFFFFFFFF.toInt(), alpha),
+                        withAlpha(0xFFE2E8F0.toInt(), alpha),
+                        withAlpha(0xFF94A3B8.toInt(), alpha * 0.88f)
+                    ),
+                    floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+                )
+                canvas.drawCircle(cx, cy, r, fillPaint)
+                strokePaint.color = withAlpha(0xFFD4AF37.toInt(), alpha * 0.45f)
+                strokePaint.strokeWidth = (1.0f * density).coerceAtLeast(0.8f)
+                canvas.drawCircle(cx, cy, r, strokePaint)
+            }
+
+            private fun drawPetal(canvas: Canvas, cx: Float, cy: Float, r: Float, rotDeg: Float, color: Int, alpha: Float) {
+                if (alpha <= 0.02f || r <= 1f) return
+                canvas.save()
+                canvas.translate(cx, cy)
+                canvas.rotate(rotDeg)
+                petalPath.reset()
+                petalPath.moveTo(0f, -r)
+                petalPath.cubicTo(r * 0.72f, -r * 0.4f, r * 0.65f, r * 0.7f, 0f, r)
+                petalPath.cubicTo(-r * 0.65f, r * 0.7f, -r * 0.72f, -r * 0.4f, 0f, -r)
+                petalPath.close()
+                fillPaint.shader = null
+                fillPaint.color = withAlpha(color, alpha)
+                canvas.drawPath(petalPath, fillPaint)
+                canvas.restore()
+            }
+
+            private fun drawHalo(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int, alpha: Float) {
+                if (alpha <= 0.02f || r <= 1f) return
+                strokePaint.color = withAlpha(color, alpha)
+                strokePaint.strokeWidth = (2.0f * density).coerceAtLeast(1.2f)
+                canvas.drawCircle(cx, cy, r, strokePaint)
+            }
+
+            private fun drawPlusOne(canvas: Canvas, cx: Float, cy: Float, sizePx: Float, alpha: Float) {
+                if (alpha <= 0.02f) return
+                val w = sizePx * 2.1f
+                val h = sizePx * 1.35f
+                oval.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+                fillPaint.shader = null
+                fillPaint.color = withAlpha(0xFFFEF9C3.toInt(), alpha * 0.94f)
+                canvas.drawRoundRect(oval, h / 2f, h / 2f, fillPaint)
+                strokePaint.color = withAlpha(0xFFD4AF37.toInt(), alpha * 0.85f)
+                strokePaint.strokeWidth = (1.1f * density).coerceAtLeast(0.9f)
+                canvas.drawRoundRect(oval, h / 2f, h / 2f, strokePaint)
+                textPaint.color = withAlpha(0xFF92400E.toInt(), alpha)
+                textPaint.textSize = sizePx * 0.82f
+                canvas.drawText("+1", cx, cy + sizePx * 0.30f, textPaint)
+            }
+
+            private fun drawSingleShape(canvas: Canvas, style: String, cx: Float, cy: Float, r: Float, spin: Float, idx: Int, alpha: Float) {
+                when (style) {
+                    "coins" -> drawCoin(canvas, cx, cy, r, spin, alpha)
+                    "stars" -> drawStar(canvas, cx, cy, r, if (idx % 2 == 0) 4 else 8, if (idx % 2 == 0) 0xFFFEF08A.toInt() else 0xFFFFFFFF.toInt(), alpha)
+                    "crescents" -> drawCrescent(canvas, cx, cy, r * 0.95f, alpha)
+                    "tasbih" -> drawPearl(canvas, cx, cy, r * 0.72f, alpha)
+                    "dust" -> drawStar(canvas, cx, cy, r * 0.56f, 4, if (idx % 2 == 0) 0xFFFEF08A.toInt() else 0xFFFFFFFF.toInt(), alpha)
+                    "petals" -> drawPetal(canvas, cx, cy, r * 0.90f, spin * 28f + idx * 36f, if (idx % 2 == 0) 0xFFFDF2F8.toInt() else 0xFF6EE7B7.toInt(), alpha)
+                    "halos" -> drawHalo(canvas, cx, cy, r * 0.85f, if (idx % 2 == 0) 0xFFFDE68A.toInt() else 0xFF5EEAD4.toInt(), alpha)
+                    "plus_one" -> drawPlusOne(canvas, cx, cy, r * 1.15f, alpha)
+                    else -> {
+                        // auto: مزيج هادئ من عملة ذهبية ونجمة ناعمة
+                        if (idx % 2 == 0) drawCoin(canvas, cx, cy, r * 0.92f, spin, alpha)
+                        else drawStar(canvas, cx, cy, r * 0.82f, 4, 0xFFFEF08A.toInt(), alpha)
+                    }
+                }
             }
 
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
                 val cx = width / 2f
-                val baseY = height * 0.66f
+                val baseY = height * 0.68f
                 val t = progress
-                val heroRadius = 21f * density
+                // تصغير الحجم بنسبة ~18% وسرعة صعود أهدأ مع تلاشي أنعم
+                val heroR = 16.5f * density
 
-                if (theme.coinCount >= 10) {
-                    if (t < 0.24f) {
-                        val p = t / 0.24f
+                if (isSalawat) {
+                    // قاعدة الصلاة على النبي: 0ms-180ms شارة واحدة -> ثم تنقسم إلى 10 عناصر مع ×10
+                    if (t < 0.18f) {
+                        val p = t / 0.18f
                         val ease = 1f - (1f - p) * (1f - p)
-                        val riseY = baseY - (44f * density * ease)
-                        val scalePop = 0.45f + (0.72f * ease)
-                        drawCoin(canvas, cx, riseY, heroRadius * scalePop, p * 4.5f, 1f, false)
+                        val riseY = baseY - (22f * density * ease)
+                        val pop = 0.55f + 0.58f * ease
+                        drawSingleShape(canvas, styleKey, cx, riseY, heroR * pop, p * 3.0f, 0, 1f)
                     } else {
-                        val bp = ((t - 0.24f) / 0.76f).coerceIn(0f, 1f)
-                        val burstY0 = baseY - 44f * density
-                        if (bp < 0.26f) {
-                            val flashA = ((1f - bp / 0.26f) * 210f).toInt()
-                            val flashR = (16f + 62f * (bp / 0.26f)) * density
-                            fillPaint.shader = RadialGradient(
-                                cx, burstY0, flashR,
-                                intArrayOf(
-                                    0x00FFFFFF or (flashA shl 24),
-                                    0x00FEF08A or ((flashA / 2) shl 24),
-                                    0x00F59E0B
-                                ),
-                                floatArrayOf(0f, 0.55f, 1f),
-                                Shader.TileMode.CLAMP
-                            )
-                            canvas.drawCircle(cx, burstY0, flashR, fillPaint)
-                        }
-                        val fade = if (bp < 0.62f) 1f else (1f - (bp - 0.62f) / 0.38f)
+                        val bp = ((t - 0.18f) / 0.82f).coerceIn(0f, 1f)
+                        val originY = baseY - 22f * density
+                        val softFade = if (bp < 0.58f) 1f else (1f - (bp - 0.58f) / 0.42f)
+                        val easeOut = 1f - (1f - bp) * (1f - bp)
                         for (i in 0 until 10) {
-                            val ang = coinAngles[i]
-                            val spd = coinSpeeds[i]
-                            val dist = 96f * density * spd * (1f - (1f - bp) * (1f - bp))
-                            val gx = cx + cos(ang) * dist * 1.05f
-                            val gravity = 64f * density * bp * bp
-                            val gy = burstY0 + sin(ang) * dist * 0.92f + gravity
-                            val miniR = (11.5f + (i % 3) * 1.8f) * density * (0.95f - bp * 0.22f)
-                            drawCoin(
-                                canvas,
-                                gx,
-                                gy,
-                                miniR,
-                                bp * (7.5f + (i % 4) * 1.7f) + i * 0.6f,
-                                fade,
-                                false
-                            )
+                            val ang = fanAngles[i]
+                            val spd = fanSpeeds[i]
+                            val dist = 80f * density * spd * easeOut
+                            val px = cx + cos(ang) * dist * 1.06f
+                            val py = originY + sin(ang) * dist * 0.90f + (36f * density * bp * bp)
+                            val mr = (9.2f + (i % 3) * 1.1f) * density * (1f - bp * 0.22f)
+                            drawSingleShape(canvas, styleKey, px, py, mr, bp * 6.0f + i * 0.5f, i, softFade)
                         }
-                        for (s in 0 until 8) {
-                            val ang = s * (PI / 4.0).toFloat() + 0.22f
-                            val dist = (28f + 78f * bp) * density
-                            val sx = cx + cos(ang) * dist
-                            val sy = burstY0 + sin(ang) * dist - 14f * density * bp
-                            val sr = (7.5f * (1f - bp * 0.55f)) * density
-                            drawStar4(canvas, sx, sy, sr, theme.sparkColor, (fade * 240f).toInt())
-                        }
+                        // شارة ×10 بصرية فقط تتلاشى تدريجياً
+                        val badgeAlpha = if (bp < 0.22f) bp / 0.22f else (1f - (bp - 0.22f) / 0.78f)
+                        val badgeY = originY - (52f * density * easeOut) - 10f * density
+                        oval.set(cx - 21f * density, badgeY - 12f * density, cx + 21f * density, badgeY + 12f * density)
+                        fillPaint.shader = null
+                        fillPaint.color = withAlpha(0xFF0F172A.toInt(), badgeAlpha * 0.74f)
+                        canvas.drawRoundRect(oval, 12f * density, 12f * density, fillPaint)
+                        strokePaint.color = withAlpha(0xFFD4AF37.toInt(), badgeAlpha * 0.92f)
+                        strokePaint.strokeWidth = (1.3f * density).coerceAtLeast(1f)
+                        canvas.drawRoundRect(oval, 12f * density, 12f * density, strokePaint)
+                        textPaint.color = withAlpha(0xFFFEF08A.toInt(), badgeAlpha)
+                        textPaint.textSize = 12.5f * density
+                        canvas.drawText("×10", cx, badgeY + 4.4f * density, textPaint)
                     }
                 } else {
-                    if (t < 0.44f) {
-                        val p = t / 0.44f
-                        val ease = 1f - (1f - p) * (1f - p)
-                        val riseY = baseY - (56f * density * ease)
-                        val pop = 0.50f + (0.58f * ease)
-                        drawCoin(canvas, cx, riseY, heroRadius * pop, p * 7.8f, 1f, theme.isSilver)
-                        if (p > 0.25f) {
-                            val spA = (((p - 0.25f) / 0.75f) * 200f).toInt()
-                            drawStar4(canvas, cx + 22f * density, riseY - 14f * density, 6.5f * density, theme.sparkColor, spA)
+                    // الوضع الطبيعي الهادئ لجميع الأذكار الأخرى
+                    val riseEase = 1f - (1f - t) * (1f - t)
+                    if (styleKey == "halos") {
+                        for (i in 0 until 3) {
+                            val local = ((t - i * 0.14f) / 0.72f).coerceIn(0f, 1f)
+                            if (local > 0f) {
+                                val fade = 1f - local
+                                drawHalo(canvas, cx, baseY - 30f * density * local, (16f + 46f * local) * density, if (i % 2 == 0) 0xFFD4AF37.toInt() else 0xFF5EEAD4.toInt(), fade * 0.85f)
+                            }
                         }
+                    } else if (styleKey == "dust") {
+                        val fade = if (t < 0.45f) 1f else (1f - (t - 0.45f) / 0.55f)
+                        for (i in 0 until 12) {
+                            val ang = i * (2f * PI.toFloat() / 12f)
+                            val dist = (12f + 54f * riseEase * (0.7f + (i % 3) * 0.15f)) * density
+                            val px = cx + cos(ang) * dist
+                            val py = baseY - 28f * density * riseEase + sin(ang) * dist * 0.6f
+                            drawStar(canvas, px, py, (4.2f + (i % 2) * 1.4f) * density, 4, if (i % 2 == 0) 0xFFFEF08A.toInt() else 0xFFFFFFFF.toInt(), fade * 0.88f)
+                        }
+                    } else if (styleKey == "tasbih") {
+                        val fade = if (t < 0.55f) 1f else (1f - (t - 0.55f) / 0.45f)
+                        val orbit = if (t < 0.45f) (t / 0.45f) else (1f - (t - 0.45f) * 0.35f)
+                        for (i in 0 until 7) {
+                            val ang = i * (2f * PI.toFloat() / 7f) + t * 1.1f
+                            val dist = 34f * density * orbit
+                            drawPearl(canvas, cx + cos(ang) * dist, baseY - 26f * density * riseEase + sin(ang) * dist * 0.72f, 5.8f * density, fade)
+                        }
+                    } else if (styleKey == "plus_one") {
+                        val fade = if (t < 0.45f) 1f else (1f - (t - 0.45f) / 0.55f)
+                        drawPlusOne(canvas, cx, baseY - 50f * density * riseEase, 14f * density, fade)
                     } else {
-                        val bp = ((t - 0.44f) / 0.56f).coerceIn(0f, 1f)
-                        val burstY0 = baseY - 56f * density
-                        val fade = (1f - bp * bp).coerceIn(0f, 1f)
-                        if (bp < 0.35f) {
-                            val r = heroRadius * (1.0f + bp * 1.15f)
-                            val flashA = ((1f - bp / 0.35f) * 220f).toInt()
-                            fillPaint.shader = RadialGradient(
-                                cx, burstY0, r * 1.5f,
-                                intArrayOf(
-                                    0x00FFFFFF or (flashA shl 24),
-                                    (theme.sparkColor and 0x00FFFFFF) or ((flashA / 2) shl 24),
-                                    (theme.sparkColor and 0x00FFFFFF)
-                                ),
-                                floatArrayOf(0f, 0.5f, 1f),
-                                Shader.TileMode.CLAMP
-                            )
-                            canvas.drawCircle(cx, burstY0, r * 1.5f, fillPaint)
-                        }
-                        if (theme.showRing) {
-                            strokePaint.color = (theme.sparkColor and 0x00FFFFFF) or (((fade * 210f).toInt()) shl 24)
-                            strokePaint.strokeWidth = (2.6f * density * (1f - bp * 0.5f)).coerceAtLeast(1f)
-                            canvas.drawCircle(cx, burstY0, (20f + 56f * bp) * density, strokePaint)
-                        }
-                        for (i in 0 until 8) {
-                            val ang = i * (PI / 4.0).toFloat()
-                            val dist = (14f + 68f * (1f - (1f - bp) * (1f - bp))) * density
-                            val sx = cx + cos(ang) * dist
-                            val sy = burstY0 + sin(ang) * dist - (8f * bp * density)
-                            val sr = (9.5f * (1f - bp * 0.42f)) * density
-                            val col = if (i % 2 == 0) theme.sparkColor else 0xFFFFFFFF.toInt()
-                            drawStar4(canvas, sx, sy, sr, col, (fade * 255f).toInt())
+                        // coins / stars / crescents / petals / auto
+                        if (t < 0.48f) {
+                            val p = t / 0.48f
+                            val ease = 1f - (1f - p) * (1f - p)
+                            val y = baseY - (48f * density * ease)
+                            drawSingleShape(canvas, styleKey, cx, y, heroR * (0.58f + 0.46f * ease), p * 6.0f, 0, 1f)
+                        } else {
+                            val bp = ((t - 0.48f) / 0.52f).coerceIn(0f, 1f)
+                            val y0 = baseY - 48f * density
+                            val fade = (1f - bp * bp).coerceIn(0f, 1f)
+                            for (i in 0 until 7) {
+                                val ang = i * (2f * PI.toFloat() / 7f)
+                                val dist = (10f + 50f * (1f - (1f - bp) * (1f - bp))) * density
+                                drawSingleShape(canvas, styleKey, cx + cos(ang) * dist, y0 + sin(ang) * dist - 8f * bp * density, 7.6f * density, bp * 4.5f + i, i + 1, fade)
+                            }
                         }
                     }
                 }
             }
         }
 
-        private fun showCoinBurstOverlay(
+        private fun showEffectBurstOverlay(
             context: Context,
             centerX: Int,
             centerY: Int,
-            dhikrText: String
+            dhikrText: String,
+            styleKey: String
         ) {
-            removeCoinBurstOverlay()
+            removeEffectBurstOverlay()
             val appCtx = context.applicationContext
             val wm = windowManager
                 ?: (appCtx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
@@ -455,11 +468,11 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             val screenW = appCtx.resources.displayMetrics.widthPixels
             val screenH = appCtx.resources.displayMetrics.heightPixels
 
-            val theme = classifyCoinTheme(dhikrText)
-            val boxW = (260 * density).toInt()
-            val boxH = (220 * density).toInt()
+            val salawat = isSalawatDhikr(dhikrText)
+            val boxW = (240 * density).toInt()
+            val boxH = (200 * density).toInt()
             val targetX = (centerX - boxW / 2).coerceIn(0, (screenW - boxW).coerceAtLeast(0))
-            val targetY = (centerY - (boxH * 0.66f).toInt()).coerceIn(0, (screenH - boxH).coerceAtLeast(0))
+            val targetY = (centerY - (boxH * 0.68f).toInt()).coerceIn(0, (screenH - boxH).coerceAtLeast(0))
 
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -481,11 +494,11 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 y = targetY
             }
 
-            val burstView = GoldCoinBurstView(appCtx, theme)
+            val burstView = DhikrParticleBurstView(appCtx, styleKey, salawat)
             try {
-                coinBurstView = burstView
+                effectBurstView = burstView
                 wm.addView(burstView, params)
-                val dur = if (theme.coinCount >= 10) 1150L else 950L
+                val dur = if (salawat) 1150L else 1020L
                 val animator = ValueAnimator.ofFloat(0f, 1f).apply {
                     duration = dur
                     interpolator = DecelerateInterpolator(1.05f)
@@ -494,19 +507,19 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                     }
                     addListener(object : AnimatorListenerAdapter() {
                         override fun onAnimationEnd(animation: Animator) {
-                            removeCoinBurstOverlay()
+                            removeEffectBurstOverlay()
                         }
                         override fun onAnimationCancel(animation: Animator) {
-                            removeCoinBurstOverlay()
+                            removeEffectBurstOverlay()
                         }
                     })
                 }
                 animator.start()
-                val safety = Runnable { removeCoinBurstOverlay() }
-                coinBurstCleanupRunnable = safety
+                val safety = Runnable { removeEffectBurstOverlay() }
+                effectBurstCleanupRunnable = safety
                 mainHandler.postDelayed(safety, dur + 250L)
             } catch (_: Exception) {
-                removeCoinBurstOverlay()
+                removeEffectBurstOverlay()
             }
         }
 
@@ -1560,8 +1573,6 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             gravity = if (isCircleMedallion) Gravity.CENTER else (Gravity.CENTER_VERTICAL or Gravity.START)
             setLineSpacing(1.5f * density, 1.06f)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                // في الأشكال المستطيلة والكبسولة والخط المتأرجح: BREAK_STRATEGY_SIMPLE يمنع تضييق السطور ويجعل النص يمتد بعرض البطاقة كاملاً؛
-                // أما الدائرة فنبقي BREAK_STRATEGY_BALANCED لملاءمة انحنائها.
                 breakStrategy = if (isCircleMedallion) {
                     Layout.BREAK_STRATEGY_BALANCED
                 } else {
@@ -1785,29 +1796,31 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 decrementWird(appContext, bodyView, countdownRing, countdownLabel)
             } else if (sectionKey.equals("qiyam", ignoreCase = true)) {
                 val tapPrefs = appContext.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-                val motionOn = readPrefBoolSafe(tapPrefs, "flutter.serenityMotionEnabled", true)
-                val hapticOn = readPrefBoolSafe(tapPrefs, "flutter.serenityHapticEnabled", true)
+                val motionOn = readPrefBoolSafe(tapPrefs, PREF_MOTION_ENABLED, false)
+                val hapticOn = readPrefBoolSafe(tapPrefs, PREF_HAPTIC_ENABLED, false)
+                val tapStyle = readPrefStringSafe(tapPrefs, PREF_TAP_STYLE, "auto")
                 val loc = IntArray(2)
                 card.getLocationOnScreen(loc)
                 val cx = loc[0] + card.width / 2
                 val cy = loc[1] + card.height / 2
-                if (hapticOn) triggerSoftCoinHaptic(appContext, card)
+                if (hapticOn) triggerLightConfirmVibration(appContext, card)
                 hideBannerOverlay()
-                if (motionOn) showCoinBurstOverlay(appContext, cx, cy, "$title $body")
+                if (motionOn) showEffectBurstOverlay(appContext, cx, cy, "$title $body", tapStyle)
             } else if (sectionKey.isNotEmpty()) {
                 openSection(appContext, sectionKey)
                 hideBannerOverlay()
             } else {
                 val tapPrefs = appContext.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-                val motionOn = readPrefBoolSafe(tapPrefs, "flutter.serenityMotionEnabled", true)
-                val hapticOn = readPrefBoolSafe(tapPrefs, "flutter.serenityHapticEnabled", true)
+                val motionOn = readPrefBoolSafe(tapPrefs, PREF_MOTION_ENABLED, false)
+                val hapticOn = readPrefBoolSafe(tapPrefs, PREF_HAPTIC_ENABLED, false)
+                val tapStyle = readPrefStringSafe(tapPrefs, PREF_TAP_STYLE, "auto")
                 val loc = IntArray(2)
                 card.getLocationOnScreen(loc)
                 val cx = loc[0] + card.width / 2
                 val cy = loc[1] + card.height / 2
-                if (hapticOn) triggerSoftCoinHaptic(appContext, card)
+                if (hapticOn) triggerLightConfirmVibration(appContext, card)
                 hideBannerOverlay()
-                if (motionOn) showCoinBurstOverlay(appContext, cx, cy, "$title $body")
+                if (motionOn) showEffectBurstOverlay(appContext, cx, cy, "$title $body", tapStyle)
             }
         }
 
@@ -1856,7 +1869,67 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             overlayView = rootView
             wm.addView(rootView, params)
 
-            if (isHangingThread) {
+            val animPrefs = appContext.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            val entranceStyle = readPrefStringSafe(animPrefs, PREF_ENTRANCE_STYLE, "none")
+
+            if (entranceStyle != "none" && !isWird && !isQuranWird) {
+                when (entranceStyle) {
+                    "bounce" -> {
+                        rootView.translationY = -72f * density
+                        rootView.alpha = 0f
+                        rootView.animate()
+                            .translationY(0f)
+                            .alpha(1f)
+                            .setDuration(560L)
+                            .setInterpolator(BounceInterpolator())
+                            .start()
+                    }
+                    "slide_side" -> {
+                        val fromX = if (sideAlignment == "يسار") -screenWidthPx * 0.45f else screenWidthPx * 0.45f
+                        rootView.translationX = fromX
+                        rootView.alpha = 0f
+                        rootView.animate()
+                            .translationX(0f)
+                            .alpha(1f)
+                            .setDuration(420L)
+                            .setInterpolator(DecelerateInterpolator(1.6f))
+                            .start()
+                    }
+                    "zoom_soft" -> {
+                        rootView.scaleX = 0.80f
+                        rootView.scaleY = 0.80f
+                        rootView.alpha = 0f
+                        rootView.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .alpha(1f)
+                            .setDuration(380L)
+                            .setInterpolator(DecelerateInterpolator())
+                            .start()
+                    }
+                    "rise_calm" -> {
+                        rootView.translationY = 44f * density
+                        rootView.alpha = 0f
+                        rootView.animate()
+                            .translationY(0f)
+                            .alpha(1f)
+                            .setDuration(420L)
+                            .setInterpolator(DecelerateInterpolator())
+                            .start()
+                    }
+                    "swing_gentle" -> {
+                        rootView.post {
+                            rootView.pivotX = rootView.width / 2f
+                            rootView.pivotY = 0f
+                            ObjectAnimator.ofFloat(rootView, "rotation", -3.2f, 2.6f, -1.6f, 0.9f, 0f).apply {
+                                duration = 1250L
+                                interpolator = DecelerateInterpolator()
+                                start()
+                            }
+                        }
+                    }
+                }
+            } else if (isHangingThread) {
                 rootView.post {
                     rootView.pivotX = rootView.width / 2f
                     rootView.pivotY = 0f
