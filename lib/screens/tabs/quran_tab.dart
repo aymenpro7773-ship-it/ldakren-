@@ -282,8 +282,9 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   String _wirdGoal = 'صفحتان يومياً';
 
   bool get _isMadinah => _mushafStyle == _MushafStyle.madinah;
-  Color get _activePaperColor => _isMadinah ? _madinahPaper : _mushafPaper;
-  Color get _activeInkColor => _isMadinah ? _madinahInk : _mushafInk;
+  bool get _isOfficialPages => _mushafStyle == _MushafStyle.officialPages;
+  Color get _activePaperColor => (_isMadinah || _isOfficialPages) ? _madinahPaper : _mushafPaper;
+  Color get _activeInkColor => (_isMadinah || _isOfficialPages) ? _madinahInk : _mushafInk;
 
   TextStyle _mushafTextStyle({
     required double size,
@@ -468,7 +469,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
           child: Listener(
             onPointerDown: (e) {
               _activePointers[e.pointer] = e.position;
-              if (_isMadinah && _madinahLayoutReady) return;
+              if (_isOfficialPages || (_isMadinah && _madinahLayoutReady)) return;
               if (_activePointers.length == 2) {
                 final pts = _activePointers.values.toList();
                 _pinchBaseDist = (pts[0] - pts[1]).distance;
@@ -479,7 +480,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
             onPointerMove: (e) {
               if (!_activePointers.containsKey(e.pointer)) return;
               _activePointers[e.pointer] = e.position;
-              if (_isMadinah && _madinahLayoutReady) return;
+              if (_isOfficialPages || (_isMadinah && _madinahLayoutReady)) return;
               if (_activePointers.length == 2 &&
                   _pinchBaseDist != null &&
                   _pinchBaseFont != null &&
@@ -536,6 +537,18 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                       unawaited(_ensurePageLoaded(p));
                       if (p + 1 <= _totalPages) unawaited(_ensurePageLoaded(p + 1));
                       if (p - 1 >= 1) unawaited(_ensurePageLoaded(p - 1));
+                      if (_isOfficialPages && !_officialPagesAllDone) {
+                        if (!_officialPagesCached.contains(p)) {
+                          unawaited(_downloadSingleOfficialPage(p).then((ok) {
+                            if (ok && mounted) setState(() {});
+                          }));
+                        }
+                        if (p + 1 <= _totalPages && !_officialPagesCached.contains(p + 1)) {
+                          unawaited(_downloadSingleOfficialPage(p + 1).then((ok) {
+                            if (ok && mounted) setState(() {});
+                          }));
+                        }
+                      }
                       _disposeRecognizersOutsideWindow(p);
                       _schedulePageReadDwell(p);
                       if (_isReciteMode && _reciteAyah != null && _reciteAyah!.page != p) {
@@ -552,7 +565,8 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                   builder: (ctx) {
                     final bool isDarkNow =
                         Theme.of(ctx).brightness == Brightness.dark;
-                    final double effectiveDim = _isMadinah && isDarkNow
+                    final bool isWhiteMushaf = _isMadinah || _isOfficialPages;
+                    final double effectiveDim = isWhiteMushaf && isDarkNow
                         ? math.max(_eyeDimLevel, 0.26).clamp(0.0, 0.56)
                         : _eyeDimLevel;
                     if (effectiveDim <= 0.001) {
@@ -561,7 +575,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                     return Positioned.fill(
                       child: IgnorePointer(
                         child: Container(
-                          color: (_isMadinah && isDarkNow
+                          color: (isWhiteMushaf && isDarkNow
                                   ? const Color(0xFF1E1912)
                                   : const Color(0xFF4A3820))
                               .withOpacity(effectiveDim),
