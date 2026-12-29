@@ -21,8 +21,10 @@ Map<String, List<String>>? _decodeOfflineTafsirGzip(Uint8List compressed) {
   return out.isEmpty ? null : out;
 }
 
-Map<String, dynamic>? _decodeMadinahLayoutGzip(Uint8List compressed) {
-  final rawBytes = gzip.decode(compressed);
+Map<String, dynamic>? _decodeMadinahLayoutGzip(Uint8List bytes) {
+  final List<int> rawBytes = (bytes.length >= 2 && bytes[0] == 0x1F && bytes[1] == 0x8B)
+      ? gzip.decode(bytes)
+      : bytes;
   final decoded = jsonDecode(utf8.decode(rawBytes));
   return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
 }
@@ -122,20 +124,34 @@ extension _QuranStorageExt on _QuranScreenState {
         _madinahWordTokens != null) {
       return;
     }
-    if (_madinahLayoutLoadAttempted) return;
     final allAyahs = _offlineAllAyahs;
     if (allAyahs == null || allAyahs.isEmpty) return;
+    if (_madinahLayoutLoadAttempted) return;
     _madinahLayoutLoadAttempted = true;
     try {
-      final bd = await rootBundle.load(_madinahLayoutAssetPath);
+      ByteData bd;
+      try {
+        bd = await rootBundle.load(_madinahLayoutAssetPath);
+      } catch (_) {
+        bd = await rootBundle.load('assets/quran/madinah_15lines_layout.json');
+      }
       final compressed =
           bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
-      final decoded = await compute(_decodeMadinahLayoutGzip, compressed);
-      if (decoded == null) return;
+      Map<String, dynamic>? decoded;
+      try {
+        decoded = await compute(_decodeMadinahLayoutGzip, compressed);
+      } catch (_) {
+        decoded = _decodeMadinahLayoutGzip(compressed);
+      }
+      if (decoded == null) {
+        _madinahLayoutLoadAttempted = false;
+        return;
+      }
 
       final rawStarts = decoded['s'];
       final rawPages = decoded['p'];
       if (rawStarts is! List || rawPages is! List || rawPages.length < 604) {
+        _madinahLayoutLoadAttempted = false;
         return;
       }
 
