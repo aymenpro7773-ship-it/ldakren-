@@ -56,7 +56,7 @@ Future<AzkariSettingsConfig> _preloadInitialConfigFast() async {
       themeMode: themeMode.isNotEmpty ? themeMode : 'dark',
       fontFamily: fontFamily.isNotEmpty ? fontFamily : 'Cairo',
       appFontScale: appFontScale,
-      colorName: colorName.isNotEmpty ? colorName : 'ذهبي',
+      colorName: colorName.isNotEmpty ? colorName : 'زمردي',
     );
   } catch (_) {
     return const AzkariSettingsConfig();
