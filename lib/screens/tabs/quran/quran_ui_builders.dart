@@ -165,213 +165,31 @@ extension _QuranUiBuildersExt on _QuranScreenState {
     );
   }
 
-  // ألوان التجويد القياسية المستوحاة من مصحف التجويد الملون (تعمل محلياً بلا ملفات إضافية)
-  static const Color _tajweedGhunnahColor = Color(0xFF0E8A4E);
-  static const Color _tajweedMaddColor = Color(0xFFC81D4E);
-  static const Color _tajweedSilentColor = Color(0xFF1D6FA5);
-  static const Color _tajweedQalqalahColor = Color(0xFF7C3AED);
-
-  // حروف عربية لا تتصل بما بعدها — يُسمح بفصل ألوان التجويد بعد كل منها دون كسر اتصال الحروف أبداً
-  static const String _nonLeftJoinArabic = 'اأإآٱؤدذرذزوةءى';
-  static const String _qalqalahLetters = 'قطبجد';
-  static final RegExp _arabicDiacriticsRe = RegExp(
-    r'[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]',
-  );
-
   // إزالة الرمزين U+06DF و U+06E0 اللذين يرسمان دائرة سوداء ممتلئة ● في خط KFGQPC V30
   String _stripBrokenZeroMarks(String input) {
     return input.replaceAll('\u06DF', '').replaceAll('\u06E0', '');
   }
 
-  /// تقسيم الكلمة إلى مقاطع آمنة لا تكسر اتصال الحروف العربية مع تلوين أحكام التجويد بدقة
-  List<InlineSpan> _buildTajweedSpansForWord({
+  /// تنسيق رسمي مطابق لمصحف المدينة المنورة: نص أسود فحمي واضح مع لفظ الجلالة فقط بالأحمر الوقور وبدون أي دوائر سوداء
+  List<InlineSpan> _buildOfficialMadinahWordSpans({
     required String rawWord,
     required TextStyle baseStyle,
     required Color? bg,
     GestureRecognizer? recognizer,
   }) {
-    final bool isSacred = _isSacredNameWord(rawWord);
-    // تقسيم الكلمة إلى عناقيد (حرف أساسي + حركاته المتصلة)
-    final chars = rawWord.runes.map((r) => String.fromCharCode(r)).toList();
-    final clusters = <String>[];
-    final clusterSilent = <bool>[];
-    final clusterBase = <String>[];
-
-    int i = 0;
-    while (i < chars.length) {
-      final ch = chars[i];
-      if (_arabicDiacriticsRe.hasMatch(ch) && clusters.isNotEmpty) {
-        if (ch == '\u06DF' || ch == '\u06E0') {
-          clusterSilent[clusterSilent.length - 1] = true;
-        } else {
-          clusters[clusters.length - 1] += ch;
-        }
-        i++;
-        continue;
-      }
-      final buf = StringBuffer(ch);
-      bool isSilent = ch == '\u0671'; // همزة الوصل لا تُلفظ في الوصل
-      i++;
-      while (i < chars.length && _arabicDiacriticsRe.hasMatch(chars[i])) {
-        final mark = chars[i];
-        if (mark == '\u06DF' || mark == '\u06E0') {
-          isSilent = true;
-        } else {
-          buf.write(mark);
-        }
-        i++;
-      }
-      clusters.add(buf.toString());
-      clusterSilent.add(isSilent);
-      clusterBase.add(ch);
-    }
-
-    if (clusters.isEmpty) return const <InlineSpan>[];
-
-    // تجميع العناقيد في مقاطع متصلة (نفصل فقط بعد الحروف غير المتصلة يساراً لضمان سلامة الرسم في كل الأجهزة)
-    final segTexts = <String>[];
-    final segColors = <Color?>[];
-
-    Color? colorForCluster(int idx) {
-      final base = clusterBase[idx];
-      final cluster = clusters[idx];
-      if (clusterSilent[idx]) return _tajweedSilentColor;
-      if (cluster.contains('\u0653')) return _tajweedMaddColor; // مد لازم/متصل/منفصل
-      if (isSacred && base != '\u0671') return _madinahSacredRed;
-      // نون/ميم مشددتان = غنة
-      if ((base == 'ن' || base == 'م') && cluster.contains('\u0651')) {
-        return _tajweedGhunnahColor;
-      }
-      // إقلاب / تنوين مصحوب بميم صغيرة
-      if (cluster.contains('\u06E2') || cluster.contains('\u06ED')) {
-        return _tajweedGhunnahColor;
-      }
-      // نون ساكنة وسط الكلمة (إخفاء/إقلاب)
-      if (base == 'ن' && cluster.contains('\u0652')) {
-        return _tajweedGhunnahColor;
-      }
-      // قلقلة (ق ط ب ج د ساكنة)
-      if (_qalqalahLetters.contains(base) && cluster.contains('\u0652')) {
-        return _tajweedQalqalahColor;
-      }
-      return null;
-    }
-
-    final segBuf = StringBuffer();
-    Color? currentPriorityColor;
-    int currentPriority = 0;
-
-    int priorityOf(Color? c) {
-      if (c == null) return 0;
-      if (c == _tajweedSilentColor) return 5;
-      if (c == _madinahSacredRed) return 4;
-      if (c == _tajweedMaddColor) return 3;
-      if (c == _tajweedGhunnahColor) return 2;
-      if (c == _tajweedQalqalahColor) return 1;
-      return 0;
-    }
-
-    void flushSeg() {
-      if (segBuf.isNotEmpty) {
-        segTexts.add(segBuf.toString());
-        segColors.add(currentPriorityColor);
-        segBuf.clear();
-        currentPriorityColor = null;
-        currentPriority = 0;
-      }
-    }
-
-    for (int idx = 0; idx < clusters.length; idx++) {
-      final c = colorForCluster(idx);
-      final p = priorityOf(c);
-      final base = clusterBase[idx];
-      final bool isBreakAfter = _nonLeftJoinArabic.contains(base);
-
-      if (isBreakAfter && idx == 0 && clusters.length > 1) {
-        // مثل ٱللَّهِ أو و... في بداية الكلمة: فصل فوري نظيف
-        segTexts.add(clusters[idx]);
-        segColors.add(c);
-        continue;
-      }
-
-      segBuf.write(clusters[idx]);
-      if (p > currentPriority) {
-        currentPriority = p;
-        currentPriorityColor = c;
-      }
-
-      if (isBreakAfter || idx == clusters.length - 1) {
-        flushSeg();
-      }
-    }
-    flushSeg();
-
+    final cleanWord = _stripBrokenZeroMarks(rawWord);
+    if (cleanWord.isEmpty) return const <InlineSpan>[];
+    final bool isSacred = _isSacredNameWord(cleanWord);
     return [
-      for (int s = 0; s < segTexts.length; s++)
-        TextSpan(
-          text: segTexts[s],
-          style: baseStyle.copyWith(
-            color: segColors[s] ?? (isSacred ? _madinahSacredRed : baseStyle.color),
-            backgroundColor: bg,
-          ),
-          recognizer: recognizer,
+      TextSpan(
+        text: cleanWord,
+        style: baseStyle.copyWith(
+          color: isSacred ? _madinahSacredRed : _madinahInk,
+          backgroundColor: bg,
         ),
+        recognizer: recognizer,
+      ),
     ];
-  }
-
-  Widget _buildTajweedLegendStrip(_MushafThemePalette pal) {
-    Widget item(Color dot, String label) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6.5,
-            height: 6.5,
-            decoration: BoxDecoration(
-              color: dot,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 2.5),
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: _madinahFontFamily,
-              fontSize: 9.8,
-              color: dot,
-              height: 1.1,
-            ),
-          ),
-        ],
-      );
-    }
-
-    return Container(
-      margin: const EdgeInsets.only(top: 2),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: pal.ivory,
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: pal.gold.withOpacity(0.85), width: 0.75),
-      ),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            item(_tajweedGhunnahColor, 'غنة/إدغام/إخفاء'),
-            const SizedBox(width: 7),
-            item(_tajweedMaddColor, 'مدّ'),
-            const SizedBox(width: 7),
-            item(_tajweedSilentColor, 'لا يُلفظ'),
-            const SizedBox(width: 7),
-            item(_tajweedQalqalahColor, 'قلقلة'),
-            const SizedBox(width: 7),
-            item(_madinahSacredRed, 'لفظ الجلالة'),
-          ],
-        ),
-      ),
-    );
   }
 
   Widget _buildMadinahSurahBanner(_SurahInfo surah, Color primary) {
@@ -483,7 +301,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
           final bSpans = <InlineSpan>[];
           for (int wi = 0; wi < bWords.length; wi++) {
             bSpans.addAll(
-              _buildTajweedSpansForWord(
+              _buildOfficialMadinahWordSpans(
                 rawWord: bWords[wi],
                 baseStyle: baseStyle,
                 bg: null,
@@ -603,7 +421,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                       : null,
                   child: Text.rich(
                     TextSpan(
-                      children: _buildTajweedSpansForWord(
+                      children: _buildOfficialMadinahWordSpans(
                         rawWord: tok.text,
                         baseStyle: baseTextStyle,
                         bg: null,
@@ -878,8 +696,6 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                                       ),
                                     ),
                             ),
-                            // دليل ألوان التجويد الأنيق أسفل الصفحة داخل البرواز
-                            Center(child: _buildTajweedLegendStrip(pal)),
                           ],
                         ),
                       ),
@@ -1750,7 +1566,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
           final trimmed = chunk.trimRight();
           final trailingSpace = chunk.substring(trimmed.length);
           spans.addAll(
-            _buildTajweedSpansForWord(
+            _buildOfficialMadinahWordSpans(
               rawWord: trimmed,
               baseStyle: baseSpanStyle,
               bg: bg,
