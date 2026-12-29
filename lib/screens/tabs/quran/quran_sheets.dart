@@ -1322,7 +1322,7 @@ extension _QuranSheetsExt on _QuranScreenState {
                   Expanded(
                     child: Text(
                       _isOfficialPages
-                          ? 'التكبير (تكبير حر بإصبعين على الصفحة)'
+                          ? 'التكبير (بأزرار + / − أو بإصبعين)'
                           : (_isMadinah && _madinahLayoutReady
                               ? 'حجم الخط (تلقائي لمصحف 15 سطراً)'
                               : 'حجم الخط'),
