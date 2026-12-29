@@ -1,7 +1,7 @@
 name: muslim_adhkar
 description: تطبيق الأذكار والقصص والمسبحة والإشعارات المنبثقة.
 publish_to: 'none'
-version: 1.0.3+556
+version: 1.0.3+557
 
 environment:
   sdk: '^3.5.0'
@@ -58,3 +58,4 @@ flutter:
     - assets/audio/adhan_call.mp3
     - assets/quran/quran_uthmani.json.gz
     - assets/quran/tafsir_muyassar.json.gz
+    - assets/quran/madinah_15lines_layout.json.gz
