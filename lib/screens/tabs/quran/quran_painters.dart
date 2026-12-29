@@ -18,21 +18,22 @@ class _AyahMarkerPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final r = math.min(size.width, size.height) * 0.46;
 
+    final pal = _mushafThemePalette(color);
     final outerStrokeColor =
-        isMadinah ? _madinahFrameDark : color.withOpacity(0.86);
+        isMadinah ? pal.deep : color.withOpacity(0.86);
     final fillTint = isMadinah
-        ? _madinahFrameTint
+        ? pal.mid.withOpacity(0.88)
         : color.withOpacity(0.12);
     final innerRingColor = isMadinah
-        ? _madinahFrameGold
+        ? pal.gold
         : const Color(0xFFB59449).withOpacity(0.75);
     final centerPaper =
-        isMadinah ? const Color(0xFFFFFDF7) : const Color(0xFFFAF6EE).withOpacity(0.85);
+        isMadinah ? const Color(0xFFFFFDF6) : const Color(0xFFFAF6EE).withOpacity(0.85);
 
     final rosette = Path();
     const lobes = 8;
     for (int i = 0; i < lobes * 2; i++) {
-      final radius = i.isEven ? r : r * 0.80;
+      final radius = i.isEven ? r : r * 0.78;
       final angle = -math.pi / 2 + i * (math.pi / lobes);
       final x = center.dx + radius * math.cos(angle);
       final y = center.dy + radius * math.sin(angle);
@@ -55,32 +56,32 @@ class _AyahMarkerPainter extends CustomPainter {
       Paint()
         ..color = outerStrokeColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = isMadinah ? 1.15 : 1.15,
+        ..strokeWidth = isMadinah ? 1.05 : 1.15,
     );
 
     canvas.drawCircle(
       center,
-      r * 0.64,
+      r * 0.62,
       Paint()
         ..color = centerPaper
         ..style = PaintingStyle.fill,
     );
     canvas.drawCircle(
       center,
-      r * 0.64,
+      r * 0.62,
       Paint()
         ..color = innerRingColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.85,
+        ..strokeWidth = isMadinah ? 1.0 : 0.85,
     );
 
     if (isMadinah) {
-      final dotPaint = Paint()..color = outerStrokeColor;
+      final dotPaint = Paint()..color = pal.goldLight;
       for (int i = 0; i < 8; i++) {
         final angle = -math.pi / 2 + i * (math.pi / 4);
-        final dx = center.dx + (r * 0.89) * math.cos(angle);
-        final dy = center.dy + (r * 0.89) * math.sin(angle);
-        canvas.drawCircle(Offset(dx, dy), 0.72, dotPaint);
+        final dx = center.dx + (r * 0.84) * math.cos(angle);
+        final dy = center.dy + (r * 0.84) * math.sin(angle);
+        canvas.drawCircle(Offset(dx, dy), r * 0.085, dotPaint);
       }
     }
 
@@ -88,9 +89,9 @@ class _AyahMarkerPainter extends CustomPainter {
       text: TextSpan(
         text: numberText,
         style: TextStyle(
-          fontSize: (size.height * 0.34).clamp(8.5, 13.5),
+          fontSize: (size.height * 0.36).clamp(8.5, 15.0),
           fontWeight: FontWeight.bold,
-          color: isMadinah ? _madinahFrameDeep : const Color(0xFF1F2220),
+          color: isMadinah ? pal.deep : const Color(0xFF1F2220),
           height: 1.0,
         ),
       ),
@@ -603,219 +604,431 @@ class _HangingBookmark3DPainter extends CustomPainter {
       old.shape != shape || old.primary != primary || old.longCord != longCord;
 }
 
-/// إطار مصحف المدينة المزخرف الكلاسيكي — ثابت اللون دائماً ولا يتغير مع سمة التطبيق
+/// لوحة ألوان برواز المصحف المزخرف — تتلون تلقائياً مع سمة التطبيق مع الحفاظ على فخامة الذهب والعاج
+class _MushafThemePalette {
+  final Color deep;
+  final Color mid;
+  final Color soft;
+  final Color accent;
+  final Color accentSoft;
+  final Color gold;
+  final Color goldLight;
+  final Color ivory;
+  final Color paper;
+
+  const _MushafThemePalette({
+    required this.deep,
+    required this.mid,
+    required this.soft,
+    required this.accent,
+    required this.accentSoft,
+    required this.gold,
+    required this.goldLight,
+    required this.ivory,
+    required this.paper,
+  });
+}
+
+_MushafThemePalette _mushafThemePalette(Color primary) {
+  final hsl = HSLColor.fromColor(primary);
+  final double baseHue = hsl.hue;
+  final double sat = hsl.saturation.clamp(0.32, 0.78);
+  // لون نباتي مكمل هادئ يضيف تبايناً زخرفياً شبيهاً بمصحف التجويد ويتبع السمة تلقائياً
+  final double compHue = (baseHue + 148.0) % 360.0;
+  final mid = HSLColor.fromAHSL(1.0, baseHue, sat, hsl.lightness.clamp(0.30, 0.46)).toColor();
+  final deep = HSLColor.fromAHSL(1.0, baseHue, (sat + 0.08).clamp(0.35, 0.85), 0.22).toColor();
+  final soft = HSLColor.fromAHSL(1.0, baseHue, (sat * 0.55).clamp(0.18, 0.45), 0.88).toColor();
+  final accent = HSLColor.fromAHSL(1.0, compHue, (sat * 0.82).clamp(0.30, 0.62), 0.54).toColor();
+  final accentSoft = HSLColor.fromAHSL(1.0, compHue, (sat * 0.60).clamp(0.22, 0.48), 0.85).toColor();
+  return _MushafThemePalette(
+    deep: deep,
+    mid: mid,
+    soft: soft,
+    accent: accent,
+    accentSoft: accentSoft,
+    gold: const Color(0xFFC99A34),
+    goldLight: const Color(0xFFEDD697),
+    ivory: const Color(0xFFFBF7EC),
+    paper: const Color(0xFFFFFDF7),
+  );
+}
+
+/// برواز مصحف مزخرف متعدد الطبقات — يتلون تلقائياً بلون السمة مع شريط هندسي نباتي وميداليات أركان إسلامية
 class _MadinahClassicFramePainter extends CustomPainter {
+  final Color primary;
   final bool isOpeningPage;
 
   const _MadinahClassicFramePainter({
+    required this.primary,
     this.isOpeningPage = false,
+  });
+
+  void _drawEightPointStar(
+    Canvas canvas,
+    Offset center,
+    double outerR,
+    double innerR,
+    Paint fill,
+    Paint? stroke,
+    double rotation,
+  ) {
+    final path = Path();
+    const int points = 8;
+    for (int i = 0; i < points * 2; i++) {
+      final double r = i.isEven ? outerR : innerR;
+      final double a = rotation + i * (math.pi / points);
+      final double x = center.dx + r * math.cos(a);
+      final double y = center.dy + r * math.sin(a);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, fill);
+    if (stroke != null) canvas.drawPath(path, stroke);
+  }
+
+  void _drawChainMotif(
+    Canvas canvas,
+    Offset c,
+    double size,
+    bool horizontal,
+    bool alt,
+    _MushafThemePalette pal,
+    Paint strokeDeep,
+  ) {
+    final double a = size * (horizontal ? 0.56 : 0.42);
+    final double b = size * (horizontal ? 0.42 : 0.56);
+    final diamond = Path()
+      ..moveTo(c.dx, c.dy - b)
+      ..quadraticBezierTo(c.dx + a * 0.55, c.dy - b * 0.55, c.dx + a, c.dy)
+      ..quadraticBezierTo(c.dx + a * 0.55, c.dy + b * 0.55, c.dx, c.dy + b)
+      ..quadraticBezierTo(c.dx - a * 0.55, c.dy + b * 0.55, c.dx - a, c.dy)
+      ..quadraticBezierTo(c.dx - a * 0.55, c.dy - b * 0.55, c.dx, c.dy - b)
+      ..close();
+    canvas.drawPath(
+      diamond,
+      Paint()..color = alt ? pal.mid : pal.accent,
+    );
+    canvas.drawPath(diamond, strokeDeep);
+
+    // زهرة داخلية ذهبية وعاجية
+    final double r = math.min(a, b) * 0.52;
+    canvas.drawCircle(c, r, Paint()..color = pal.ivory);
+    canvas.drawCircle(
+      c,
+      r * 0.62,
+      Paint()..color = alt ? pal.gold : pal.mid,
+    );
+    canvas.drawCircle(c, r * 0.28, Paint()..color = pal.ivory);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final pal = _mushafThemePalette(primary);
+
+    final double band = isOpeningPage
+        ? (w * 0.044).clamp(16.0, 22.0)
+        : (w * 0.036).clamp(13.0, 18.0);
+    final double outerInset = 1.5;
+    final double innerInset = outerInset + band + 4.5;
+
+    // 1. خلفية عاجية دافئة لسمك البرواز
+    final bandOuterRect = Rect.fromLTWH(outerInset, outerInset, w - outerInset * 2, h - outerInset * 2);
+    final bandInnerRect = Rect.fromLTWH(innerInset, innerInset, w - innerInset * 2, h - innerInset * 2);
+
+    final frameBgPath = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRRect(RRect.fromRectAndRadius(bandOuterRect, const Radius.circular(6)))
+      ..addRRect(RRect.fromRectAndRadius(bandInnerRect, const Radius.circular(4)));
+    canvas.drawPath(frameBgPath, Paint()..color = pal.ivory);
+
+    // 2. شريط لوني ناعم تحت الزخرفة الهندسية
+    final midTrackOuter = outerInset + 2.6;
+    final midTrackInner = innerInset - 2.6;
+    final trackPath = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Rect.fromLTWH(midTrackOuter, midTrackOuter, w - midTrackOuter * 2, h - midTrackOuter * 2))
+      ..addRect(Rect.fromLTWH(midTrackInner, midTrackInner, w - midTrackInner * 2, h - midTrackInner * 2));
+    canvas.drawPath(trackPath, Paint()..color = pal.goldLight.withOpacity(0.45));
+
+    // 3. حدود خارجية مزدوجة (داكن + ذهبي)
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(bandOuterRect, const Radius.circular(6)),
+      Paint()
+        ..color = pal.deep
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(midTrackOuter, midTrackOuter, w - midTrackOuter * 2, h - midTrackOuter * 2),
+      Paint()
+        ..color = pal.gold
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.25,
+    );
+
+    // 4. شريط السلسلة الهندسية والنباتية المتواصلة على الجهات الأربع
+    final double cxCenterTop = outerInset + band / 2 + 2.25;
+    final double motifSize = (band * 0.78).clamp(9.5, 14.5);
+    final double step = motifSize * 1.48;
+    final strokeDeep = Paint()
+      ..color = pal.deep.withOpacity(0.82)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.75;
+
+    final double cornerClear = innerInset + 10.0;
+    final double hSpan = math.max(0.0, (w - cornerClear * 2));
+    final int hCount = math.max(1, (hSpan / step).floor());
+    final double hActualStep = hCount > 1 ? hSpan / (hCount - 1) : 0;
+
+    bool alt = false;
+    for (int i = 0; i < hCount; i++) {
+      final double x = cornerClear + (hCount > 1 ? i * hActualStep : hSpan / 2);
+      _drawChainMotif(canvas, Offset(x, cxCenterTop), motifSize, true, alt, pal, strokeDeep);
+      _drawChainMotif(canvas, Offset(x, h - cxCenterTop), motifSize, true, alt, pal, strokeDeep);
+      alt = !alt;
+    }
+
+    final double vSpan = math.max(0.0, (h - cornerClear * 2));
+    final int vCount = math.max(1, (vSpan / step).floor());
+    final double vActualStep = vCount > 1 ? vSpan / (vCount - 1) : 0;
+
+    alt = false;
+    for (int i = 0; i < vCount; i++) {
+      final double y = cornerClear + (vCount > 1 ? i * vActualStep : vSpan / 2);
+      _drawChainMotif(canvas, Offset(cxCenterTop, y), motifSize, false, alt, pal, strokeDeep);
+      _drawChainMotif(canvas, Offset(w - cxCenterTop, y), motifSize, false, alt, pal, strokeDeep);
+      alt = !alt;
+    }
+
+    // 5. حدود داخلية مذهبة تفصل البرواز عن نص المصحف بدقة
+    canvas.drawRect(
+      Rect.fromLTWH(midTrackInner, midTrackInner, w - midTrackInner * 2, h - midTrackInner * 2),
+      Paint()
+        ..color = pal.gold
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.25,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(bandInnerRect, const Radius.circular(4)),
+      Paint()
+        ..color = pal.deep
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.15,
+    );
+
+    // 6. ميداليات الأركان الأربع المزخرفة بنجمة إسلامية ثمانية (خاتم)
+    final double cr = band * 0.68;
+    for (final pt in <Offset>[
+      Offset(cxCenterTop, cxCenterTop),
+      Offset(w - cxCenterTop, cxCenterTop),
+      Offset(cxCenterTop, h - cxCenterTop),
+      Offset(w - cxCenterTop, h - cxCenterTop),
+    ]) {
+      canvas.drawCircle(pt, cr * 1.12, Paint()..color = pal.ivory);
+      canvas.drawCircle(
+        pt,
+        cr * 1.12,
+        Paint()
+          ..color = pal.deep
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0,
+      );
+      _drawEightPointStar(
+        canvas,
+        pt,
+        cr * 0.96,
+        cr * 0.62,
+        Paint()..color = pal.mid,
+        Paint()
+          ..color = pal.deep
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.75,
+        0,
+      );
+      _drawEightPointStar(
+        canvas,
+        pt,
+        cr * 0.58,
+        cr * 0.34,
+        Paint()..color = pal.accent,
+        null,
+        math.pi / 8,
+      );
+      canvas.drawCircle(pt, cr * 0.24, Paint()..color = pal.goldLight);
+      canvas.drawCircle(pt, cr * 0.12, Paint()..color = pal.deep);
+    }
+
+    // 7. إطار داخلي خاص بصفحتي الفاتحة وأول البقرة
+    if (isOpeningPage) {
+      final double cardLeft = innerInset + 8;
+      final double cardTop = innerInset + 42;
+      final double cardW = w - (innerInset + 8) * 2;
+      final double cardH = h - cardTop - innerInset - 40;
+      if (cardW > 40 && cardH > 60) {
+        final innerCardRect = RRect.fromRectAndRadius(
+          Rect.fromLTWH(cardLeft, cardTop, cardW, cardH),
+          const Radius.circular(20),
+        );
+        canvas.drawRRect(
+          innerCardRect,
+          Paint()
+            ..color = pal.goldLight.withOpacity(0.16)
+            ..style = PaintingStyle.fill,
+        );
+        canvas.drawRRect(
+          innerCardRect,
+          Paint()
+            ..color = pal.mid
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(cardLeft + 5, cardTop + 5, cardW - 10, cardH - 10),
+            const Radius.circular(16),
+          ),
+          Paint()
+            ..color = pal.gold
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.15,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MadinahClassicFramePainter old) =>
+      old.isOpeningPage != isOpeningPage || old.primary != primary;
+}
+
+/// برواز عنوان السورة المزخرف المستوحى من مصحف التجويد (مع دوائر ترتيبها / آياتها يتلون بالسمة)
+class _MadinahSurahBannerPainter extends CustomPainter {
+  final Color primary;
+
+  const _MadinahSurahBannerPainter({
+    required this.primary,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-
-    final darkStroke = Paint()
-      ..color = _madinahFrameDark
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = isOpeningPage ? 2.4 : 1.9;
-    final deepStroke = Paint()
-      ..color = _madinahFrameDeep
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    final goldStroke = Paint()
-      ..color = _madinahFrameGold
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = isOpeningPage ? 1.8 : 1.3;
-    final softBandPaint = Paint()
-      ..color = _madinahFrameTint
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = isOpeningPage ? 7.5 : 5.0;
-
-    // شريط خلفي عاجي هادئ بين الإطارين
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(5.5, 5.5, w - 11, h - 11),
-        const Radius.circular(9),
-      ),
-      softBandPaint,
-    );
-
-    // الإطار الخارجي الزمردي
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(2.0, 2.0, w - 4, h - 4),
-        const Radius.circular(10),
-      ),
-      darkStroke,
-    );
-
-    // خط ذهبي أوسط
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(5.5, 5.5, w - 11, h - 11),
-        const Radius.circular(8),
-      ),
-      goldStroke,
-    );
-
-    // الإطار الداخلي الرفيع
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(9.2, 9.2, w - 18.4, h - 18.4),
-        const Radius.circular(6),
-      ),
-      deepStroke,
-    );
-
-    // زخرفة هندسية نقطية متكررة بين الإطارين
-    final dotGold = Paint()..color = _madinahFrameGold.withOpacity(0.85);
-    final dotEmerald = Paint()..color = _madinahFrameDark.withOpacity(0.75);
-    final double step = isOpeningPage ? 10.0 : 12.0;
-    bool alt = false;
-    for (double x = 18; x < w - 18; x += step) {
-      final p = alt ? dotGold : dotEmerald;
-      canvas.drawCircle(Offset(x, 5.5), isOpeningPage ? 1.25 : 0.95, p);
-      canvas.drawCircle(Offset(x, h - 5.5), isOpeningPage ? 1.25 : 0.95, p);
-      alt = !alt;
-    }
-    alt = false;
-    for (double y = 18; y < h - 18; y += step) {
-      final p = alt ? dotGold : dotEmerald;
-      canvas.drawCircle(Offset(5.5, y), isOpeningPage ? 1.25 : 0.95, p);
-      canvas.drawCircle(Offset(w - 5.5, y), isOpeningPage ? 1.25 : 0.95, p);
-      alt = !alt;
-    }
-
-    // ميداليات الزوايا الأربع المزخرفة
-    final cornerFill = Paint()..color = _madinahFrameGoldSoft;
-    final double cr = isOpeningPage ? 7.2 : 5.4;
-    for (final pt in <Offset>[
-      const Offset(8.5, 8.5),
-      Offset(w - 8.5, 8.5),
-      Offset(8.5, h - 8.5),
-      Offset(w - 8.5, h - 8.5),
-    ]) {
-      final diamond = Path()
-        ..moveTo(pt.dx, pt.dy - cr)
-        ..lineTo(pt.dx + cr, pt.dy)
-        ..lineTo(pt.dx, pt.dy + cr)
-        ..lineTo(pt.dx - cr, pt.dy)
-        ..close();
-      canvas.drawPath(diamond, cornerFill);
-      canvas.drawPath(diamond, darkStroke..strokeWidth = 1.0);
-      canvas.drawCircle(pt, cr * 0.36, Paint()..color = _madinahFrameGold);
-      canvas.drawCircle(pt, cr * 0.16, Paint()..color = _madinahPaper);
-    }
-
-    // إطار داخلي إضافي خاص بصفحتي الفاتحة وأول البقرة
-    if (isOpeningPage) {
-      final innerCardRect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(16, 46, w - 32, h - 88),
-        const Radius.circular(18),
-      );
-      canvas.drawRRect(
-        innerCardRect,
-        Paint()
-          ..color = _madinahFrameGold.withOpacity(0.10)
-          ..style = PaintingStyle.fill,
-      );
-      canvas.drawRRect(
-        innerCardRect,
-        Paint()
-          ..color = _madinahFrameGold
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(20, 50, w - 40, h - 96),
-          const Radius.circular(15),
-        ),
-        Paint()
-          ..color = _madinahFrameDark.withOpacity(0.55)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.9,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _MadinahClassicFramePainter old) =>
-      old.isOpeningPage != isOpeningPage;
-}
-
-/// برواز عنوان السورة الكلاسيكي لمصحف المدينة (ثابت اللون لا يتغير مع السمة)
-class _MadinahSurahBannerPainter extends CustomPainter {
-  const _MadinahSurahBannerPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
     final midY = h / 2;
+    final pal = _mushafThemePalette(primary);
 
+    // 1. خلفية عاجية وإطار خارجي داكن
     final outer = RRect.fromRectAndRadius(
-      Rect.fromLTWH(1.5, 1.5, w - 3, h - 3),
-      const Radius.circular(6),
+      Rect.fromLTWH(1.0, 1.0, w - 2.0, h - 2.0),
+      const Radius.circular(5),
     );
-    canvas.drawRRect(outer, Paint()..color = _madinahFrameTint);
+    canvas.drawRRect(outer, Paint()..color = pal.ivory);
+
+    // 2. جناحا الزخرفة النباتية باليمين واليسار بلون السمة واللون المكمّل
+    final double wingW = math.min(w * 0.25, h * 3.1).clamp(44.0, 140.0);
+    for (final isLeft in <bool>[true, false]) {
+      canvas.save();
+      if (!isLeft) {
+        canvas.translate(w, 0);
+        canvas.scale(-1, 1);
+      }
+      final wingRect = Rect.fromLTWH(2.5, 2.5, wingW, h - 5.0);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(wingRect, const Radius.circular(4)),
+        Paint()..color = pal.accentSoft.withOpacity(0.85),
+      );
+
+      // شريط متموج رئيسي بلون السمة
+      final wave = Path()
+        ..moveTo(4, midY)
+        ..quadraticBezierTo(wingW * 0.30, 3.5, wingW * 0.62, midY * 0.42)
+        ..quadraticBezierTo(wingW * 0.85, midY * 0.10, wingW, midY * 0.55)
+        ..lineTo(wingW, h - midY * 0.55)
+        ..quadraticBezierTo(wingW * 0.85, h - midY * 0.10, wingW * 0.62, h - midY * 0.42)
+        ..quadraticBezierTo(wingW * 0.30, h - 3.5, 4, midY)
+        ..close();
+      canvas.drawPath(wave, Paint()..color = pal.mid);
+      canvas.drawPath(
+        wave,
+        Paint()
+          ..color = pal.deep
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.85,
+      );
+
+      // بتلات ذهبية داخل الجناح
+      final double dotR = (h * 0.08).clamp(1.6, 3.2);
+      canvas.drawCircle(Offset(wingW * 0.24, midY), dotR, Paint()..color = pal.goldLight);
+      canvas.drawCircle(Offset(wingW * 0.38, midY - h * 0.20), dotR * 0.85, Paint()..color = pal.gold);
+      canvas.drawCircle(Offset(wingW * 0.38, midY + h * 0.20), dotR * 0.85, Paint()..color = pal.gold);
+      canvas.drawCircle(Offset(wingW * 0.52, midY), dotR * 0.9, Paint()..color = pal.ivory);
+
+      // الدائرة الجانبية الخاصة بترتيبها / آياتها
+      final double mr = math.min(h * 0.40, 17.5);
+      final double cx = math.min(wingW * 0.78, w * 0.22);
+      canvas.drawCircle(Offset(cx, midY), mr, Paint()..color = pal.ivory);
+      canvas.drawCircle(
+        Offset(cx, midY),
+        mr,
+        Paint()
+          ..color = pal.deep
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+      canvas.drawCircle(
+        Offset(cx, midY),
+        mr - 2.2,
+        Paint()
+          ..color = pal.gold
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.95,
+      );
+      canvas.restore();
+    }
+
+    // 3. اللوحة الوسطى المذهبة الحاضنة لاسم السورة
+    final double centerInset = (wingW * 0.94).clamp(48.0, w * 0.28);
+    final centerRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(centerInset, 2.5, math.max(20.0, w - centerInset * 2), h - 5.0),
+      Radius.circular(h * 0.35),
+    );
+    canvas.drawRRect(centerRect, Paint()..color = pal.paper);
     canvas.drawRRect(
-      outer,
+      centerRect,
       Paint()
-        ..color = _madinahFrameDark
+        ..color = pal.gold
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.35,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(4.0, 4.0, w - 8, h - 8),
-        const Radius.circular(4),
+        Rect.fromLTWH(centerInset + 2.5, 4.5, math.max(15.0, w - (centerInset + 2.5) * 2), h - 9.0),
+        Radius.circular(h * 0.30),
       ),
       Paint()
-        ..color = _madinahFrameGold
+        ..color = pal.mid.withOpacity(0.55)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.95,
+        ..strokeWidth = 0.75,
     );
 
-    final double medallionXOffset = math.min(26.0, w * 0.11);
-    final double mr = math.min(h * 0.34, 11.0);
-    for (final cx in <double>[medallionXOffset, w - medallionXOffset]) {
-      final path = Path()
-        ..moveTo(cx, midY - mr)
-        ..lineTo(cx + mr, midY)
-        ..lineTo(cx, midY + mr)
-        ..lineTo(cx - mr, midY)
-        ..close();
-      canvas.drawPath(path, Paint()..color = _madinahFrameGoldSoft);
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = _madinahFrameDark
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.95,
-      );
-      canvas.drawCircle(Offset(cx, midY), mr * 0.34, Paint()..color = _madinahFrameGold);
-      canvas.drawCircle(Offset(cx, midY), mr * 0.16, Paint()..color = _madinahFrameDeep);
-    }
-
-    final centerInset = math.min(48.0, w * 0.20);
-    final centerRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(centerInset, 3.0, w - centerInset * 2, h - 6.0),
-      const Radius.circular(5),
-    );
-    canvas.drawRRect(centerRect, Paint()..color = _madinahPaper);
+    // 4. الإطار الخارجي النهائي للبرواز
     canvas.drawRRect(
-      centerRect,
+      outer,
       Paint()
-        ..color = _madinahFrameGold.withOpacity(0.85)
+        ..color = pal.deep
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0,
+        ..strokeWidth = 1.35,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _MadinahSurahBannerPainter old) => false;
+  bool shouldRepaint(covariant _MadinahSurahBannerPainter old) =>
+      old.primary != primary;
 }
+
 
