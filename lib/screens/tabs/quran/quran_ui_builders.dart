@@ -781,7 +781,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
               Text(
                 paused
                     ? 'تحقق من اتصال الإنترنت ثم أعد المحاولة، أو تابع القراءة من مصحف المدينة.'
-                    : 'يتم تنزيل الصفحات بحجم خفيف (~٢٨ ميجا فقط) لمرة واحدة، وتعمل بعدها بدون إنترنت.',
+                    : 'يتم تنزيل الصفحات الملونة المزخرفة بحجم مضغوط (~٤٣ ميجا فقط) لمرة واحدة وتعمل بعدها بدون إنترنت، وتظهر كل صفحة تفتحها فوراً.',
                 textAlign: TextAlign.center,
                 style: AppTheme.resolveFontStyle(
                   widget.fontFamily,
@@ -1208,12 +1208,6 @@ extension _QuranUiBuildersExt on _QuranScreenState {
       });
     }
 
-    final ayahs = _pageMemoryCache[page];
-    final surahInfo = _surahForPage(page, ayahs);
-    final juz = _juzForPage(page);
-    final pal = _mushafThemePalette(primary);
-    final bool isOpeningPage = page == 1 || page == 2;
-
     final Widget framedContent = isCached
         ? _OfficialZoomablePageView(
             page: page,
@@ -1221,167 +1215,26 @@ extension _QuranUiBuildersExt on _QuranScreenState {
             showControls: _showChrome && !isVerticalFlow,
             controlsBottomOffset: _selectedAyah != null ? 74.0 : 10.0,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(3, 3, 3, 3),
-              child: CustomPaint(
-                painter: _MadinahClassicFramePainter(
-                  primary: primary,
-                  isOpeningPage: isOpeningPage,
-                ),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    isOpeningPage ? 24 : 20,
-                    isOpeningPage ? 20 : 16,
-                    isOpeningPage ? 24 : 20,
-                    isOpeningPage ? 18 : 14,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // ترويسة المصحف المتناغمة مع السمة (سورة • رقم الصفحة للختم • الجزء)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(2, 0, 2, 3),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Align(
-                                alignment: Alignment.centerRight,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 1.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: pal.ivory,
-                                    borderRadius: BorderRadius.circular(5),
-                                    border: Border.all(
-                                      color: pal.gold,
-                                      width: 0.9,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    'سورة ${surahInfo.name}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: _madinahFontFamily,
-                                      fontSize: 12.2,
-                                      color: pal.deep,
-                                      height: 1.15,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            GestureDetector(
-                              onTap: () => unawaited(_togglePageRead(page)),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 1.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isReadHere
-                                      ? const Color(0xFF10B981).withOpacity(0.16)
-                                      : pal.goldLight.withOpacity(0.32),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
-                                    color: isReadHere
-                                        ? const Color(0xFF059669)
-                                        : pal.deep,
-                                    width: 1.0,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (isReadHere) ...[
-                                      const Icon(
-                                        Icons.check_rounded,
-                                        size: 11,
-                                        color: Color(0xFF047857),
-                                      ),
-                                      const SizedBox(width: 2),
-                                    ],
-                                    Text(
-                                      _toArabicDigits(page),
-                                      style: TextStyle(
-                                        fontSize: 11.8,
-                                        fontWeight: FontWeight.bold,
-                                        color: pal.deep,
-                                        height: 1.1,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 1.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: pal.ivory,
-                                    borderRadius: BorderRadius.circular(5),
-                                    border: Border.all(
-                                      color: pal.gold,
-                                      width: 0.9,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    'الجزء ${_toArabicDigits(juz)}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: _madinahFontFamily,
-                                      fontSize: 12.2,
-                                      color: pal.deep,
-                                      height: 1.15,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Divider(
-                        height: 1,
-                        thickness: 0.85,
-                        color: pal.gold.withOpacity(0.70),
-                      ),
-                      const SizedBox(height: 3),
-                      Expanded(
-                        child: Center(
-                          child: Image.file(
-                            file,
-                            fit: BoxFit.contain,
-                            gaplessPlayback: true,
-                            filterQuality: FilterQuality.medium,
-                            errorBuilder: (_, __, ___) {
-                              _officialPagesCached.remove(page);
-                              _officialPagesDownloadedCount =
-                                  _officialPagesCached.length;
-                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                if (!mounted) return;
-                                unawaited(
-                                  _downloadSingleOfficialPage(page).then((ok) {
-                                    if (ok && mounted) _applyState(() {});
-                                  }),
-                                );
-                              });
-                              return _buildOfficialDownloadCard(page, primary);
-                            },
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+              child: Center(
+                child: Image.file(
+                  file,
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                  errorBuilder: (_, __, ___) {
+                    _officialPagesCached.remove(page);
+                    _officialPagesDownloadedCount = _officialPagesCached.length;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted) return;
+                      unawaited(
+                        _downloadSingleOfficialPage(page).then((ok) {
+                          if (ok && mounted) _applyState(() {});
+                        }),
+                      );
+                    });
+                    return _buildOfficialDownloadCard(page, primary);
+                  },
                 ),
               ),
             ),
