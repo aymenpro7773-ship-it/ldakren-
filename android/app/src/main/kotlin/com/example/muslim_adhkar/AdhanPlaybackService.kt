@@ -563,7 +563,10 @@ class AdhanPlaybackService : Service() {
                 is Double -> raw
                 is Float -> raw.toDouble()
                 is Number -> raw.toDouble()
-                is String -> raw.toDoubleOrNull()
+                is String -> raw
+                    .removePrefix("VGhpcyBpcyB0aGUgcHJlZml4IGZvciBEb3VibGUu")
+                    .trim()
+                    .toDoubleOrNull()
                 else -> null
             }
 
@@ -926,6 +929,8 @@ class AdhanPlaybackService : Service() {
         }
 
         val safeVol = volume.coerceIn(0.0f, 1.0f)
+        // منحنى سمعي طبيعي حتى يكون خفض الصوت (مثلاً 20%-50%) ملموساً بوضوح على قناة المنبّه
+        val playerGain = (safeVol * safeVol).coerceIn(0.0f, 1.0f)
         if (safeVol <= 0.0f) {
             try {
                 descriptor.close()
@@ -976,7 +981,7 @@ class AdhanPlaybackService : Service() {
                         descriptor.length
                     )
 
-                    setVolume(safeVol, safeVol)
+                    setVolume(playerGain, playerGain)
 
                     setOnCompletionListener {
                         closeActiveAssetDescriptor()
@@ -1011,7 +1016,7 @@ class AdhanPlaybackService : Service() {
                             return@setOnPreparedListener
                         }
                         try {
-                            mp.setVolume(safeVol, safeVol)
+                            mp.setVolume(playerGain, playerGain)
                             isPlayingNow = true
                             playbackStartedElapsedMs = SystemClock.elapsedRealtime()
                             acquireAdhanAudioFocus()
