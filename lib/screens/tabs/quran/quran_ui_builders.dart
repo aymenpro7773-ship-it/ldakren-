@@ -724,7 +724,707 @@ extension _QuranUiBuildersExt on _QuranScreenState {
     );
   }
 
+  Widget _buildOfficialDownloadCard(int page, Color primary) {
+    final pal = _mushafThemePalette(primary);
+    final int done = _officialPagesDownloadedCount.clamp(0, _totalPages);
+    final double progress = (_totalPages > 0 ? done / _totalPages : 0.0).clamp(0.0, 1.0);
+    final bool paused = _officialPagesOfflinePaused;
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 330),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+          decoration: BoxDecoration(
+            color: pal.ivory,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: pal.gold.withOpacity(0.85), width: 1.2),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.08),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: primary.withOpacity(0.11),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  paused ? Icons.wifi_off_rounded : Icons.cloud_download_rounded,
+                  color: paused ? const Color(0xFFB45309) : primary,
+                  size: 25,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                paused
+                    ? 'تعذّر إكمال التحميل الآن'
+                    : 'تحميل المصحف المصوّر لمرة واحدة',
+                textAlign: TextAlign.center,
+                style: AppTheme.resolveFontStyle(
+                  widget.fontFamily,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.bold,
+                  color: _madinahInk,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                paused
+                    ? 'تحقق من اتصال الإنترنت ثم أعد المحاولة، أو تابع القراءة من مصحف المدينة.'
+                    : 'يتم تنزيل الصفحات بحجم مضغوط لمرة واحدة فقط، وتعمل بعدها بدون إنترنت.',
+                textAlign: TextAlign.center,
+                style: AppTheme.resolveFontStyle(
+                  widget.fontFamily,
+                  fontSize: 11.8,
+                  color: const Color(0xFF475569),
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  value: done > 0 ? progress : null,
+                  minHeight: 7,
+                  backgroundColor: primary.withOpacity(0.12),
+                  valueColor: AlwaysStoppedAnimation<Color>(primary),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${_toArabicDigits(done)} / ${_toArabicDigits(_totalPages)} صفحة',
+                style: AppTheme.resolveFontStyle(
+                  widget.fontFamily,
+                  fontSize: 12.2,
+                  fontWeight: FontWeight.bold,
+                  color: primary,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  if (paused)
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () {
+                        unawaited(
+                          _startOfficialPagesBackgroundDownload(
+                            priorityPage: page,
+                            userTriggered: true,
+                          ),
+                        );
+                        _applyState(() {});
+                      },
+                      icon: const Icon(Icons.refresh_rounded, size: 17),
+                      label: Text(
+                        'إعادة المحاولة',
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
+                          fontSize: 12.0,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: primary,
+                      side: BorderSide(color: primary.withOpacity(0.45)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () => unawaited(_setMushafStyle(_MushafStyle.madinah)),
+                    icon: const Icon(Icons.menu_book_rounded, size: 16),
+                    label: Text(
+                      'مصحف المدينة',
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
+                        fontSize: 11.8,
+                        fontWeight: FontWeight.w600,
+                        color: primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openOfficialPageAyahsSheet(int page, Color primary) {
+    HapticFeedback.selectionClick();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? const Color(0xFF172126) : const Color(0xFFFFFDF8);
+    final cardBg = isDark ? const Color(0xFF1F2D34) : Colors.white;
+    final textColor = isDark ? const Color(0xFFEAF2F4) : const Color(0xFF1E293B);
+    final subColor = isDark ? const Color(0xFFA7BCC4) : const Color(0xFF64748B);
+    final bool hadPage = _pageMemoryCache.containsKey(page);
+    if (!hadPage) {
+      unawaited(_ensurePageLoaded(page));
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: sheetBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final ayahs = _pageMemoryCache[page];
+            final surahInfo = _surahForPage(page, ayahs);
+            final juz = _juzForPage(page);
+            final isRead = _pagesReadSet.contains(page);
+
+            if (ayahs == null) {
+              Future.delayed(const Duration(milliseconds: 220), () {
+                if (sheetCtx.mounted) setSheetState(() {});
+              });
+            }
+
+            return Directionality(
+              textDirection: TextDirection.rtl,
+              child: SafeArea(
+                child: SizedBox(
+                  height: MediaQuery.of(ctx).size.height * 0.72,
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 8),
+                      Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: primary.withOpacity(0.28),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'آيات الصفحة ${_toArabicDigits(page)} • سورة ${surahInfo.name}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: textColor,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'الجزء ${_toArabicDigits(juz)} • اضغط مطوّلاً على أي آية للتفسير والتمييز والتسميع',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 11.2,
+                                      color: subColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () {
+                                unawaited(_togglePageRead(page).then((_) {
+                                  if (sheetCtx.mounted) setSheetState(() {});
+                                }));
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: isRead
+                                      ? const Color(0xFF10B981).withOpacity(0.16)
+                                      : primary.withOpacity(0.10),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: isRead
+                                        ? const Color(0xFF059669)
+                                        : primary.withOpacity(0.35),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      isRead
+                                          ? Icons.check_circle_rounded
+                                          : Icons.check_circle_outline_rounded,
+                                      size: 16,
+                                      color: isRead ? const Color(0xFF059669) : primary,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      isRead ? 'مقروءة' : 'ختم',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 11.2,
+                                        fontWeight: FontWeight.bold,
+                                        color: isRead ? const Color(0xFF059669) : primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: primary.withOpacity(0.14)),
+                      Expanded(
+                        child: ayahs == null
+                            ? Center(child: CircularProgressIndicator(color: primary, strokeWidth: 2.2))
+                            : ListView.separated(
+                                padding: const EdgeInsets.fromLTRB(14, 10, 14, 18),
+                                itemCount: ayahs.length,
+                                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                                itemBuilder: (_, idx) {
+                                  final ayah = ayahs[idx];
+                                  final cleanText = _cleanAyahText(ayah);
+                                  final highlightVal = _ayahHighlights[ayah.key];
+                                  final isBookmarked = _bookmarkAyahKey == ayah.key;
+                                  final isPlaying = _playingAyahKey == ayah.key && _isAyahPlaying;
+                                  final isSelected = _selectedAyah?.key == ayah.key;
+                                  final ayahWords = _stripBrokenZeroMarks(cleanText)
+                                      .trim()
+                                      .split(RegExp(r'\s+'))
+                                      .where((w) => w.isNotEmpty)
+                                      .toList(growable: false);
+                                  final baseStyle = TextStyle(
+                                    fontFamily: _madinahFontFamily,
+                                    fontSize: 19.5,
+                                    height: 1.7,
+                                    color: isDark ? const Color(0xFFF8FAFC) : _madinahInk,
+                                  );
+                                  final spans = <InlineSpan>[];
+                                  for (int wi = 0; wi < ayahWords.length; wi++) {
+                                    if (isDark) {
+                                      spans.add(
+                                        TextSpan(
+                                          text: ayahWords[wi],
+                                          style: baseStyle.copyWith(
+                                            color: _isSacredNameWord(ayahWords[wi])
+                                                ? const Color(0xFFFCA5A5)
+                                                : const Color(0xFFF8FAFC),
+                                          ),
+                                        ),
+                                      );
+                                    } else {
+                                      spans.addAll(
+                                        _buildOfficialMadinahWordSpans(
+                                          rawWord: ayahWords[wi],
+                                          baseStyle: baseStyle,
+                                          bg: null,
+                                        ),
+                                      );
+                                    }
+                                    if (wi < ayahWords.length - 1) {
+                                      spans.add(TextSpan(text: ' ', style: baseStyle));
+                                    }
+                                  }
+
+                                  return InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: () {
+                                      Navigator.pop(sheetCtx);
+                                      _applyState(() => _selectedAyah = ayah);
+                                    },
+                                    onLongPress: () {
+                                      Navigator.pop(sheetCtx);
+                                      _openAyahDetailsSheet(ayah, primary);
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                                      decoration: BoxDecoration(
+                                        color: highlightVal != null
+                                            ? Color(highlightVal).withOpacity(isDark ? 0.24 : 0.45)
+                                            : (isSelected
+                                                ? primary.withOpacity(0.10)
+                                                : cardBg),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: isPlaying
+                                              ? const Color(0xFFD97706)
+                                              : (isSelected
+                                                  ? primary
+                                                  : primary.withOpacity(0.16)),
+                                          width: isPlaying || isSelected ? 1.4 : 0.9,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 8,
+                                                  vertical: 2,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: primary.withOpacity(0.11),
+                                                  borderRadius: BorderRadius.circular(99),
+                                                ),
+                                                child: Text(
+                                                  '${_surahByNumber(ayah.surahNumber).name} • ${_toArabicDigits(ayah.numberInSurah)}',
+                                                  style: AppTheme.resolveFontStyle(
+                                                    widget.fontFamily,
+                                                    fontSize: 10.8,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: primary,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (isBookmarked) ...[
+                                                const SizedBox(width: 6),
+                                                Icon(
+                                                  Icons.bookmark_rounded,
+                                                  size: 16,
+                                                  color: primary,
+                                                ),
+                                              ],
+                                              const Spacer(),
+                                              IconButton(
+                                                tooltip: isPlaying ? 'إيقاف' : 'استماع',
+                                                visualDensity: VisualDensity.compact,
+                                                padding: EdgeInsets.zero,
+                                                constraints: const BoxConstraints(
+                                                  minWidth: 32,
+                                                  minHeight: 32,
+                                                ),
+                                                icon: Icon(
+                                                  isPlaying
+                                                      ? Icons.pause_circle_filled_rounded
+                                                      : Icons.play_circle_outline_rounded,
+                                                  size: 20,
+                                                  color: isPlaying
+                                                      ? const Color(0xFFD97706)
+                                                      : primary,
+                                                ),
+                                                onPressed: () {
+                                                  if (isPlaying) {
+                                                    unawaited(_toggleAyahPauseResume());
+                                                  } else {
+                                                    unawaited(_playAyah(ayah));
+                                                  }
+                                                  if (sheetCtx.mounted) setSheetState(() {});
+                                                },
+                                              ),
+                                              IconButton(
+                                                tooltip: 'تفسير وأدوات الآية',
+                                                visualDensity: VisualDensity.compact,
+                                                padding: EdgeInsets.zero,
+                                                constraints: const BoxConstraints(
+                                                  minWidth: 32,
+                                                  minHeight: 32,
+                                                ),
+                                                icon: Icon(
+                                                  Icons.menu_book_rounded,
+                                                  size: 18,
+                                                  color: primary,
+                                                ),
+                                                onPressed: () {
+                                                  Navigator.pop(sheetCtx);
+                                                  _openAyahDetailsSheet(ayah, primary);
+                                                },
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text.rich(
+                                            TextSpan(children: spans),
+                                            textDirection: TextDirection.rtl,
+                                            textAlign: TextAlign.right,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildOfficialImageMushafPage(
+    int page,
+    Color primary, {
+    bool isVerticalFlow = false,
+  }) {
+    final file = _officialPageFileSync(page);
+    final bool isCached =
+        _officialPagesCached.contains(page) && file != null && file.existsSync();
+    final bool isBookmarkedHere = _bookmarkPage == page;
+    final bool isReadHere = _pagesReadSet.contains(page);
+
+    if (!isCached &&
+        !_officialPagesInFlight.contains(page) &&
+        !_officialPagesOfflinePaused) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(_startOfficialPagesBackgroundDownload(priorityPage: page));
+      });
+    }
+
+    final Widget imageBody = isCached
+        ? InteractiveViewer(
+            minScale: 1.0,
+            maxScale: 3.0,
+            boundaryMargin: EdgeInsets.zero,
+            clipBehavior: Clip.hardEdge,
+            child: Center(
+              child: Image.file(
+                file,
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.medium,
+                errorBuilder: (_, __, ___) {
+                  _officialPagesCached.remove(page);
+                  _officialPagesDownloadedCount = _officialPagesCached.length;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+                    unawaited(_downloadSingleOfficialPage(page).then((ok) {
+                      if (ok && mounted) _applyState(() {});
+                    }));
+                  });
+                  return _buildOfficialDownloadCard(page, primary);
+                },
+              ),
+            ),
+          )
+        : _buildOfficialDownloadCard(page, primary);
+
+    final Widget pageStack = Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+            child: imageBody,
+          ),
+        ),
+        if (isBookmarkedHere)
+          Positioned(
+            top: 0,
+            left: 6,
+            child: GestureDetector(
+              onTap: () => _openMenuSheet(initialTab: 3),
+              child: _AnimatedHangingBookmark3D(
+                key: ValueKey('bm_drop_img_${page}_${_bookmarkShape.index}_${_bookmarkAyahKey ?? ''}'),
+                shape: _bookmarkShape,
+                primary: primary,
+                restHeight: (MediaQuery.of(context).size.height * 0.34).clamp(165.0, 290.0),
+              ),
+            ),
+          ),
+        if (isCached && !isVerticalFlow && _showChrome)
+          Positioned(
+            bottom: _selectedAyah != null ? 74 : 10,
+            right: 10,
+            child: Material(
+              color: primary.withOpacity(0.92),
+              borderRadius: BorderRadius.circular(99),
+              elevation: 3,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(99),
+                onTap: () => _openOfficialPageAyahsSheet(page, primary),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.menu_book_rounded, size: 15, color: Colors.white),
+                      const SizedBox(width: 5),
+                      Text(
+                        'آيات الصفحة',
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
+                          fontSize: 11.2,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (isCached && !isVerticalFlow && _showChrome)
+          Positioned(
+            bottom: _selectedAyah != null ? 74 : 10,
+            left: 10,
+            child: Material(
+              color: isReadHere
+                  ? const Color(0xFF059669).withOpacity(0.92)
+                  : Colors.black.withOpacity(0.62),
+              borderRadius: BorderRadius.circular(99),
+              elevation: 2,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(99),
+                onTap: () => unawaited(_togglePageRead(page)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isReadHere ? Icons.check_rounded : Icons.check_circle_outline_rounded,
+                        size: 14,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _toArabicDigits(page),
+                        style: const TextStyle(
+                          fontSize: 11.4,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                          height: 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (isCached &&
+            !isVerticalFlow &&
+            !_officialPagesAllDone &&
+            _officialPagesDownloadedCount < _totalPages)
+          Positioned(
+            top: _showChrome ? 62 : 8,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: GestureDetector(
+                onTap: _officialPagesOfflinePaused
+                    ? () {
+                        unawaited(
+                          _startOfficialPagesBackgroundDownload(
+                            priorityPage: page,
+                            userTriggered: true,
+                          ),
+                        );
+                        _applyState(() {});
+                      }
+                    : null,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: _officialPagesOfflinePaused
+                        ? const Color(0xFFB45309).withOpacity(0.90)
+                        : Colors.black.withOpacity(0.62),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _officialPagesOfflinePaused
+                            ? Icons.refresh_rounded
+                            : Icons.download_rounded,
+                        size: 12.5,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        _officialPagesOfflinePaused
+                            ? 'توقف التحميل (${_toArabicDigits(_officialPagesDownloadedCount)}/${_toArabicDigits(_totalPages)}) • أعد المحاولة'
+                            : 'تحميل الصفحات ${_toArabicDigits(_officialPagesDownloadedCount)}/${_toArabicDigits(_totalPages)}',
+                        style: AppTheme.resolveFontStyle(
+                          widget.fontFamily,
+                          fontSize: 10.2,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+
+    if (isVerticalFlow) {
+      return GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => _applyState(() => _showChrome = !_showChrome),
+        onLongPress: () => _openOfficialPageAyahsSheet(page, primary),
+        child: Container(
+          color: _madinahPaper,
+          margin: const EdgeInsets.only(bottom: 10),
+          child: AspectRatio(
+            aspectRatio: 0.665,
+            child: pageStack,
+          ),
+        ),
+      );
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => _applyState(() => _showChrome = !_showChrome),
+      onLongPress: () => _openOfficialPageAyahsSheet(page, primary),
+      child: Container(
+        color: _madinahPaper,
+        child: pageStack,
+      ),
+    );
+  }
+
   Widget _buildMushafPage(int page, Color primary, {bool isVerticalFlow = false}) {
+    if (_isOfficialPages) {
+      return _buildOfficialImageMushafPage(
+        page,
+        primary,
+        isVerticalFlow: isVerticalFlow,
+      );
+    }
     if (_isMadinah && !_madinahLayoutReady && _offlineAllAyahs != null && _offlineAllAyahs!.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_madinahLayoutReady) {
