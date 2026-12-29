@@ -15,6 +15,22 @@ Map<int, _MadinahWordToken>? _madinahWordTokens;
 bool _madinahLayoutLoadAttempted = false;
 bool _madinahLayoutReady = false;
 
+// صور صفحات مصحف المدينة الرسمية (604 صفحة WebP مضغوطة — تُحمّل بصمت لمرة واحدة فقط وتُحفظ للعمل بدون إنترنت)
+const String _officialPagesCdnBase =
+    'https://cdn.jsdelivr.net/gh/AhmedMohamedGaber/motakafi-mushaf@main/images/hafs';
+const String _officialPagesFallbackBase =
+    'https://raw.githubusercontent.com/AhmedMohamedGaber/motakafi-mushaf/main/images/hafs';
+const String _prefOfficialPagesDone = 'quran_official_pages_done_v1';
+Directory? _officialPagesDir;
+final Set<int> _officialPagesCached = <int>{};
+final Set<int> _officialPagesInFlight = <int>{};
+bool _officialPagesBgRunning = false;
+bool _officialPagesAllDone = false;
+bool _officialPagesScanDone = false;
+bool _officialPagesPrefetchScheduled = false;
+bool _officialPagesOfflinePaused = false;
+int _officialPagesDownloadedCount = 0;
+
 const String _prefLastPage = 'quran_last_page_v1';
 const String _prefBookmarkPage = 'quran_bookmark_page_v1';
 const String _prefBookmarkAyah = 'quran_bookmark_ayah_v1';
