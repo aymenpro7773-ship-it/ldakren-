@@ -776,6 +776,51 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                   ),
                 ),
 
+                // زر بحث/فهرس صغير وأنيق في الزاوية يظهر فوق جميع المصاحف لفتح الفهرس بلمسة (ومطوّلاً للبحث في الآيات)
+                if (!_isReciteMode && !_isMemTestMode)
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOut,
+                    top: _showChrome ? 62 : 10,
+                    right: 10,
+                    child: Tooltip(
+                      message: 'الفهرس والبحث السريع',
+                      child: Material(
+                        color: barColor.withOpacity(0.84),
+                        shape: CircleBorder(
+                          side: BorderSide(
+                            color: Colors.white.withOpacity(0.32),
+                            width: 0.85,
+                          ),
+                        ),
+                        elevation: 2.5,
+                        shadowColor: Colors.black.withOpacity(0.28),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _openMenuSheet(initialTab: 0);
+                          },
+                          onLongPress: () {
+                            HapticFeedback.selectionClick();
+                            _openMenuSheet(initialTab: 2);
+                          },
+                          child: const SizedBox(
+                            width: 34,
+                            height: 34,
+                            child: Center(
+                              child: Icon(
+                                Icons.search_rounded,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
                 if (_isIdealReaderActive && !_isReciteMode && !_isMemTestMode)
                   Positioned(
                     bottom: _selectedAyah != null ? 76 : 14,
