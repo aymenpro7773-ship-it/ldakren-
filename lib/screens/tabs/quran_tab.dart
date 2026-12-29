@@ -268,7 +268,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   int? _bookmarkPage;
   String? _bookmarkAyahKey;
   _QuranAyah? _selectedAyah;
-  _MushafStyle _mushafStyle = _MushafStyle.classic;
+  _MushafStyle _mushafStyle = _MushafStyle.madinah;
   _BookmarkShape _bookmarkShape = _BookmarkShape.tassel;
   _TafsirSource _tafsirSource = _TafsirSource.muyassar;
   double _fontSize = 23.0;
@@ -468,6 +468,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
           child: Listener(
             onPointerDown: (e) {
               _activePointers[e.pointer] = e.position;
+              if (_isMadinah && _madinahLayoutReady) return;
               if (_activePointers.length == 2) {
                 final pts = _activePointers.values.toList();
                 _pinchBaseDist = (pts[0] - pts[1]).distance;
@@ -478,6 +479,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
             onPointerMove: (e) {
               if (!_activePointers.containsKey(e.pointer)) return;
               _activePointers[e.pointer] = e.position;
+              if (_isMadinah && _madinahLayoutReady) return;
               if (_activePointers.length == 2 &&
                   _pinchBaseDist != null &&
                   _pinchBaseFont != null &&
@@ -545,14 +547,29 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                     itemBuilder: (_, index) => _buildMushafPage(index + 1, primary),
                   ),
 
-                if (_eyeDimLevel > 0.001)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: Container(
-                        color: const Color(0xFF4A3820).withOpacity(_eyeDimLevel),
+                // في الوضع الليلي تبقى الصفحة بيضاء والإطار ثابت اللون، ونكتفي بتهدئة السطوع لتقليل الوهج
+                Builder(
+                  builder: (ctx) {
+                    final bool isDarkNow =
+                        Theme.of(ctx).brightness == Brightness.dark;
+                    final double effectiveDim = _isMadinah && isDarkNow
+                        ? math.max(_eyeDimLevel, 0.26).clamp(0.0, 0.56)
+                        : _eyeDimLevel;
+                    if (effectiveDim <= 0.001) {
+                      return const SizedBox.shrink();
+                    }
+                    return Positioned.fill(
+                      child: IgnorePointer(
+                        child: Container(
+                          color: (_isMadinah && isDarkNow
+                                  ? const Color(0xFF1E1912)
+                                  : const Color(0xFF4A3820))
+                              .withOpacity(effectiveDim),
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
+                ),
 
                 AnimatedPositioned(
                   duration: const Duration(milliseconds: 220),
