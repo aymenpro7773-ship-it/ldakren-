@@ -527,7 +527,7 @@ class AzkariSettingsConfig {
     this.sideAlignment = OverlaySideAlignment.center,
     this.cardSize = OverlayCardSize.standard,
     this.cardScaleFactor = 0.72,
-    this.colorName = 'ذهبي',
+    this.colorName = 'زمردي',
     this.iconShapeName = 'هلال',
     this.showOrnaments = false,
     this.progressiveHighlightEnabled = true,
@@ -662,7 +662,7 @@ class AzkariSettingsConfig {
       cardScaleFactor: nextScale,
       colorName: (colorName ?? this.colorName).isNotEmpty
           ? (colorName ?? this.colorName)
-          : 'ذهبي',
+          : 'زمردي',
       iconShapeName: (iconShapeName ?? this.iconShapeName).isNotEmpty
           ? (iconShapeName ?? this.iconShapeName)
           : 'هلال',
@@ -3001,9 +3001,9 @@ class NotificationService {
         orElse: () => OverlayCardSize.standard,
       ),
       cardScaleFactor: normalizedRawScale,
-      colorName: (prefs.getString(_colorNameKey) ?? 'ذهبي').isNotEmpty
-          ? (prefs.getString(_colorNameKey) ?? 'ذهبي')
-          : 'ذهبي',
+      colorName: (prefs.getString(_colorNameKey) ?? 'زمردي').isNotEmpty
+          ? (prefs.getString(_colorNameKey) ?? 'زمردي')
+          : 'زمردي',
       iconShapeName: (prefs.getString(_iconShapeKey) ?? 'هلال').isNotEmpty
           ? (prefs.getString(_iconShapeKey) ?? 'هلال')
           : 'هلال',
