@@ -165,7 +165,455 @@ extension _QuranUiBuildersExt on _QuranScreenState {
     );
   }
 
+  Widget _buildMadinahSurahBanner(_SurahInfo surah) {
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 1.5),
+      child: CustomPaint(
+        painter: const _MadinahSurahBannerPainter(),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 52, vertical: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'سُورَةُ ${surah.name}',
+                style: const TextStyle(
+                  fontFamily: _madinahFontFamily,
+                  fontSize: 20,
+                  color: _madinahFrameDeep,
+                  height: 1.1,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMadinahLineRow({
+    required _MadinahLineSpec spec,
+    required Color primary,
+    required bool isOpeningPage,
+  }) {
+    if (spec.type == _MadinahLineType.surahName) {
+      return _buildMadinahSurahBanner(_surahByNumber(spec.surahNumber));
+    }
+    if (spec.type == _MadinahLineType.basmallah) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final baseSize = (constraints.maxHeight * (isOpeningPage ? 0.56 : 0.62))
+              .clamp(15.0, 26.0);
+          return Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                _bismillahDisplay,
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
+                style: TextStyle(
+                  fontFamily: _madinahFontFamily,
+                  fontSize: baseSize,
+                  color: _madinahInk,
+                  height: 1.25,
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    final tokenMap = _madinahWordTokens;
+    if (tokenMap == null || spec.firstWordId <= 0 || spec.lastWordId < spec.firstWordId) {
+      return const SizedBox.shrink();
+    }
+
+    final tokens = <_MadinahWordToken>[];
+    for (int id = spec.firstWordId; id <= spec.lastWordId; id++) {
+      final tok = tokenMap[id];
+      if (tok != null) tokens.add(tok);
+    }
+    if (tokens.isEmpty) return const SizedBox.shrink();
+
+    final bool centerLine = spec.isCentered || isOpeningPage || tokens.length <= 2;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double lineW = constraints.maxWidth;
+        final double lineH = constraints.maxHeight;
+        final double fontSize = (lineH * (isOpeningPage ? 0.54 : 0.58))
+            .clamp(16.0, 27.0);
+        final double markerSize = (fontSize * 0.98).clamp(18.0, 29.0);
+
+        final wordWidgets = <Widget>[];
+        for (final tok in tokens) {
+          final ayah = tok.ayah;
+          final savedColorVal = _ayahHighlights[ayah.key];
+          final isPlayingThis = _playingAyahKey == ayah.key;
+          final isSelected = _selectedAyah?.key == ayah.key;
+          final isBookmarkedAyah = _bookmarkAyahKey == ayah.key;
+
+          Color? bg;
+          if (isPlayingThis && !_reciteCorrectionPlaying) {
+            bg = const Color(0xFFE6B84C).withOpacity(0.36);
+          } else if (isSelected) {
+            bg = const Color(0xFFD9B24C).withOpacity(0.32);
+          } else if (savedColorVal != null) {
+            bg = Color(savedColorVal);
+          } else if (isBookmarkedAyah) {
+            bg = _madinahFrameGold.withOpacity(0.20);
+          }
+
+          if (tok.isAyahMarker) {
+            wordWidgets.add(
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _onAyahSingleTap(ayah),
+                onLongPress: () => _openAyahDetailsSheet(ayah, primary),
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: centerLine ? 2.5 : 1.0,
+                  ),
+                  decoration: bg != null
+                      ? BoxDecoration(
+                          color: bg,
+                          borderRadius: BorderRadius.circular(4),
+                        )
+                      : null,
+                  child: SizedBox(
+                    width: markerSize,
+                    height: markerSize,
+                    child: CustomPaint(
+                      painter: _AyahMarkerPainter(
+                        color: isPlayingThis ? const Color(0xFFB45309) : _madinahFrameDark,
+                        numberText: tok.text,
+                        isMadinah: true,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          } else {
+            final bool isSacred = _isSacredNameWord(tok.text);
+            wordWidgets.add(
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _onAyahSingleTap(ayah),
+                onLongPress: () => _openAyahDetailsSheet(ayah, primary),
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: centerLine ? 3.5 : 1.2,
+                  ),
+                  decoration: bg != null
+                      ? BoxDecoration(
+                          color: bg,
+                          borderRadius: BorderRadius.circular(4),
+                        )
+                      : null,
+                  child: Text(
+                    tok.text,
+                    textDirection: TextDirection.rtl,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontFamily: _madinahFontFamily,
+                      fontSize: fontSize,
+                      color: isSacred ? _madinahSacredRed : _madinahInk,
+                      height: 1.18,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+        }
+
+        return SizedBox(
+          width: lineW,
+          height: lineH,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.center,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: lineW),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: Row(
+                  mainAxisAlignment: centerLine
+                      ? MainAxisAlignment.center
+                      : MainAxisAlignment.spaceBetween,
+                  mainAxisSize: MainAxisSize.max,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: wordWidgets,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMadinah15LinesPage(int page, Color primary) {
+    final specs = _madinahLayoutPages![page - 1];
+    final tokenMap = _madinahWordTokens!;
+    final isOpeningPage = page == 1 || page == 2;
+    final isBookmarkedHere = _bookmarkPage == page;
+
+    // تحديد اسم السورة والجزء الفعلي لهذه الصفحة من بيانات 1421H
+    int headerSurahNum = _surahForPage(page, _pageMemoryCache[page]).number;
+    int juz = _juzForPage(page);
+    for (final s in specs) {
+      if (s.type == _MadinahLineType.surahName && s.surahNumber >= 1) {
+        headerSurahNum = s.surahNumber;
+        break;
+      }
+      if (s.type == _MadinahLineType.ayah && s.firstWordId > 0) {
+        final firstTok = tokenMap[s.firstWordId];
+        if (firstTok != null) {
+          headerSurahNum = firstTok.ayah.surahNumber;
+          juz = firstTok.ayah.juz;
+          break;
+        }
+      }
+    }
+    final headerSurah = _surahByNumber(headerSurahNum);
+    // إذا بدأت الصفحة بآية ثم سورة جديدة نأخذ الجزء من أول آية إن وجدت
+    for (final s in specs) {
+      if (s.type == _MadinahLineType.ayah && s.firstWordId > 0) {
+        final firstTok = tokenMap[s.firstWordId];
+        if (firstTok != null) {
+          juz = firstTok.ayah.juz;
+          break;
+        }
+      }
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => _applyState(() => _showChrome = !_showChrome),
+      child: Container(
+        color: _madinahPaper,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(5, 4, 5, 5),
+                child: CustomPaint(
+                  painter: _MadinahClassicFramePainter(
+                    isOpeningPage: isOpeningPage,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      isOpeningPage ? 26 : 14,
+                      isOpeningPage ? 12 : 11,
+                      isOpeningPage ? 26 : 14,
+                      isOpeningPage ? 12 : 10,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // شريط المعلومات العلوي الثابت داخل الإطار: اسم السورة يميناً والجزء يساراً
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(2, 0, 2, 4),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _madinahFrameTint,
+                                    borderRadius: BorderRadius.circular(99),
+                                    border: Border.all(
+                                      color: _madinahFrameGold,
+                                      width: 0.9,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'سورة ${headerSurah.name}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: _madinahFontFamily,
+                                      fontSize: 13.5,
+                                      color: _madinahFrameDeep,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _madinahFrameTint,
+                                  borderRadius: BorderRadius.circular(99),
+                                  border: Border.all(
+                                    color: _madinahFrameGold,
+                                    width: 0.9,
+                                  ),
+                                ),
+                                child: Text(
+                                  'الجزء ${_toArabicDigits(juz)}',
+                                  style: const TextStyle(
+                                    fontFamily: _madinahFontFamily,
+                                    fontSize: 13.5,
+                                    color: _madinahFrameDeep,
+                                    height: 1.15,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Divider(
+                          height: 1,
+                          thickness: 0.8,
+                          color: _madinahFrameGoldSoft,
+                        ),
+                        // محتوى الصفحة: 15 صفاً ثابتاً (صفحتا الفاتحة وأول البقرة متوسطتان داخل الإطار المزخرف)
+                        Expanded(
+                          child: isOpeningPage
+                              ? Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 28,
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final spec in specs)
+                                        Flexible(
+                                          flex: spec.type == _MadinahLineType.surahName ? 13 : 10,
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(vertical: 2),
+                                            child: _buildMadinahLineRow(
+                                              spec: spec,
+                                              primary: primary,
+                                              isOpeningPage: true,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                )
+                              : Padding(
+                                  padding: EdgeInsets.only(
+                                    left: isBookmarkedHere ? 20 : 0,
+                                    top: 3,
+                                    bottom: 3,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (int i = 0; i < specs.length; i++)
+                                        Expanded(
+                                          child: _buildMadinahLineRow(
+                                            spec: specs[i],
+                                            primary: primary,
+                                            isOpeningPage: false,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                        ),
+                        // رقم الصفحة في المنتصف أسفل الإطار (اضغط لتسجيل القراءة للختمة)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Center(
+                            child: GestureDetector(
+                              onTap: () => unawaited(_togglePageRead(page)),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _pagesReadSet.contains(page)
+                                      ? const Color(0xFF10B981).withOpacity(0.14)
+                                      : _madinahFrameTint,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: _pagesReadSet.contains(page)
+                                        ? const Color(0xFF10B981).withOpacity(0.55)
+                                        : _madinahFrameGold,
+                                    width: 0.9,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_pagesReadSet.contains(page)) ...[
+                                      const Icon(
+                                        Icons.check_rounded,
+                                        size: 12,
+                                        color: Color(0xFF047857),
+                                      ),
+                                      const SizedBox(width: 3),
+                                    ],
+                                    Text(
+                                      _toArabicDigits(page),
+                                      style: const TextStyle(
+                                        fontFamily: _madinahFontFamily,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: _madinahFrameDeep,
+                                        height: 1.1,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (isBookmarkedHere)
+              Positioned(
+                top: 0,
+                left: 6,
+                child: GestureDetector(
+                  onTap: () => _openMenuSheet(initialTab: 3),
+                  child: _AnimatedHangingBookmark3D(
+                    key: ValueKey('bm_drop_${page}_${_bookmarkShape.index}_${_bookmarkAyahKey ?? ''}'),
+                    shape: _bookmarkShape,
+                    primary: _madinahFrameDark,
+                    restHeight: (MediaQuery.of(context).size.height * 0.34).clamp(165.0, 290.0),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildMushafPage(int page, Color primary, {bool isVerticalFlow = false}) {
+    if (_isMadinah &&
+        !isVerticalFlow &&
+        _madinahLayoutReady &&
+        _madinahLayoutPages != null &&
+        _madinahWordTokens != null &&
+        page >= 1 &&
+        page <= _madinahLayoutPages!.length) {
+      return _buildMadinah15LinesPage(page, primary);
+    }
     final ayahs = _pageMemoryCache[page];
     final error = _pageErrors[page];
     final surahInfo = _surahForPage(page, ayahs);
