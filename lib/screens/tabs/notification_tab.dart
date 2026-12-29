@@ -53,7 +53,7 @@ class NotificationConfigState {
     this.shapeIndex = 0,
     this.placement = 'أعلى الشاشة',
     this.sideAlignment = 'وسط',
-    this.colorName = 'برتقالي عصري',
+    this.colorName = 'زمردي',
     this.iconShapeName = 'هلال',
     this.alertFontFamily = 'Cairo',
     this.notifSizeScale = 0.80,
