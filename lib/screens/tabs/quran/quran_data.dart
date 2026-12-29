@@ -6,9 +6,14 @@ const int _totalPages = 604;
 const int _maxCachedPages = 120;
 const String _offlineAssetPath = 'assets/quran/quran_uthmani.json.gz';
 const String _offlineTafsirAssetPath = 'assets/quran/tafsir_muyassar.json.gz';
+const String _madinahLayoutAssetPath = 'assets/quran/madinah_15lines_layout.json.gz';
 Map<String, List<String>>? _offlineTafsir;
 bool _offlineTafsirLoadAttempted = false;
 Future<void>? _offlineTafsirLoadFuture;
+List<List<_MadinahLineSpec>>? _madinahLayoutPages;
+Map<int, _MadinahWordToken>? _madinahWordTokens;
+bool _madinahLayoutLoadAttempted = false;
+bool _madinahLayoutReady = false;
 
 const String _prefLastPage = 'quran_last_page_v1';
 const String _prefBookmarkPage = 'quran_bookmark_page_v1';
@@ -323,10 +328,14 @@ const String _bismillahDisplay =
 const Color _mushafPaper = Color(0xFFFAF6EE);
 const Color _mushafInk = Color(0xFF1F2220);
 
-const Color _madinahPaper = Color(0xFFFFFFFF);
+const Color _madinahPaper = Color(0xFFFFFDF7);
 const Color _madinahInk = Color(0xFF111111);
-const Color _madinahFrameDark = Color(0xFF7A532E);
-const Color _madinahFrameGold = Color(0xFFC49A4C);
+// ألوان الإطار الكلاسيكي لمصحف المدينة ثابتة دائماً ولا تتغير مع سمة التطبيق
+const Color _madinahFrameDark = Color(0xFF0F6B5B);
+const Color _madinahFrameDeep = Color(0xFF0B4F43);
+const Color _madinahFrameGold = Color(0xFFC59B3B);
+const Color _madinahFrameGoldSoft = Color(0xFFE7D39B);
+const Color _madinahFrameTint = Color(0xFFF3EFE2);
 const Color _madinahSacredRed = Color(0xFFB32020);
 
 const List<int> _juzStartPages = <int>[
