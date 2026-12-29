@@ -1206,9 +1206,17 @@ extension _QuranSheetsExt on _QuranScreenState {
               Row(
                 children: _MushafStyle.values.map((style) {
                   final selected = _mushafStyle == style;
+                  final bool isMadinahStyle = style == _MushafStyle.madinah;
+                  final bool isOfficialImg = style == _MushafStyle.officialPages;
+                  final Color activeBg = isMadinahStyle
+                      ? _madinahFrameDark
+                      : (isOfficialImg ? const Color(0xFF0F766E) : primary);
+                  final Color activeBorder = isMadinahStyle
+                      ? _madinahFrameGold
+                      : (isOfficialImg ? const Color(0xFFC59B3B) : primary);
                   return Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(13),
                         onTap: () {
@@ -1216,58 +1224,82 @@ extension _QuranSheetsExt on _QuranScreenState {
                           setSheetState(() {});
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
                           decoration: BoxDecoration(
-                            color: selected
-                                ? (style == _MushafStyle.madinah ? _madinahFrameDark : primary)
-                                : sheetBg,
+                            color: selected ? activeBg : sheetBg,
                             borderRadius: BorderRadius.circular(13),
                             border: Border.all(
-                              color: selected
-                                  ? (style == _MushafStyle.madinah ? _madinahFrameGold : primary)
-                                  : primary.withOpacity(0.20),
+                              color: selected ? activeBorder : primary.withOpacity(0.20),
                               width: selected ? 1.8 : 1.0,
                             ),
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               Container(
-                                width: 26,
-                                height: 20,
+                                width: 32,
+                                height: 24,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  color: style == _MushafStyle.madinah
+                                  color: (isMadinahStyle || isOfficialImg)
                                       ? _madinahPaper
                                       : _mushafPaper,
                                   borderRadius: BorderRadius.circular(5),
                                   border: Border.all(
-                                    color: style == _MushafStyle.madinah
+                                    color: (isMadinahStyle || isOfficialImg)
                                         ? _madinahFrameGold
                                         : primary,
                                   ),
                                 ),
-                                child: Text(
-                                  'ق',
-                                  style: style == _MushafStyle.madinah
-                                      ? const TextStyle(fontFamily: _madinahFontFamily, fontSize: 10, color: _madinahInk)
-                                      : GoogleFonts.amiri(fontSize: 10, color: _mushafInk),
+                                child: isOfficialImg
+                                    ? Icon(
+                                        _officialPagesAllDone
+                                            ? Icons.verified_rounded
+                                            : Icons.auto_stories_rounded,
+                                        size: 14,
+                                        color: const Color(0xFF0F766E),
+                                      )
+                                    : Text(
+                                        'ق',
+                                        style: isMadinahStyle
+                                            ? const TextStyle(
+                                                fontFamily: _madinahFontFamily,
+                                                fontSize: 12,
+                                                color: _madinahInk,
+                                              )
+                                            : GoogleFonts.amiri(
+                                                fontSize: 12,
+                                                color: _mushafInk,
+                                              ),
+                                      ),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                style.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 10.6,
+                                  fontWeight: FontWeight.bold,
+                                  color: selected ? Colors.white : textColor,
                                 ),
                               ),
-                              const SizedBox(width: 7),
-                              Flexible(
-                                child: Text(
-                                  style.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTheme.resolveFontStyle(
-                                    widget.fontFamily,
-                                    fontSize: 12.2,
-                                    fontWeight: FontWeight.bold,
-                                    color: selected ? Colors.white : textColor,
+                              if (isOfficialImg && !_officialPagesAllDone)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 1),
+                                  child: Text(
+                                    '${_toArabicDigits(_officialPagesDownloadedCount)}/${_toArabicDigits(_totalPages)}',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 9.0,
+                                      color: selected
+                                          ? Colors.white.withOpacity(0.88)
+                                          : primary,
+                                    ),
                                   ),
                                 ),
-                              ),
                             ],
                           ),
                         ),
@@ -1279,25 +1311,35 @@ extension _QuranSheetsExt on _QuranScreenState {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Icon(Icons.format_size_rounded, size: 19, color: primary),
+                  Icon(
+                    _isOfficialPages
+                        ? Icons.zoom_in_rounded
+                        : Icons.format_size_rounded,
+                    size: 19,
+                    color: primary,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      _isMadinah && _madinahLayoutReady
-                          ? 'حجم الخط (تلقائي لمصحف 15 سطراً)'
-                          : 'حجم الخط',
+                      _isOfficialPages
+                          ? 'التكبير (تكبير حر بإصبعين على الصفحة)'
+                          : (_isMadinah && _madinahLayoutReady
+                              ? 'حجم الخط (تلقائي لمصحف 15 سطراً)'
+                              : 'حجم الخط'),
                       style: AppTheme.resolveFontStyle(widget.fontFamily, fontSize: 12.8, fontWeight: FontWeight.w600, color: textColor),
                     ),
                   ),
                   Text(
-                    _isMadinah && _madinahLayoutReady
-                        ? 'تلقائي'
-                        : _toArabicDigits(_fontSize.round()),
+                    _isOfficialPages
+                        ? 'حر'
+                        : (_isMadinah && _madinahLayoutReady
+                            ? 'تلقائي'
+                            : _toArabicDigits(_fontSize.round())),
                     style: AppTheme.resolveFontStyle(widget.fontFamily, fontWeight: FontWeight.bold, color: primary),
                   ),
                 ],
               ),
-              if (!(_isMadinah && _madinahLayoutReady))
+              if (!_isOfficialPages && !(_isMadinah && _madinahLayoutReady))
                 Slider(
                   value: _fontSize,
                   min: 17.0,
