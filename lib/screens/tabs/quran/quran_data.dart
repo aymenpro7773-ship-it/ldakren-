@@ -15,12 +15,15 @@ Map<int, _MadinahWordToken>? _madinahWordTokens;
 bool _madinahLayoutLoadAttempted = false;
 bool _madinahLayoutReady = false;
 
-// صور صفحات مصحف المدينة الرسمية (604 صفحة PNG خفيفة عالية الوضوح ~28 ميجا فقط — تُحمّل بصمت لمرة واحدة فقط وتُحفظ للعمل بدون إنترنت)
+// صور صفحات مصحف المدينة الرسمية الملوّن المزخرف (604 صفحة WebP مضغوطة عالية الوضوح ~43 ميجا فقط — تُحمّل بصمت لمرة واحدة فقط وتعمل بعدها بدون إنترنت، ولا تزيد حجم التطبيق في المتجر)
+const String _officialPagesCompressedPrefix =
+    'https://wsrv.nl/?url=cdn.jsdelivr.net/gh/AhmedMohamedGaber/motakafi-mushaf@main/images/hafs/';
+const String _officialPagesCompressedSuffix = '&w=480&q=40&output=webp';
 const String _officialPagesCdnBase =
-    'https://android.quran.com/data/width_512';
+    'https://cdn.jsdelivr.net/gh/AhmedMohamedGaber/motakafi-mushaf@main/images/hafs';
 const String _officialPagesFallbackBase =
-    'https://android.quran.com/data/width_800';
-const String _prefOfficialPagesDone = 'quran_official_pages_done_v3';
+    'https://raw.githubusercontent.com/AhmedMohamedGaber/motakafi-mushaf/main/images/hafs';
+const String _prefOfficialPagesDone = 'quran_official_pages_done_v1';
 Directory? _officialPagesDir;
 final Set<int> _officialPagesCached = <int>{};
 final Set<int> _officialPagesInFlight = <int>{};
