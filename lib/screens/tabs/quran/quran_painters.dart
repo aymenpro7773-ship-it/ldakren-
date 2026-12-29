@@ -19,15 +19,15 @@ class _AyahMarkerPainter extends CustomPainter {
     final r = math.min(size.width, size.height) * 0.46;
 
     final outerStrokeColor =
-        isMadinah ? const Color(0xFF3E7CA6) : color.withOpacity(0.86);
+        isMadinah ? _madinahFrameDark : color.withOpacity(0.86);
     final fillTint = isMadinah
-        ? const Color(0xFFDCEEF8)
+        ? _madinahFrameTint
         : color.withOpacity(0.12);
     final innerRingColor = isMadinah
-        ? const Color(0xFF69A1C9)
+        ? _madinahFrameGold
         : const Color(0xFFB59449).withOpacity(0.75);
     final centerPaper =
-        isMadinah ? const Color(0xFFFFFFFF) : const Color(0xFFFAF6EE).withOpacity(0.85);
+        isMadinah ? const Color(0xFFFFFDF7) : const Color(0xFFFAF6EE).withOpacity(0.85);
 
     final rosette = Path();
     const lobes = 8;
@@ -90,7 +90,7 @@ class _AyahMarkerPainter extends CustomPainter {
         style: TextStyle(
           fontSize: (size.height * 0.34).clamp(8.5, 13.5),
           fontWeight: FontWeight.bold,
-          color: isMadinah ? const Color(0xFF1F4E70) : const Color(0xFF1F2220),
+          color: isMadinah ? _madinahFrameDeep : const Color(0xFF1F2220),
           height: 1.0,
         ),
       ),
@@ -602,3 +602,220 @@ class _HangingBookmark3DPainter extends CustomPainter {
   bool shouldRepaint(covariant _HangingBookmark3DPainter old) =>
       old.shape != shape || old.primary != primary || old.longCord != longCord;
 }
+
+/// إطار مصحف المدينة المزخرف الكلاسيكي — ثابت اللون دائماً ولا يتغير مع سمة التطبيق
+class _MadinahClassicFramePainter extends CustomPainter {
+  final bool isOpeningPage;
+
+  const _MadinahClassicFramePainter({
+    this.isOpeningPage = false,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final darkStroke = Paint()
+      ..color = _madinahFrameDark
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = isOpeningPage ? 2.4 : 1.9;
+    final deepStroke = Paint()
+      ..color = _madinahFrameDeep
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+    final goldStroke = Paint()
+      ..color = _madinahFrameGold
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = isOpeningPage ? 1.8 : 1.3;
+    final softBandPaint = Paint()
+      ..color = _madinahFrameTint
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = isOpeningPage ? 7.5 : 5.0;
+
+    // شريط خلفي عاجي هادئ بين الإطارين
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(5.5, 5.5, w - 11, h - 11),
+        const Radius.circular(9),
+      ),
+      softBandPaint,
+    );
+
+    // الإطار الخارجي الزمردي
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(2.0, 2.0, w - 4, h - 4),
+        const Radius.circular(10),
+      ),
+      darkStroke,
+    );
+
+    // خط ذهبي أوسط
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(5.5, 5.5, w - 11, h - 11),
+        const Radius.circular(8),
+      ),
+      goldStroke,
+    );
+
+    // الإطار الداخلي الرفيع
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(9.2, 9.2, w - 18.4, h - 18.4),
+        const Radius.circular(6),
+      ),
+      deepStroke,
+    );
+
+    // زخرفة هندسية نقطية متكررة بين الإطارين
+    final dotGold = Paint()..color = _madinahFrameGold.withOpacity(0.85);
+    final dotEmerald = Paint()..color = _madinahFrameDark.withOpacity(0.75);
+    final double step = isOpeningPage ? 10.0 : 12.0;
+    bool alt = false;
+    for (double x = 18; x < w - 18; x += step) {
+      final p = alt ? dotGold : dotEmerald;
+      canvas.drawCircle(Offset(x, 5.5), isOpeningPage ? 1.25 : 0.95, p);
+      canvas.drawCircle(Offset(x, h - 5.5), isOpeningPage ? 1.25 : 0.95, p);
+      alt = !alt;
+    }
+    alt = false;
+    for (double y = 18; y < h - 18; y += step) {
+      final p = alt ? dotGold : dotEmerald;
+      canvas.drawCircle(Offset(5.5, y), isOpeningPage ? 1.25 : 0.95, p);
+      canvas.drawCircle(Offset(w - 5.5, y), isOpeningPage ? 1.25 : 0.95, p);
+      alt = !alt;
+    }
+
+    // ميداليات الزوايا الأربع المزخرفة
+    final cornerFill = Paint()..color = _madinahFrameGoldSoft;
+    final double cr = isOpeningPage ? 7.2 : 5.4;
+    for (final pt in <Offset>[
+      const Offset(8.5, 8.5),
+      Offset(w - 8.5, 8.5),
+      Offset(8.5, h - 8.5),
+      Offset(w - 8.5, h - 8.5),
+    ]) {
+      final diamond = Path()
+        ..moveTo(pt.dx, pt.dy - cr)
+        ..lineTo(pt.dx + cr, pt.dy)
+        ..lineTo(pt.dx, pt.dy + cr)
+        ..lineTo(pt.dx - cr, pt.dy)
+        ..close();
+      canvas.drawPath(diamond, cornerFill);
+      canvas.drawPath(diamond, darkStroke..strokeWidth = 1.0);
+      canvas.drawCircle(pt, cr * 0.36, Paint()..color = _madinahFrameGold);
+      canvas.drawCircle(pt, cr * 0.16, Paint()..color = _madinahPaper);
+    }
+
+    // إطار داخلي إضافي خاص بصفحتي الفاتحة وأول البقرة
+    if (isOpeningPage) {
+      final innerCardRect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(16, 46, w - 32, h - 88),
+        const Radius.circular(18),
+      );
+      canvas.drawRRect(
+        innerCardRect,
+        Paint()
+          ..color = _madinahFrameGold.withOpacity(0.10)
+          ..style = PaintingStyle.fill,
+      );
+      canvas.drawRRect(
+        innerCardRect,
+        Paint()
+          ..color = _madinahFrameGold
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(20, 50, w - 40, h - 96),
+          const Radius.circular(15),
+        ),
+        Paint()
+          ..color = _madinahFrameDark.withOpacity(0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.9,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MadinahClassicFramePainter old) =>
+      old.isOpeningPage != isOpeningPage;
+}
+
+/// برواز عنوان السورة الكلاسيكي لمصحف المدينة (ثابت اللون لا يتغير مع السمة)
+class _MadinahSurahBannerPainter extends CustomPainter {
+  const _MadinahSurahBannerPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final midY = h / 2;
+
+    final outer = RRect.fromRectAndRadius(
+      Rect.fromLTWH(1.5, 1.5, w - 3, h - 3),
+      const Radius.circular(6),
+    );
+    canvas.drawRRect(outer, Paint()..color = _madinahFrameTint);
+    canvas.drawRRect(
+      outer,
+      Paint()
+        ..color = _madinahFrameDark
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.35,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(4.0, 4.0, w - 8, h - 8),
+        const Radius.circular(4),
+      ),
+      Paint()
+        ..color = _madinahFrameGold
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.95,
+    );
+
+    final double medallionXOffset = math.min(26.0, w * 0.11);
+    final double mr = math.min(h * 0.34, 11.0);
+    for (final cx in <double>[medallionXOffset, w - medallionXOffset]) {
+      final path = Path()
+        ..moveTo(cx, midY - mr)
+        ..lineTo(cx + mr, midY)
+        ..lineTo(cx, midY + mr)
+        ..lineTo(cx - mr, midY)
+        ..close();
+      canvas.drawPath(path, Paint()..color = _madinahFrameGoldSoft);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = _madinahFrameDark
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.95,
+      );
+      canvas.drawCircle(Offset(cx, midY), mr * 0.34, Paint()..color = _madinahFrameGold);
+      canvas.drawCircle(Offset(cx, midY), mr * 0.16, Paint()..color = _madinahFrameDeep);
+    }
+
+    final centerInset = math.min(48.0, w * 0.20);
+    final centerRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(centerInset, 3.0, w - centerInset * 2, h - 6.0),
+      const Radius.circular(5),
+    );
+    canvas.drawRRect(centerRect, Paint()..color = _madinahPaper);
+    canvas.drawRRect(
+      centerRect,
+      Paint()
+        ..color = _madinahFrameGold.withOpacity(0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MadinahSurahBannerPainter old) => false;
+}
+
