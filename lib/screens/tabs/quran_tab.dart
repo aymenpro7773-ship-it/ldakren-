@@ -452,7 +452,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final primary = _calmThemeAccent(theme.colorScheme.primary);
-    final barColor = _isMadinah ? _madinahFrameDark : primary;
+    final barColor = primary;
     final currentAyahs = _pageMemoryCache[_currentPage];
     final currentSurah = _surahForPage(_currentPage, currentAyahs);
     final isBookmarkedHere = _bookmarkPage == _currentPage;
