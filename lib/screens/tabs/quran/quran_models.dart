@@ -204,3 +204,36 @@ enum _ReciteEngineState {
   paused,
 }
 
+enum _MadinahLineType {
+  surahName,
+  basmallah,
+  ayah,
+}
+
+class _MadinahLineSpec {
+  final _MadinahLineType type;
+  final bool isCentered;
+  final int surahNumber;
+  final int firstWordId;
+  final int lastWordId;
+
+  const _MadinahLineSpec({
+    required this.type,
+    required this.isCentered,
+    this.surahNumber = 0,
+    this.firstWordId = 0,
+    this.lastWordId = 0,
+  });
+}
+
+class _MadinahWordToken {
+  final _QuranAyah ayah;
+  final String text;
+  final bool isAyahMarker;
+
+  const _MadinahWordToken({
+    required this.ayah,
+    required this.text,
+    this.isAyahMarker = false,
+  });
+}
