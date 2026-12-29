@@ -602,7 +602,7 @@ extension _QuranStorageExt on _QuranScreenState {
 
   String _officialPageFileName(int page) {
     final p = page.clamp(1, _totalPages).toString().padLeft(3, '0');
-    return '$p.webp';
+    return 'page$p.png';
   }
 
   File? _officialPageFileSync(int page) {
@@ -615,7 +615,7 @@ extension _QuranStorageExt on _QuranScreenState {
     if (_officialPagesDir != null) return _officialPagesDir;
     try {
       final base = await getApplicationDocumentsDirectory();
-      final dir = Directory('${base.path}/official_mushaf_pages_v1');
+      final dir = Directory('${base.path}/official_mushaf_pages_v3');
       if (!await dir.exists()) {
         await dir.create(recursive: true);
       }
@@ -635,12 +635,12 @@ extension _QuranStorageExt on _QuranScreenState {
       await for (final entity in dir.list(followLinks: false)) {
         if (entity is! File) continue;
         final name = entity.path.split(Platform.pathSeparator).last;
-        if (!name.endsWith('.webp')) continue;
-        final numPart = name.substring(0, name.length - 5);
+        if (!name.startsWith('page') || !name.endsWith('.png')) continue;
+        final numPart = name.substring(4, name.length - 4);
         final pageNum = int.tryParse(numPart);
         if (pageNum == null || pageNum < 1 || pageNum > _totalPages) continue;
         final len = await entity.length();
-        if (len > 4096) cached.add(pageNum);
+        if (len > 2048) cached.add(pageNum);
       }
       _officialPagesCached
         ..clear()
@@ -657,16 +657,13 @@ extension _QuranStorageExt on _QuranScreenState {
     } catch (_) {}
   }
 
-  bool _isValidWebpBytes(Uint8List bytes) {
-    if (bytes.length <= 4096) return false;
-    return bytes[0] == 0x52 &&
-        bytes[1] == 0x49 &&
-        bytes[2] == 0x46 &&
-        bytes[3] == 0x46 &&
-        bytes[8] == 0x57 &&
-        bytes[9] == 0x45 &&
-        bytes[10] == 0x42 &&
-        bytes[11] == 0x50;
+  bool _isValidOfficialPageBytes(Uint8List bytes) {
+    if (bytes.length <= 2048) return false;
+    // PNG magic signature: 89 50 4E 47 0D 0A 1A 0A
+    return bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47;
   }
 
   Future<bool> _downloadSingleOfficialPage(int page) async {
@@ -678,7 +675,7 @@ extension _QuranStorageExt on _QuranScreenState {
 
     final fileName = _officialPageFileName(page);
     final destFile = File('${dir.path}/$fileName');
-    if (await destFile.exists() && (await destFile.length()) > 4096) {
+    if (await destFile.exists() && (await destFile.length()) > 2048) {
       _officialPagesCached.add(page);
       _officialPagesDownloadedCount = _officialPagesCached.length;
       return true;
@@ -693,9 +690,12 @@ extension _QuranStorageExt on _QuranScreenState {
       for (final url in urls) {
         try {
           final resp = await http
-              .get(Uri.parse(url))
-              .timeout(const Duration(seconds: 15));
-          if (resp.statusCode == 200 && _isValidWebpBytes(resp.bodyBytes)) {
+              .get(
+                Uri.parse(url),
+                headers: const <String, String>{'User-Agent': 'Mozilla/5.0'},
+              )
+              .timeout(const Duration(seconds: 12));
+          if (resp.statusCode == 200 && _isValidOfficialPageBytes(resp.bodyBytes)) {
             final tmpFile = File('${dir.path}/$fileName.tmp');
             await tmpFile.writeAsBytes(resp.bodyBytes, flush: true);
             await tmpFile.rename(destFile.path);
@@ -758,7 +758,7 @@ extension _QuranStorageExt on _QuranScreenState {
       }
 
       int consecutiveFailures = 0;
-      const int batchSize = 4;
+      const int batchSize = 6;
       for (int i = 0; i < queue.length; i += batchSize) {
         if (!mounted && !_isOfficialPages) break;
         final batch = queue.sublist(i, math.min(queue.length, i + batchSize));
