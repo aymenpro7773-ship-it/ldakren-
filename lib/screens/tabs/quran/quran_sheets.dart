@@ -1283,32 +1283,39 @@ extension _QuranSheetsExt on _QuranScreenState {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'حجم الخط',
+                      _isMadinah && _madinahLayoutReady
+                          ? 'حجم الخط (تلقائي لمصحف 15 سطراً)'
+                          : 'حجم الخط',
                       style: AppTheme.resolveFontStyle(widget.fontFamily, fontSize: 12.8, fontWeight: FontWeight.w600, color: textColor),
                     ),
                   ),
                   Text(
-                    _toArabicDigits(_fontSize.round()),
+                    _isMadinah && _madinahLayoutReady
+                        ? 'تلقائي'
+                        : _toArabicDigits(_fontSize.round()),
                     style: AppTheme.resolveFontStyle(widget.fontFamily, fontWeight: FontWeight.bold, color: primary),
                   ),
                 ],
               ),
-              Slider(
-                value: _fontSize,
-                min: 17.0,
-                max: 40.0,
-                divisions: 23,
-                activeColor: primary,
-                onChanged: (v) {
-                  _applyState(() => _fontSize = v);
-                  setSheetState(() {});
-                  _scheduleFontSave(v);
-                },
-                onChangeEnd: (v) {
-                  _fontSaveDebounce?.cancel();
-                  _prefs?.setDouble(_prefFontSize, v);
-                },
-              ),
+              if (!(_isMadinah && _madinahLayoutReady))
+                Slider(
+                  value: _fontSize,
+                  min: 17.0,
+                  max: 40.0,
+                  divisions: 23,
+                  activeColor: primary,
+                  onChanged: (v) {
+                    _applyState(() => _fontSize = v);
+                    setSheetState(() {});
+                    _scheduleFontSave(v);
+                  },
+                  onChangeEnd: (v) {
+                    _fontSaveDebounce?.cancel();
+                    _prefs?.setDouble(_prefFontSize, v);
+                  },
+                )
+              else
+                const SizedBox(height: 8),
               Row(
                 children: [
                   Icon(Icons.brightness_6_outlined, size: 19, color: primary),
