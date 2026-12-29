@@ -581,6 +581,9 @@ extension _QuranStorageExt on _QuranScreenState {
     _applyState(() => _mushafStyle = style);
     await _prefs?.setInt(_prefMushafStyle, style.index);
     HapticFeedback.selectionClick();
+    if (style == _MushafStyle.officialPages && !_officialPagesAllDone) {
+      unawaited(_startOfficialPagesBackgroundDownload(priorityPage: _currentPage));
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -588,11 +591,201 @@ extension _QuranStorageExt on _QuranScreenState {
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
         content: Text(
-          'تم التبديل إلى: ${style.label}',
+          style == _MushafStyle.officialPages && !_officialPagesAllDone
+              ? 'تم التبديل إلى المصحف المصوّر — تُحمّل الصفحات لمرة واحدة وتعمل بدون إنترنت'
+              : 'تم التبديل إلى: ${style.label}',
           style: AppTheme.resolveFontStyle(widget.fontFamily, color: Colors.white),
         ),
       ),
     );
+  }
+
+  String _officialPageFileName(int page) {
+    final p = page.clamp(1, _totalPages).toString().padLeft(3, '0');
+    return '$p.webp';
+  }
+
+  File? _officialPageFileSync(int page) {
+    final dir = _officialPagesDir;
+    if (dir == null || page < 1 || page > _totalPages) return null;
+    return File('${dir.path}/${_officialPageFileName(page)}');
+  }
+
+  Future<Directory?> _ensureOfficialPagesDir() async {
+    if (_officialPagesDir != null) return _officialPagesDir;
+    try {
+      final base = await getApplicationDocumentsDirectory();
+      final dir = Directory('${base.path}/official_mushaf_pages_v1');
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      _officialPagesDir = dir;
+      return dir;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _scanOfficialPagesCache() async {
+    if (_officialPagesScanDone && _officialPagesDir != null) return;
+    final dir = await _ensureOfficialPagesDir();
+    if (dir == null) return;
+    try {
+      final cached = <int>{};
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = entity.path.split(Platform.pathSeparator).last;
+        if (!name.endsWith('.webp')) continue;
+        final numPart = name.substring(0, name.length - 5);
+        final pageNum = int.tryParse(numPart);
+        if (pageNum == null || pageNum < 1 || pageNum > _totalPages) continue;
+        final len = await entity.length();
+        if (len > 4096) cached.add(pageNum);
+      }
+      _officialPagesCached
+        ..clear()
+        ..addAll(cached);
+      _officialPagesDownloadedCount = _officialPagesCached.length;
+      _officialPagesAllDone = _officialPagesDownloadedCount >= _totalPages;
+      _officialPagesScanDone = true;
+      if (_officialPagesAllDone) {
+        await _prefs?.setBool(_prefOfficialPagesDone, true);
+      }
+      if (mounted && _isOfficialPages) {
+        _applyState(() {});
+      }
+    } catch (_) {}
+  }
+
+  bool _isValidWebpBytes(Uint8List bytes) {
+    if (bytes.length <= 4096) return false;
+    return bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50;
+  }
+
+  Future<bool> _downloadSingleOfficialPage(int page) async {
+    if (page < 1 || page > _totalPages) return false;
+    if (_officialPagesCached.contains(page)) return true;
+    if (_officialPagesInFlight.contains(page)) return false;
+    final dir = await _ensureOfficialPagesDir();
+    if (dir == null) return false;
+
+    final fileName = _officialPageFileName(page);
+    final destFile = File('${dir.path}/$fileName');
+    if (await destFile.exists() && (await destFile.length()) > 4096) {
+      _officialPagesCached.add(page);
+      _officialPagesDownloadedCount = _officialPagesCached.length;
+      return true;
+    }
+
+    _officialPagesInFlight.add(page);
+    try {
+      final urls = <String>[
+        '$_officialPagesCdnBase/$fileName',
+        '$_officialPagesFallbackBase/$fileName',
+      ];
+      for (final url in urls) {
+        try {
+          final resp = await http
+              .get(Uri.parse(url))
+              .timeout(const Duration(seconds: 15));
+          if (resp.statusCode == 200 && _isValidWebpBytes(resp.bodyBytes)) {
+            final tmpFile = File('${dir.path}/$fileName.tmp');
+            await tmpFile.writeAsBytes(resp.bodyBytes, flush: true);
+            await tmpFile.rename(destFile.path);
+            _officialPagesCached.add(page);
+            _officialPagesDownloadedCount = _officialPagesCached.length;
+            _officialPagesOfflinePaused = false;
+            if (_officialPagesDownloadedCount >= _totalPages) {
+              _officialPagesAllDone = true;
+              await _prefs?.setBool(_prefOfficialPagesDone, true);
+            }
+            return true;
+          }
+        } catch (_) {}
+      }
+      return false;
+    } finally {
+      _officialPagesInFlight.remove(page);
+    }
+  }
+
+  void _scheduleOfficialPagesPrefetch() {
+    if (_officialPagesPrefetchScheduled || _officialPagesAllDone) return;
+    _officialPagesPrefetchScheduled = true;
+    Timer(const Duration(seconds: 3), () {
+      if (!mounted) return;
+      unawaited(_startOfficialPagesBackgroundDownload(priorityPage: _currentPage));
+    });
+  }
+
+  Future<void> _startOfficialPagesBackgroundDownload({int? priorityPage, bool userTriggered = false}) async {
+    await _scanOfficialPagesCache();
+    if (_officialPagesAllDone) return;
+    if (priorityPage != null && !_officialPagesCached.contains(priorityPage)) {
+      final ok = await _downloadSingleOfficialPage(priorityPage);
+      if (ok && mounted) _applyState(() {});
+      // تحميل الصفحة المجاورة أيضاً لتقليب سريع وسلس
+      if (priorityPage + 1 <= _totalPages && !_officialPagesCached.contains(priorityPage + 1)) {
+        unawaited(_downloadSingleOfficialPage(priorityPage + 1).then((res) {
+          if (res && mounted && _isOfficialPages) _applyState(() {});
+        }));
+      }
+    }
+    if (_officialPagesBgRunning) return;
+    _officialPagesBgRunning = true;
+    if (userTriggered) {
+      _officialPagesOfflinePaused = false;
+    }
+    try {
+      // ترتيب الأولوية: الصفحة الحالية أولاً ثم الصفحات الأولى ثم باقي المصحف
+      final queue = <int>[];
+      if (priorityPage != null && priorityPage >= 1 && priorityPage <= _totalPages) {
+        for (int p = priorityPage; p <= math.min(_totalPages, priorityPage + 15); p++) {
+          if (!_officialPagesCached.contains(p)) queue.add(p);
+        }
+      }
+      for (int p = 1; p <= _totalPages; p++) {
+        if (!_officialPagesCached.contains(p) && !queue.contains(p)) {
+          queue.add(p);
+        }
+      }
+
+      int consecutiveFailures = 0;
+      const int batchSize = 4;
+      for (int i = 0; i < queue.length; i += batchSize) {
+        if (!mounted && !_isOfficialPages) break;
+        final batch = queue.sublist(i, math.min(queue.length, i + batchSize));
+        final results = await Future.wait(batch.map(_downloadSingleOfficialPage));
+        final anyOk = results.any((r) => r);
+        if (anyOk) {
+          consecutiveFailures = 0;
+          if (mounted && _isOfficialPages) _applyState(() {});
+        } else {
+          consecutiveFailures++;
+          if (consecutiveFailures >= 3) {
+            // انقطاع الإنترنت: نوقف التحميل الصامت بهدوء دون إزعاج المستخدم
+            _officialPagesOfflinePaused = true;
+            if (mounted && _isOfficialPages) _applyState(() {});
+            break;
+          }
+        }
+      }
+      if (_officialPagesCached.length >= _totalPages) {
+        _officialPagesAllDone = true;
+        _officialPagesOfflinePaused = false;
+        await _prefs?.setBool(_prefOfficialPagesDone, true);
+        if (mounted && _isOfficialPages) _applyState(() {});
+      }
+    } finally {
+      _officialPagesBgRunning = false;
+    }
   }
 
 
@@ -943,6 +1136,8 @@ extension _QuranStorageExt on _QuranScreenState {
     if (initialPage + 1 <= _totalPages) unawaited(_ensurePageLoaded(initialPage + 1));
     if (initialPage - 1 >= 1) unawaited(_ensurePageLoaded(initialPage - 1));
     _schedulePageReadDwell(initialPage);
+    _officialPagesAllDone = prefs.getBool(_prefOfficialPagesDone) ?? false;
+    _scheduleOfficialPagesPrefetch();
   }
 
   void _schedulePageReadDwell(int page) {
