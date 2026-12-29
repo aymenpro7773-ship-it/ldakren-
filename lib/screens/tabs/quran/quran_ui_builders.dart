@@ -781,7 +781,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
               Text(
                 paused
                     ? 'تحقق من اتصال الإنترنت ثم أعد المحاولة، أو تابع القراءة من مصحف المدينة.'
-                    : 'يتم تنزيل الصفحات بحجم مضغوط لمرة واحدة فقط، وتعمل بعدها بدون إنترنت.',
+                    : 'يتم تنزيل الصفحات بحجم خفيف (~٢٨ ميجا فقط) لمرة واحدة، وتعمل بعدها بدون إنترنت.',
                 textAlign: TextAlign.center,
                 style: AppTheme.resolveFontStyle(
                   widget.fontFamily,
@@ -1208,29 +1208,181 @@ extension _QuranUiBuildersExt on _QuranScreenState {
       });
     }
 
-    final Widget imageBody = isCached
-        ? InteractiveViewer(
-            minScale: 1.0,
-            maxScale: 3.0,
-            boundaryMargin: EdgeInsets.zero,
-            clipBehavior: Clip.hardEdge,
-            child: Center(
-              child: Image.file(
-                file,
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-                filterQuality: FilterQuality.medium,
-                errorBuilder: (_, __, ___) {
-                  _officialPagesCached.remove(page);
-                  _officialPagesDownloadedCount = _officialPagesCached.length;
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (!mounted) return;
-                    unawaited(_downloadSingleOfficialPage(page).then((ok) {
-                      if (ok && mounted) _applyState(() {});
-                    }));
-                  });
-                  return _buildOfficialDownloadCard(page, primary);
-                },
+    final ayahs = _pageMemoryCache[page];
+    final surahInfo = _surahForPage(page, ayahs);
+    final juz = _juzForPage(page);
+    final pal = _mushafThemePalette(primary);
+    final bool isOpeningPage = page == 1 || page == 2;
+
+    final Widget framedContent = isCached
+        ? _OfficialZoomablePageView(
+            page: page,
+            primary: primary,
+            showControls: _showChrome && !isVerticalFlow,
+            controlsBottomOffset: _selectedAyah != null ? 74.0 : 10.0,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(3, 3, 3, 3),
+              child: CustomPaint(
+                painter: _MadinahClassicFramePainter(
+                  primary: primary,
+                  isOpeningPage: isOpeningPage,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    isOpeningPage ? 24 : 20,
+                    isOpeningPage ? 20 : 16,
+                    isOpeningPage ? 24 : 20,
+                    isOpeningPage ? 18 : 14,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // ترويسة المصحف المتناغمة مع السمة (سورة • رقم الصفحة للختم • الجزء)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(2, 0, 2, 3),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: pal.ivory,
+                                    borderRadius: BorderRadius.circular(5),
+                                    border: Border.all(
+                                      color: pal.gold,
+                                      width: 0.9,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'سورة ${surahInfo.name}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: _madinahFontFamily,
+                                      fontSize: 12.2,
+                                      color: pal.deep,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            GestureDetector(
+                              onTap: () => unawaited(_togglePageRead(page)),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isReadHere
+                                      ? const Color(0xFF10B981).withOpacity(0.16)
+                                      : pal.goldLight.withOpacity(0.32),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: isReadHere
+                                        ? const Color(0xFF059669)
+                                        : pal.deep,
+                                    width: 1.0,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (isReadHere) ...[
+                                      const Icon(
+                                        Icons.check_rounded,
+                                        size: 11,
+                                        color: Color(0xFF047857),
+                                      ),
+                                      const SizedBox(width: 2),
+                                    ],
+                                    Text(
+                                      _toArabicDigits(page),
+                                      style: TextStyle(
+                                        fontSize: 11.8,
+                                        fontWeight: FontWeight.bold,
+                                        color: pal.deep,
+                                        height: 1.1,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: pal.ivory,
+                                    borderRadius: BorderRadius.circular(5),
+                                    border: Border.all(
+                                      color: pal.gold,
+                                      width: 0.9,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'الجزء ${_toArabicDigits(juz)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: _madinahFontFamily,
+                                      fontSize: 12.2,
+                                      color: pal.deep,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(
+                        height: 1,
+                        thickness: 0.85,
+                        color: pal.gold.withOpacity(0.70),
+                      ),
+                      const SizedBox(height: 3),
+                      Expanded(
+                        child: Center(
+                          child: Image.file(
+                            file,
+                            fit: BoxFit.contain,
+                            gaplessPlayback: true,
+                            filterQuality: FilterQuality.medium,
+                            errorBuilder: (_, __, ___) {
+                              _officialPagesCached.remove(page);
+                              _officialPagesDownloadedCount =
+                                  _officialPagesCached.length;
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (!mounted) return;
+                                unawaited(
+                                  _downloadSingleOfficialPage(page).then((ok) {
+                                    if (ok && mounted) _applyState(() {});
+                                  }),
+                                );
+                              });
+                              return _buildOfficialDownloadCard(page, primary);
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           )
@@ -1239,10 +1391,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
     final Widget pageStack = Stack(
       children: [
         Positioned.fill(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-            child: imageBody,
-          ),
+          child: framedContent,
         ),
         if (isBookmarkedHere)
           Positioned(
@@ -3955,3 +4104,227 @@ extension _QuranUiBuildersExt on _QuranScreenState {
   }
 
 }
+
+/// عارض صفحة المصحف المصوّر مع تكبير سلس بإصبعين وأزرار (+ / −) واضحة لإعادة الضبط بلمسة واحدة
+class _OfficialZoomablePageView extends StatefulWidget {
+  final int page;
+  final Color primary;
+  final bool showControls;
+  final double controlsBottomOffset;
+  final Widget child;
+
+  const _OfficialZoomablePageView({
+    required this.page,
+    required this.primary,
+    required this.showControls,
+    required this.controlsBottomOffset,
+    required this.child,
+  });
+
+  @override
+  State<_OfficialZoomablePageView> createState() =>
+      _OfficialZoomablePageViewState();
+}
+
+class _OfficialZoomablePageViewState extends State<_OfficialZoomablePageView>
+    with SingleTickerProviderStateMixin {
+  static const double _minScale = 1.0;
+  static const double _maxScale = 3.2;
+  static const double _stepScale = 0.35;
+
+  final TransformationController _ctrl = TransformationController();
+  late final AnimationController _animCtrl;
+  Animation<Matrix4>? _matrixAnim;
+  double _currentScale = 1.0;
+  Size _viewportSize = Size.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl.addListener(_onTransformChanged);
+    _animCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 190),
+    )..addListener(() {
+        final anim = _matrixAnim;
+        if (anim != null) {
+          _ctrl.value = anim.value;
+        }
+      });
+  }
+
+  void _onTransformChanged() {
+    final double next = _ctrl.value.getMaxScaleOnAxis().clamp(_minScale, _maxScale);
+    if ((next - _currentScale).abs() > 0.015 && mounted) {
+      setState(() => _currentScale = next);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _OfficialZoomablePageView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.page != widget.page && _currentScale > 1.01) {
+      _animCtrl.stop();
+      _ctrl.value = Matrix4.identity();
+      _currentScale = 1.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _animCtrl.dispose();
+    _ctrl.removeListener(_onTransformChanged);
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _animateToScale(double targetScale) {
+    final double clamped = targetScale.clamp(_minScale, _maxScale);
+    final Matrix4 target;
+    if (clamped <= 1.02 || _viewportSize.isEmpty) {
+      target = Matrix4.identity();
+    } else {
+      final double current = _ctrl.value.getMaxScaleOnAxis();
+      final double factor = current > 0.001 ? clamped / current : clamped;
+      final double cx = _viewportSize.width / 2.0;
+      final double cy = _viewportSize.height / 2.0;
+      final Matrix4 focal = Matrix4.identity()
+        ..translate(cx, cy)
+        ..scale(factor)
+        ..translate(-cx, -cy);
+      final Matrix4 candidate = focal * _ctrl.value;
+      // ضبط الإزاحة حتى تبقى الصفحة داخل الإطار دون فراغ أبيض كبير
+      final double minTx = _viewportSize.width * (1.0 - clamped);
+      final double minTy = _viewportSize.height * (1.0 - clamped);
+      final double tx = candidate.storage[12].clamp(minTx, 0.0);
+      final double ty = candidate.storage[13].clamp(minTy, 0.0);
+      candidate.storage[12] = tx;
+      candidate.storage[13] = ty;
+      target = candidate;
+    }
+
+    _animCtrl.stop();
+    _matrixAnim = Matrix4Tween(begin: _ctrl.value.clone(), end: target).animate(
+      CurvedAnimation(parent: _animCtrl, curve: Curves.easeOutCubic),
+    );
+    _animCtrl.forward(from: 0.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool canZoomIn = _currentScale < _maxScale - 0.04;
+    final bool canZoomOut = _currentScale > _minScale + 0.04;
+    final int pct = (_currentScale * 100).round();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: InteractiveViewer(
+                transformationController: _ctrl,
+                minScale: _minScale,
+                maxScale: _maxScale,
+                boundaryMargin: EdgeInsets.zero,
+                clipBehavior: Clip.hardEdge,
+                // تمرير الصفحة بسلاسة بإصبع واحد عند 100% وتحريك حر عند التكبير
+                panEnabled: _currentScale > 1.02,
+                scaleEnabled: true,
+                child: SizedBox(
+                  width: constraints.maxWidth,
+                  height: constraints.maxHeight,
+                  child: widget.child,
+                ),
+              ),
+            ),
+            if (widget.showControls)
+              Positioned(
+                bottom: widget.controlsBottomOffset,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Material(
+                    color: Colors.black.withOpacity(0.68),
+                    borderRadius: BorderRadius.circular(99),
+                    elevation: 3,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: canZoomOut
+                                ? () => _animateToScale(
+                                      _currentScale - _stepScale <= 1.08
+                                          ? _minScale
+                                          : _currentScale - _stepScale,
+                                    )
+                                : null,
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Icon(
+                                Icons.remove_rounded,
+                                size: 18,
+                                color: canZoomOut
+                                    ? Colors.white
+                                    : Colors.white38,
+                              ),
+                            ),
+                          ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: canZoomOut
+                                ? () => _animateToScale(_minScale)
+                                : null,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                '$pct%',
+                                style: const TextStyle(
+                                  fontSize: 11.0,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                  height: 1.0,
+                                ),
+                              ),
+                            ),
+                          ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: canZoomIn
+                                ? () => _animateToScale(
+                                      _currentScale + _stepScale,
+                                    )
+                                : null,
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Icon(
+                                Icons.add_rounded,
+                                size: 18,
+                                color: canZoomIn
+                                    ? Colors.white
+                                    : Colors.white38,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
