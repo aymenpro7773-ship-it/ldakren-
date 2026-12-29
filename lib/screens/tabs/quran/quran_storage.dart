@@ -21,6 +21,11 @@ Map<String, List<String>>? _decodeOfflineTafsirGzip(Uint8List compressed) {
   return out.isEmpty ? null : out;
 }
 
+Map<String, dynamic>? _decodeMadinahLayoutGzip(Uint8List compressed) {
+  final rawBytes = gzip.decode(compressed);
+  final decoded = jsonDecode(utf8.decode(rawBytes));
+  return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+}
 
 extension _QuranStorageExt on _QuranScreenState {
   Color _calmThemeAccent(Color raw) {
@@ -89,14 +94,142 @@ extension _QuranStorageExt on _QuranScreenState {
     } catch (_) {}
   }
 
+  static final RegExp _madinahStripMarksRe =
+      RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]');
+  static final RegExp _madinahOnlyWaqfRe =
+      RegExp(r'^[\u06D6-\u06ED۞۩]+$');
+
+  String _stripBasmallahFor15Line(_QuranAyah ayah) {
+    String text = ayah.text.trim();
+    if (ayah.surahNumber != 1 &&
+        ayah.surahNumber != 9 &&
+        ayah.numberInSurah == 1) {
+      final parts = text.split(RegExp(r'\s+'));
+      if (parts.length >= 4 &&
+          parts[0].replaceAll(_madinahStripMarksRe, '').startsWith('بسم')) {
+        text = parts.sublist(4).join(' ');
+      }
+    }
+    if (ayah.surahNumber == 37 && ayah.numberInSurah == 130) {
+      text = text.replaceAll('إِلْ يَاسِينَ', 'إِلْ\u200cيَاسِينَ');
+    }
+    return text;
+  }
+
+  Future<void> _tryLoadMadinah15LineLayout() async {
+    if (_madinahLayoutReady &&
+        _madinahLayoutPages != null &&
+        _madinahWordTokens != null) {
+      return;
+    }
+    if (_madinahLayoutLoadAttempted) return;
+    final allAyahs = _offlineAllAyahs;
+    if (allAyahs == null || allAyahs.isEmpty) return;
+    _madinahLayoutLoadAttempted = true;
+    try {
+      final bd = await rootBundle.load(_madinahLayoutAssetPath);
+      final compressed =
+          bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
+      final decoded = await compute(_decodeMadinahLayoutGzip, compressed);
+      if (decoded == null) return;
+
+      final rawStarts = decoded['s'];
+      final rawPages = decoded['p'];
+      if (rawStarts is! List || rawPages is! List || rawPages.length < 604) {
+        return;
+      }
+
+      final parsedPages = <List<_MadinahLineSpec>>[];
+      for (final rawPage in rawPages) {
+        final specs = <_MadinahLineSpec>[];
+        if (rawPage is List) {
+          for (final rawLine in rawPage) {
+            if (rawLine is! List || rawLine.length < 2) continue;
+            final tag = rawLine[0].toString();
+            final centered = (rawLine[1] as num?)?.toInt() == 1;
+            if (tag == 'S' && rawLine.length >= 3) {
+              specs.add(
+                _MadinahLineSpec(
+                  type: _MadinahLineType.surahName,
+                  isCentered: true,
+                  surahNumber: (rawLine[2] as num?)?.toInt() ?? 1,
+                ),
+              );
+            } else if (tag == 'B') {
+              specs.add(
+                const _MadinahLineSpec(
+                  type: _MadinahLineType.basmallah,
+                  isCentered: true,
+                ),
+              );
+            } else if (tag == 'A' && rawLine.length >= 4) {
+              specs.add(
+                _MadinahLineSpec(
+                  type: _MadinahLineType.ayah,
+                  isCentered: centered,
+                  firstWordId: (rawLine[2] as num?)?.toInt() ?? 0,
+                  lastWordId: (rawLine[3] as num?)?.toInt() ?? 0,
+                ),
+              );
+            }
+          }
+        }
+        parsedPages.add(specs);
+      }
+
+      final bySurah = <int, List<_QuranAyah>>{};
+      for (final a in allAyahs) {
+        bySurah.putIfAbsent(a.surahNumber, () => <_QuranAyah>[]).add(a);
+      }
+
+      final tokenMap = <int, _MadinahWordToken>{};
+      for (int s = 1; s <= 114; s++) {
+        if (s >= rawStarts.length) break;
+        final startId = (rawStarts[s] as num?)?.toInt() ?? 0;
+        if (startId <= 0) continue;
+        final surahAyahs = bySurah[s];
+        if (surahAyahs == null || surahAyahs.isEmpty) continue;
+        int pos = startId;
+        for (final ayah in surahAyahs) {
+          final stripped = _stripBasmallahFor15Line(ayah);
+          for (final w in stripped.split(RegExp(r'\s+'))) {
+            final clean = w.trim();
+            if (clean.isEmpty || _madinahOnlyWaqfRe.hasMatch(clean)) continue;
+            tokenMap[pos] = _MadinahWordToken(ayah: ayah, text: clean);
+            pos++;
+          }
+          tokenMap[pos] = _MadinahWordToken(
+            ayah: ayah,
+            text: _toArabicDigits(ayah.numberInSurah),
+            isAyahMarker: true,
+          );
+          pos++;
+          // ضبط فرق كلمة واحدة فقط بين رسم Tanzil ورسم 1421H في ثلاث سور (2:181، 8:8، 13:42)
+          if ((s == 2 && ayah.numberInSurah == 181) ||
+              (s == 8 && ayah.numberInSurah == 8) ||
+              (s == 13 && ayah.numberInSurah == 42)) {
+            pos++;
+          }
+        }
+      }
+
+      if (tokenMap.isNotEmpty && parsedPages.length == 604) {
+        _madinahLayoutPages = parsedPages;
+        _madinahWordTokens = tokenMap;
+        _madinahLayoutReady = true;
+      }
+    } catch (_) {}
+  }
+
   Future<void> _initStateAsync() async {
     final prefs = await SharedPreferences.getInstance();
     await _tryLoadOfflineBundle();
+    await _tryLoadMadinah15LineLayout();
 
     final savedPage = (prefs.getInt(_prefLastPage) ?? 1).clamp(1, _totalPages);
     final bmPage = prefs.getInt(_prefBookmarkPage);
     final bmAyah = prefs.getString(_prefBookmarkAyah);
-    final styleIdx = (prefs.getInt(_prefMushafStyle) ?? 0)
+    final styleIdx = (prefs.getInt(_prefMushafStyle) ?? _MushafStyle.madinah.index)
         .clamp(0, _MushafStyle.values.length - 1);
     final shapeIdx = (prefs.getInt(_prefBookmarkShape) ?? 1)
         .clamp(0, _BookmarkShape.values.length - 1);
