@@ -138,7 +138,8 @@ class _QuranSearchResult {
 
 enum _MushafStyle {
   classic('المصحف الملوّن'),
-  madinah('مصحف المدينة');
+  madinah('مصحف المدينة'),
+  officialPages('المصحف المصوّر');
 
   final String label;
   const _MushafStyle(this.label);
