@@ -49,7 +49,7 @@ class NotificationConfigState {
 
   const NotificationConfigState({
     this.notifEnabled = true,
-    this.intervalMinutes = 15,
+    this.intervalMinutes = 10,
     this.shapeIndex = 0,
     this.placement = 'أعلى الشاشة',
     this.sideAlignment = 'وسط',
@@ -320,10 +320,10 @@ class _NotificationTabState extends State<NotificationTab> {
   bool _notifSoundEnabled = true;
   bool _notifVibrationEnabled = true;
 
-  // تأثيرات الحركة والنقر — غير مفعّلة افتراضياً (المستخدم يفعّلها بنفسه)
-  bool _serenityMotionEnabled = false;
+  // تأثيرات الحركة والنقر — مفعّلة افتراضياً على وضع القطع الذهبية (العملات)
+  bool _serenityMotionEnabled = true;
   bool _serenityHapticEnabled = false;
-  String _dhikrTapEffectStyle = 'auto';
+  String _dhikrTapEffectStyle = 'coins';
   String _dhikrEntranceStyle = 'none';
 
   // مواعيد الجمعة والقيام الإضافية
@@ -718,9 +718,9 @@ class _NotificationTabState extends State<NotificationTab> {
     final prefs = await SharedPreferences.getInstance();
     bool loadedSound = prefs.getBool('notifSoundEnabled') ?? true;
     bool loadedVibration = prefs.getBool('notifVibrationEnabled') ?? true;
-    final bool loadedMotion = prefs.getBool('serenityMotionEnabled') ?? false;
+    final bool loadedMotion = prefs.getBool('serenityMotionEnabled') ?? true;
     final bool loadedHaptic = prefs.getBool('serenityHapticEnabled') ?? false;
-    final String loadedTapStyle = prefs.getString('dhikrTapEffectStyle') ?? 'auto';
+    final String loadedTapStyle = prefs.getString('dhikrTapEffectStyle') ?? 'coins';
     final String loadedEntranceStyle = prefs.getString('dhikrEntranceStyle') ?? 'none';
     final bool loadedKahfEnabled = prefs.getBool('fridayKahfEnabled') ?? true;
     final TimeOfDay loadedKahfTime = TimeOfDay(
@@ -1214,7 +1214,7 @@ class _NotificationTabState extends State<NotificationTab> {
 
     final safeInterval = _minuteMultiples.contains(cfg.intervalMinutes)
         ? cfg.intervalMinutes
-        : 15;
+        : 10;
 
     final allWirds = <String>[
       ...initialWirdItems.map((item) => item.text),
