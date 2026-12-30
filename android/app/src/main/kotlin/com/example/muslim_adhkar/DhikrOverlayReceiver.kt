@@ -1796,8 +1796,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 decrementWird(appContext, bodyView, countdownRing, countdownLabel)
             } else if (sectionKey.equals("qiyam", ignoreCase = true)) {
                 val tapPrefs = appContext.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-                val motionOn = readPrefBoolSafe(tapPrefs, PREF_MOTION_ENABLED, false)
-                val hapticOn = readPrefBoolSafe(tapPrefs, PREF_HAPTIC_ENABLED, false)
+                val motionOn = readPrefBoolSafe(tapPrefs, PREF_MOTION_ENABLED, true)
+                val hapticOn = readPrefBoolSafe(tapPrefs, PREF_HAPTIC_ENABLED, true)
                 val tapStyle = readPrefStringSafe(tapPrefs, PREF_TAP_STYLE, "auto")
                 val loc = IntArray(2)
                 card.getLocationOnScreen(loc)
@@ -1811,8 +1811,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 hideBannerOverlay()
             } else {
                 val tapPrefs = appContext.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-                val motionOn = readPrefBoolSafe(tapPrefs, PREF_MOTION_ENABLED, false)
-                val hapticOn = readPrefBoolSafe(tapPrefs, PREF_HAPTIC_ENABLED, false)
+                val motionOn = readPrefBoolSafe(tapPrefs, PREF_MOTION_ENABLED, true)
+                val hapticOn = readPrefBoolSafe(tapPrefs, PREF_HAPTIC_ENABLED, true)
                 val tapStyle = readPrefStringSafe(tapPrefs, PREF_TAP_STYLE, "auto")
                 val loc = IntArray(2)
                 card.getLocationOnScreen(loc)
