@@ -551,7 +551,7 @@ extension _QuranSheetsExt on _QuranScreenState {
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 14,
-                                          vertical: 10,
+                                          vertical: 9,
                                         ),
                                         decoration: BoxDecoration(
                                           color: primary.withOpacity(0.11),
@@ -564,7 +564,7 @@ extension _QuranSheetsExt on _QuranScreenState {
                                           children: [
                                             SizedBox(
                                               width: 24,
-                                              height: 36,
+                                              height: 34,
                                               child: CustomPaint(
                                                 painter: _HangingBookmark3DPainter(
                                                   shape: _bookmarkShape,
@@ -575,11 +575,11 @@ extension _QuranSheetsExt on _QuranScreenState {
                                             const SizedBox(width: 10),
                                             Expanded(
                                               child: Text(
-                                                'الانتقال إلى علامة المصحف (صفحة ${_toArabicDigits(_bookmarkPage!)})',
+                                                'علامة القراءة (صفحة ${_toArabicDigits(_bookmarkPage!)})',
                                                 style: AppTheme.resolveFontStyle(
                                                   widget.fontFamily,
                                                   fontWeight: FontWeight.bold,
-                                                  fontSize: 13.5,
+                                                  fontSize: 13.2,
                                                   color: primary,
                                                 ),
                                               ),
@@ -588,6 +588,56 @@ extension _QuranSheetsExt on _QuranScreenState {
                                               Icons.arrow_back_ios_new_rounded,
                                               size: 16,
                                               color: primary,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (_wirdBookmarkPage != null)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(14),
+                                      onTap: () {
+                                        Navigator.pop(sheetCtx);
+                                        _jumpToPage(_wirdBookmarkPage!);
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 9,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF059669).withOpacity(0.11),
+                                          borderRadius: BorderRadius.circular(14),
+                                          border: Border.all(
+                                            color: const Color(0xFF059669).withOpacity(0.40),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.event_repeat_rounded,
+                                              color: Color(0xFF059669),
+                                              size: 22,
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                'علامة الورد اليومي (صفحة ${_toArabicDigits(_wirdBookmarkPage!)})',
+                                                style: AppTheme.resolveFontStyle(
+                                                  widget.fontFamily,
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 13.2,
+                                                  color: const Color(0xFF047857),
+                                                ),
+                                              ),
+                                            ),
+                                            const Icon(
+                                              Icons.arrow_back_ios_new_rounded,
+                                              size: 16,
+                                              color: Color(0xFF047857),
                                             ),
                                           ],
                                         ),
@@ -1114,7 +1164,7 @@ extension _QuranSheetsExt on _QuranScreenState {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
       children: [
-        // 1. اختصارات القراءة والحفظ والتحميل
+        // 1. التحميلات والاستماع بدون إنترنت (تم نقل أوضاع القراءة لزر الأوضاع العائم لتجنّب التكرار)
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -1122,60 +1172,30 @@ extension _QuranSheetsExt on _QuranScreenState {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: primary.withOpacity(0.18)),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Row(
             children: [
-              Text(
-                'أدوات القراءة والحفظ',
-                style: AppTheme.resolveFontStyle(
-                  widget.fontFamily,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: textColor,
-                ),
+              quickTile(
+                icon: Icons.download_for_offline_rounded,
+                label: _surahDownloadedKeys.isEmpty
+                    ? 'تحميل الصوتيات بلا نت'
+                    : 'صوتيات بلا نت (${_toArabicDigits(_surahDownloadedKeys.length)})',
+                color: teal,
+                active: _surahDownloadedKeys.isNotEmpty,
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _openOfflineDownloadsSheet(primary);
+                },
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  quickTile(
-                    icon: Icons.visibility_rounded,
-                    label: _isIdealReaderActive ? 'إيقاف المثالية' : 'القراءة المثالية',
-                    color: const Color(0xFFD97706),
-                    active: _isIdealReaderActive,
-                    onTap: () {
-                      Navigator.pop(sheetCtx);
-                      if (_isIdealReaderActive) {
-                        unawaited(_stopIdealReader());
-                      } else {
-                        unawaited(_startIdealReader());
-                      }
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  quickTile(
-                    icon: Icons.visibility_off_rounded,
-                    label: 'اختبر حفظك',
-                    color: const Color(0xFF7C3AED),
-                    active: _isMemTestMode,
-                    onTap: () {
-                      Navigator.pop(sheetCtx);
-                      unawaited(_startMemTestMode());
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  quickTile(
-                    icon: Icons.download_for_offline_rounded,
-                    label: _surahDownloadedKeys.isEmpty
-                        ? 'بلا إنترنت'
-                        : 'بلا نت (${_toArabicDigits(_surahDownloadedKeys.length)})',
-                    color: teal,
-                    active: _surahDownloadedKeys.isNotEmpty,
-                    onTap: () {
-                      Navigator.pop(sheetCtx);
-                      _openOfflineDownloadsSheet(primary);
-                    },
-                  ),
-                ],
+              const SizedBox(width: 8),
+              quickTile(
+                icon: Icons.apps_rounded,
+                label: 'أوضاع القراءة (٦)',
+                color: primary,
+                active: false,
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _openReadingModeSheet(primary);
+                },
               ),
             ],
           ),
@@ -1203,106 +1223,125 @@ extension _QuranSheetsExt on _QuranScreenState {
                 ),
               ),
               const SizedBox(height: 10),
-              Row(
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 2.35,
                 children: _MushafStyle.values.map((style) {
                   final selected = _mushafStyle == style;
                   final bool isMadinahStyle = style == _MushafStyle.madinah;
                   final bool isOfficialImg = style == _MushafStyle.officialPages;
-                  final Color activeBg = isMadinahStyle
-                      ? _madinahFrameDark
-                      : (isOfficialImg ? const Color(0xFF0F766E) : primary);
-                  final Color activeBorder = isMadinahStyle
-                      ? _madinahFrameGold
-                      : (isOfficialImg ? const Color(0xFFC59B3B) : primary);
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: InkWell(
+                  final bool isDarkStyle = style == _MushafStyle.darkNight;
+                  final Color activeBg = isDarkStyle
+                      ? const Color(0xFF0E1418)
+                      : (isMadinahStyle
+                          ? _madinahFrameDark
+                          : (isOfficialImg ? const Color(0xFF0F766E) : primary));
+                  final Color activeBorder = isDarkStyle
+                      ? const Color(0xFFD4AF5A)
+                      : (isMadinahStyle
+                          ? _madinahFrameGold
+                          : (isOfficialImg ? const Color(0xFFC59B3B) : primary));
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(13),
+                    onTap: () {
+                      unawaited(_setMushafStyle(style));
+                      setSheetState(() {});
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: selected ? activeBg : sheetBg,
                         borderRadius: BorderRadius.circular(13),
-                        onTap: () {
-                          unawaited(_setMushafStyle(style));
-                          setSheetState(() {});
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-                          decoration: BoxDecoration(
-                            color: selected ? activeBg : sheetBg,
-                            borderRadius: BorderRadius.circular(13),
-                            border: Border.all(
-                              color: selected ? activeBorder : primary.withOpacity(0.20),
-                              width: selected ? 1.8 : 1.0,
-                            ),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 32,
-                                height: 24,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: (isMadinahStyle || isOfficialImg)
+                        border: Border.all(
+                          color: selected ? activeBorder : primary.withOpacity(0.20),
+                          width: selected ? 1.8 : 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 30,
+                            height: 26,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: isDarkStyle
+                                  ? const Color(0xFF0E1418)
+                                  : ((isMadinahStyle || isOfficialImg)
                                       ? _madinahPaper
-                                      : _mushafPaper,
-                                  borderRadius: BorderRadius.circular(5),
-                                  border: Border.all(
-                                    color: (isMadinahStyle || isOfficialImg)
+                                      : _mushafPaper),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: isDarkStyle
+                                    ? const Color(0xFFD4AF5A)
+                                    : ((isMadinahStyle || isOfficialImg)
                                         ? _madinahFrameGold
-                                        : primary,
-                                  ),
-                                ),
-                                child: isOfficialImg
-                                    ? Icon(
-                                        _officialPagesAllDone
-                                            ? Icons.verified_rounded
-                                            : Icons.auto_stories_rounded,
+                                        : primary),
+                              ),
+                            ),
+                            child: isOfficialImg
+                                ? Icon(
+                                    _officialPagesAllDone
+                                        ? Icons.verified_rounded
+                                        : Icons.auto_stories_rounded,
+                                    size: 14,
+                                    color: const Color(0xFF0F766E),
+                                  )
+                                : (isDarkStyle
+                                    ? const Icon(
+                                        Icons.nightlight_round,
                                         size: 14,
-                                        color: const Color(0xFF0F766E),
+                                        color: Color(0xFFFDE68A),
                                       )
                                     : Text(
                                         'ق',
                                         style: isMadinahStyle
                                             ? const TextStyle(
                                                 fontFamily: _madinahFontFamily,
-                                                fontSize: 12,
+                                                fontSize: 12.5,
                                                 color: _madinahInk,
                                               )
                                             : GoogleFonts.amiri(
-                                                fontSize: 12,
+                                                fontSize: 12.5,
                                                 color: _mushafInk,
                                               ),
-                                      ),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                style.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: AppTheme.resolveFontStyle(
-                                  widget.fontFamily,
-                                  fontSize: 10.6,
-                                  fontWeight: FontWeight.bold,
-                                  color: selected ? Colors.white : textColor,
+                                      )),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  style.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTheme.resolveFontStyle(
+                                    widget.fontFamily,
+                                    fontSize: 11.4,
+                                    fontWeight: FontWeight.bold,
+                                    color: selected ? Colors.white : textColor,
+                                  ),
                                 ),
-                              ),
-                              if (isOfficialImg && !_officialPagesAllDone)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 1),
-                                  child: Text(
+                                if (isOfficialImg && !_officialPagesAllDone)
+                                  Text(
                                     '${_toArabicDigits(_officialPagesDownloadedCount)}/${_toArabicDigits(_totalPages)}',
                                     style: AppTheme.resolveFontStyle(
                                       widget.fontFamily,
-                                      fontSize: 9.0,
+                                      fontSize: 9.2,
                                       color: selected
                                           ? Colors.white.withOpacity(0.88)
                                           : primary,
                                     ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   );
@@ -1543,4 +1582,512 @@ extension _QuranSheetsExt on _QuranScreenState {
     );
   }
 
+  /// نافذة الاختيار الموحدة ("ماذا تريد أن تقرأ الآن؟") — 6 أوضاع بذاكرة مستقلة + 4 أشكال للمصحف
+  Future<void> _openReadingModeSheet(
+    Color primary, {
+    bool isWelcome = false,
+  }) async {
+    if (!mounted) return;
+    HapticFeedback.selectionClick();
+    final isDark = Theme.of(context).brightness == Brightness.dark || _isDarkNightStyle;
+    final sheetBg = isDark ? const Color(0xFF141E24) : const Color(0xFFFFFDF8);
+    final cardBg = isDark ? const Color(0xFF1B2730) : Colors.white;
+    final textColor = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1E293B);
+    final subColor = isDark ? const Color(0xFF9FB3BD) : const Color(0xFF64748B);
+
+    bool pickedMode = false;
+    int sheetTab = 0; // 0 = أوضاع القراءة (6), 1 = شكل المصحف (4)
+
+    String modeSubtitle(_QuranReadingMode mode) {
+      final int? markP = _modeMarkPages[mode];
+      final int lastP = _modeLastPages[mode] ?? 1;
+      final String? ayahKey = _modeMarkAyahKeys[mode];
+      final int? ayahNum = (ayahKey != null && ayahKey.contains(':'))
+          ? int.tryParse(ayahKey.split(':').last)
+          : null;
+      final int shownPage = markP ?? lastP;
+      if (markP != null) {
+        return ayahNum != null
+            ? 'آخر توقف: ص ${_toArabicDigits(shownPage)} • آية ${_toArabicDigits(ayahNum)}'
+            : 'علامتك المحفوظة: ص ${_toArabicDigits(shownPage)}';
+      }
+      if (shownPage > 1) {
+        return 'توقفت عند ص ${_toArabicDigits(shownPage)}';
+      }
+      return 'يبدأ من بداية المصحف (ص ١)';
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: sheetBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            Widget tabBtn(int idx, IconData icon, String label) {
+              final active = sheetTab == idx;
+              return Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => setSheetState(() => sheetTab = idx),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: BoxDecoration(
+                      color: active ? primary : Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          icon,
+                          size: 16,
+                          color: active ? Colors.white : textColor.withOpacity(0.75),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          label,
+                          style: AppTheme.resolveFontStyle(
+                            widget.fontFamily,
+                            fontSize: 12.2,
+                            fontWeight: FontWeight.bold,
+                            color: active ? Colors.white : textColor.withOpacity(0.85),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return Directionality(
+              textDirection: TextDirection.rtl,
+              child: SafeArea(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(ctx).size.height * 0.84,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // ترويسة الإشعار بلون السمة
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
+                        decoration: BoxDecoration(
+                          color: primary,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(24),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 4,
+                              margin: const EdgeInsets.only(bottom: 10),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.45),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                            ),
+                            Row(
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.18),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.menu_book_rounded,
+                                    color: Colors.white,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'ماذا تريد أن تقرأ الآن؟',
+                                        style: AppTheme.resolveFontStyle(
+                                          widget.fontFamily,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      Text(
+                                        'كل خيار يحفظ موضع توقفك وعلامته الخاصة تلقائياً',
+                                        style: AppTheme.resolveFontStyle(
+                                          widget.fontFamily,
+                                          fontSize: 11,
+                                          color: Colors.white.withOpacity(0.88),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  ),
+                                  onPressed: () => Navigator.pop(sheetCtx),
+                                  child: Text(
+                                    'إغلاق',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // تبويبان نظيفان: أوضاع القراءة (6) | شكل المصحف (4)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: primary.withOpacity(isDark ? 0.16 : 0.08),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              tabBtn(0, Icons.auto_awesome_rounded, 'أوضاع القراءة (٦)'),
+                              tabBtn(1, Icons.palette_outlined, 'شكل المصحف (٤)'),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(14, 6, 14, 18),
+                          child: sheetTab == 0
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: _QuranReadingMode.values.map((mode) {
+                                    final bool isCurrent = _activeReadingMode == mode;
+                                    final String posText = modeSubtitle(mode);
+                                    return Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(16),
+                                        onTap: () {
+                                          pickedMode = true;
+                                          Navigator.pop(sheetCtx);
+                                          unawaited(_activateReadingMode(mode));
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 11,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isCurrent
+                                                ? mode.accent.withOpacity(isDark ? 0.18 : 0.10)
+                                                : cardBg,
+                                            borderRadius: BorderRadius.circular(16),
+                                            border: Border.all(
+                                              color: isCurrent
+                                                  ? mode.accent
+                                                  : primary.withOpacity(0.16),
+                                              width: isCurrent ? 1.7 : 1.0,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Container(
+                                                width: 40,
+                                                height: 40,
+                                                decoration: BoxDecoration(
+                                                  color: mode.accent.withOpacity(0.18),
+                                                  borderRadius: BorderRadius.circular(12),
+                                                ),
+                                                child: Icon(
+                                                  mode.icon,
+                                                  color: mode.accent,
+                                                  size: 21,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 11),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Row(
+                                                      children: [
+                                                        Flexible(
+                                                          child: Text(
+                                                            mode.label,
+                                                            maxLines: 1,
+                                                            overflow: TextOverflow.ellipsis,
+                                                            style: AppTheme.resolveFontStyle(
+                                                              widget.fontFamily,
+                                                              fontSize: 13.8,
+                                                              fontWeight: FontWeight.bold,
+                                                              color: textColor,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        if (isCurrent) ...[
+                                                          const SizedBox(width: 6),
+                                                          Container(
+                                                            padding: const EdgeInsets.symmetric(
+                                                              horizontal: 7,
+                                                              vertical: 1.5,
+                                                            ),
+                                                            decoration: BoxDecoration(
+                                                              color: mode.accent,
+                                                              borderRadius: BorderRadius.circular(99),
+                                                            ),
+                                                            child: Text(
+                                                              'الحالي',
+                                                              style: AppTheme.resolveFontStyle(
+                                                                widget.fontFamily,
+                                                                fontSize: 9.4,
+                                                                fontWeight: FontWeight.bold,
+                                                                color: Colors.white,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ],
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      mode.desc,
+                                                      maxLines: 2,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: AppTheme.resolveFontStyle(
+                                                        widget.fontFamily,
+                                                        fontSize: 10.9,
+                                                        color: subColor,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 3),
+                                                    Text(
+                                                      posText,
+                                                      style: AppTheme.resolveFontStyle(
+                                                        widget.fontFamily,
+                                                        fontSize: 10.8,
+                                                        fontWeight: FontWeight.w700,
+                                                        color: mode.accent,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              Icon(
+                                                Icons.chevron_left_rounded,
+                                                color: mode.accent.withOpacity(0.85),
+                                                size: 20,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                )
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final style in _MushafStyle.values) ...[
+                                      Builder(
+                                        builder: (_) {
+                                          final bool selected = _mushafStyle == style;
+                                          final bool isDarkStyle = style == _MushafStyle.darkNight;
+                                          final bool isOfficial = style == _MushafStyle.officialPages;
+                                          final bool isMadinah = style == _MushafStyle.madinah;
+                                          final Color badgeColor = isDarkStyle
+                                              ? const Color(0xFFD4AF5A)
+                                              : (isOfficial
+                                                  ? const Color(0xFF0F766E)
+                                                  : (isMadinah ? _madinahFrameDark : primary));
+                                          final String desc = isMadinah
+                                              ? 'الرسم العثماني 15 سطراً — يعمل بدون إنترنت'
+                                              : (isOfficial
+                                                  ? 'صفحات ملوّنة مزخرفة عالية الوضوح (~٤٣ ميجا لمرة واحدة)'
+                                                  : (isDarkStyle
+                                                      ? 'خلفية داكنة بالكامل مع آيات بيضاء وذهبية مريحة للعين ليلاً'
+                                                      : 'نص مرن ملوّن يتجاوب بسلاسة مع حجم الخط'));
+                                          return Padding(
+                                            padding: const EdgeInsets.only(bottom: 9),
+                                            child: InkWell(
+                                              borderRadius: BorderRadius.circular(16),
+                                              onTap: () {
+                                                unawaited(_setMushafStyle(style));
+                                                setSheetState(() {});
+                                              },
+                                              child: Container(
+                                                padding: const EdgeInsets.all(12),
+                                                decoration: BoxDecoration(
+                                                  color: isDarkStyle
+                                                      ? const Color(0xFF0E1418)
+                                                      : (selected
+                                                          ? badgeColor.withOpacity(0.11)
+                                                          : cardBg),
+                                                  borderRadius: BorderRadius.circular(16),
+                                                  border: Border.all(
+                                                    color: selected
+                                                        ? badgeColor
+                                                        : primary.withOpacity(0.18),
+                                                    width: selected ? 1.9 : 1.0,
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  children: [
+                                                    Container(
+                                                      width: 42,
+                                                      height: 42,
+                                                      alignment: Alignment.center,
+                                                      decoration: BoxDecoration(
+                                                        color: isDarkStyle
+                                                            ? const Color(0xFF1A232B)
+                                                            : badgeColor.withOpacity(0.14),
+                                                        borderRadius: BorderRadius.circular(12),
+                                                        border: isDarkStyle
+                                                            ? Border.all(color: const Color(0xFFD4AF5A))
+                                                            : null,
+                                                      ),
+                                                      child: Icon(
+                                                        isDarkStyle
+                                                            ? Icons.nightlight_round
+                                                            : (isOfficial
+                                                                ? Icons.auto_stories_rounded
+                                                                : (isMadinah
+                                                                    ? Icons.menu_book_rounded
+                                                                    : Icons.palette_rounded)),
+                                                        color: isDarkStyle
+                                                            ? const Color(0xFFFDE68A)
+                                                            : badgeColor,
+                                                        size: 21,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        children: [
+                                                          Text(
+                                                            style.label,
+                                                            style: AppTheme.resolveFontStyle(
+                                                              widget.fontFamily,
+                                                              fontSize: 13.8,
+                                                              fontWeight: FontWeight.bold,
+                                                              color: isDarkStyle
+                                                                  ? const Color(0xFFF1F5F9)
+                                                                  : textColor,
+                                                            ),
+                                                          ),
+                                                          const SizedBox(height: 2),
+                                                          Text(
+                                                            desc,
+                                                            style: AppTheme.resolveFontStyle(
+                                                              widget.fontFamily,
+                                                              fontSize: 11,
+                                                              color: isDarkStyle
+                                                                  ? const Color(0xFF94A3B8)
+                                                                  : subColor,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    if (selected)
+                                                      Icon(
+                                                        Icons.check_circle_rounded,
+                                                        color: isDarkStyle
+                                                            ? const Color(0xFFD4AF5A)
+                                                            : badgeColor,
+                                                        size: 22,
+                                                      ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                    const SizedBox(height: 4),
+                                    // زر مباشر لتحميل المصحف المصوّر للاستخدام بدون إنترنت
+                                    OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(0xFF0F766E),
+                                        side: const BorderSide(color: Color(0xFF0F766E)),
+                                        padding: const EdgeInsets.symmetric(vertical: 11),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(14),
+                                        ),
+                                      ),
+                                      icon: Icon(
+                                        _officialPagesAllDone
+                                            ? Icons.verified_rounded
+                                            : Icons.download_for_offline_rounded,
+                                        size: 20,
+                                      ),
+                                      label: Text(
+                                        _officialPagesAllDone
+                                            ? 'المصحف المصوّر محمّل بالكامل ويعمل بلا إنترنت ✓'
+                                            : 'تحميل المصحف المصوّر بلا إنترنت (${_toArabicDigits(_officialPagesDownloadedCount)}/${_toArabicDigits(_totalPages)})',
+                                        style: AppTheme.resolveFontStyle(
+                                          widget.fontFamily,
+                                          fontSize: 12.2,
+                                          fontWeight: FontWeight.bold,
+                                          color: const Color(0xFF0F766E),
+                                        ),
+                                      ),
+                                      onPressed: () {
+                                        unawaited(_setMushafStyle(_MushafStyle.officialPages));
+                                        if (!_officialPagesAllDone) {
+                                          unawaited(_startOfficialPagesBackgroundDownload(
+                                            priorityPage: _currentPage,
+                                          ));
+                                        }
+                                        setSheetState(() {});
+                                      },
+                                    ),
+                                  ],
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    // إذا أغلق المستخدم النافذة أو ضغط خارجها دون اختيار أي وضع جديد -> يعود تلقائياً لوضع "القراءة العادية"
+    if (!pickedMode && mounted && !isWelcome && _activeReadingMode != _QuranReadingMode.normalReading) {
+      await _activateReadingMode(
+        _QuranReadingMode.normalReading,
+        showFeedback: false,
+      );
+    } else if (!pickedMode && mounted && isWelcome && _activeReadingMode != _QuranReadingMode.normalReading) {
+      await _activateReadingMode(
+        _QuranReadingMode.normalReading,
+        showFeedback: false,
+      );
+    }
+  }
 }
