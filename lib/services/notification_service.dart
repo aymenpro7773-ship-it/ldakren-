@@ -2239,6 +2239,8 @@ class NotificationService {
 
   static const String serenityMotionEnabledKey = 'serenityMotionEnabled';
   static const String serenityHapticEnabledKey = 'serenityHapticEnabled';
+  static const String dhikrTapEffectStyleKey = 'dhikrTapEffectStyle';
+  static const String dhikrEntranceStyleKey = 'dhikrEntranceStyle';
   static const String fridayKahfEnabledKey = 'fridayKahfEnabled';
   static const String fridayKahfHourKey = 'fridayKahfHour';
   static const String fridayKahfMinuteKey = 'fridayKahfMinute';
@@ -3975,9 +3977,13 @@ class NotificationService {
           sharedPrefs.getInt('quran_last_page_v1') ??
           1;
       final bool serenityMotionEnabled =
-          sharedPrefs.getBool(serenityMotionEnabledKey) ?? true;
+          sharedPrefs.getBool(serenityMotionEnabledKey) ?? false;
       final bool serenityHapticEnabled =
-          sharedPrefs.getBool(serenityHapticEnabledKey) ?? true;
+          sharedPrefs.getBool(serenityHapticEnabledKey) ?? false;
+      final String dhikrTapEffectStyle =
+          sharedPrefs.getString(dhikrTapEffectStyleKey) ?? 'auto';
+      final String dhikrEntranceStyle =
+          sharedPrefs.getString(dhikrEntranceStyleKey) ?? 'none';
       final bool fridayKahfEnabled =
           sharedPrefs.getBool(fridayKahfEnabledKey) ?? true;
       final int fridayKahfHour =
@@ -4014,6 +4020,8 @@ class NotificationService {
         fridayAudio,
         serenityMotionEnabled,
         serenityHapticEnabled,
+        dhikrTapEffectStyle,
+        dhikrEntranceStyle,
         fridayKahfEnabled,
         fridayKahfHour,
         fridayKahfMinute,
@@ -4123,6 +4131,10 @@ class NotificationService {
                     'highlightSpeedMs': highlightSpeedMs,
                     'scale': balancedScale,
                     'durationSeconds': durationSecs,
+                    'serenityMotionEnabled': serenityMotionEnabled,
+                    'serenityHapticEnabled': serenityHapticEnabled,
+                    'dhikrTapEffectStyle': dhikrTapEffectStyle,
+                    'dhikrEntranceStyle': dhikrEntranceStyle,
                   },
                 ) ==
                 true;
@@ -4904,3 +4916,380 @@ class NotificationService {
     );
   }
 }
+
+/// أداة عرض تأثيرات النقر التسعة (العملات الذهبية، النجوم، الأهلة، المسبحة، غبار الذهب، الأزهار، الهالات، +1، تلقائي)
+/// مع مضاعفة بصرية ×10 للصلاة على النبي ﷺ — مشتركة بين تبويب الإشعارات والشاشة الرئيسية.
+class DhikrEffectBurstWidget extends StatefulWidget {
+  final String styleKey;
+  final bool isSalawat;
+  final double width;
+  final double height;
+  final VoidCallback? onCompleted;
+
+  const DhikrEffectBurstWidget({
+    super.key,
+    required this.styleKey,
+    required this.isSalawat,
+    this.width = 240,
+    this.height = 200,
+    this.onCompleted,
+  });
+
+  @override
+  State<DhikrEffectBurstWidget> createState() => _DhikrEffectBurstWidgetState();
+}
+
+class _DhikrEffectBurstWidgetState extends State<DhikrEffectBurstWidget>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: widget.isSalawat ? 1150 : 1020),
+    )..addStatusListener((st) {
+        if (st == AnimationStatus.completed) {
+          widget.onCompleted?.call();
+        }
+      });
+    _ctrl.forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: SizedBox(
+        width: widget.width,
+        height: widget.height,
+        child: AnimatedBuilder(
+          animation: _ctrl,
+          builder: (context, _) => CustomPaint(
+            painter: _DhikrEffectBurstPainterShared(
+              progress: Curves.easeOut.transform(_ctrl.value),
+              styleKey: widget.styleKey,
+              isSalawat: widget.isSalawat,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DhikrEffectBurstPainterShared extends CustomPainter {
+  final double progress;
+  final String styleKey;
+  final bool isSalawat;
+
+  static const List<double> _fanAngles = <double>[
+    -1.57, -1.28, -1.86, -0.98, -2.16,
+    -0.68, -2.46, -1.42, -1.72, -1.12,
+  ];
+  static const List<double> _fanSpeeds = <double>[
+    1.00, 0.90, 0.92, 0.84, 0.86,
+    0.76, 0.78, 0.68, 0.72, 0.80,
+  ];
+
+  const _DhikrEffectBurstPainterShared({
+    required this.progress,
+    required this.styleKey,
+    required this.isSalawat,
+  });
+
+  void _drawStar(Canvas canvas, Offset c, double outerR, int points, Color col, double op) {
+    if (op <= 0.02 || outerR <= 0.5) return;
+    final double innerR = outerR * (points >= 8 ? 0.42 : 0.30);
+    final Path path = Path();
+    final int total = points * 2;
+    for (int i = 0; i < total; i++) {
+      final double r = i.isEven ? outerR : innerR;
+      final double ang = i * (math.pi / points) - (math.pi / 2.0);
+      final Offset p = Offset(c.dx + math.cos(ang) * r, c.dy + math.sin(ang) * r);
+      if (i == 0) {
+        path.moveTo(p.dx, p.dy);
+      } else {
+        path.lineTo(p.dx, p.dy);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = col.withOpacity(op.clamp(0.0, 1.0)));
+  }
+
+  void _drawCoin(Canvas canvas, Offset c, double r, double spin, double op) {
+    final double a = op.clamp(0.0, 1.0);
+    if (a <= 0.02 || r <= 1.0) return;
+    final double scaleX = math.cos(spin).abs().clamp(0.18, 1.0);
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.drawCircle(
+      Offset.zero,
+      r * 1.75,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [const Color(0xFFFDE047).withOpacity(0.36 * a), const Color(0xFFFDE047).withOpacity(0)],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 1.75)),
+    );
+    canvas.scale(scaleX, 1.0);
+    canvas.drawCircle(
+      Offset.zero,
+      r,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFFFEF08A).withOpacity(a),
+            const Color(0xFFF59E0B).withOpacity(a),
+            const Color(0xFFB45309).withOpacity(a),
+          ],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: r)),
+    );
+    final double innerR = r * 0.76;
+    canvas.drawCircle(
+      Offset.zero,
+      innerR,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [const Color(0xFFFEF9C3).withOpacity(a), const Color(0xFFF59E0B).withOpacity(a)],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: innerR)),
+    );
+    _drawStar(canvas, Offset.zero, innerR * 0.50, 4, const Color(0xFFFEF08A), 0.9 * a);
+    canvas.restore();
+  }
+
+  void _drawCrescent(Canvas canvas, Offset c, double r, double op) {
+    final double a = op.clamp(0.0, 1.0);
+    if (a <= 0.02 || r <= 1.0) return;
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(-0.38);
+    final Path outer = Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r));
+    final Path cut = Path()..addOval(Rect.fromCircle(center: Offset(r * 0.36, -r * 0.14), radius: r * 0.80));
+    final Path moon = Path.combine(PathOperation.difference, outer, cut);
+    canvas.drawPath(moon, Paint()..color = const Color(0xFFFEF08A).withOpacity(a));
+    canvas.restore();
+  }
+
+  void _drawPearl(Canvas canvas, Offset c, double r, double op) {
+    final double a = op.clamp(0.0, 1.0);
+    if (a <= 0.02 || r <= 0.8) return;
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.32, -0.32),
+          colors: [
+            Colors.white.withOpacity(a),
+            const Color(0xFFE2E8F0).withOpacity(a),
+            const Color(0xFF94A3B8).withOpacity(0.88 * a),
+          ],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..color = const Color(0xFFD4AF37).withOpacity(0.45 * a),
+    );
+  }
+
+  void _drawPetal(Canvas canvas, Offset c, double r, double rot, Color col, double op) {
+    final double a = op.clamp(0.0, 1.0);
+    if (a <= 0.02 || r <= 1.0) return;
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(rot);
+    final Path p = Path()
+      ..moveTo(0, -r)
+      ..cubicTo(r * 0.72, -r * 0.4, r * 0.65, r * 0.7, 0, r)
+      ..cubicTo(-r * 0.65, r * 0.7, -r * 0.72, -r * 0.4, 0, -r)
+      ..close();
+    canvas.drawPath(p, Paint()..color = col.withOpacity(a));
+    canvas.restore();
+  }
+
+  void _drawHalo(Canvas canvas, Offset c, double r, Color col, double op) {
+    final double a = op.clamp(0.0, 1.0);
+    if (a <= 0.02 || r <= 1.0) return;
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..color = col.withOpacity(a),
+    );
+  }
+
+  void _drawPlusOne(Canvas canvas, Offset c, double size, double op) {
+    final double a = op.clamp(0.0, 1.0);
+    if (a <= 0.02) return;
+    final Rect rect = Rect.fromCenter(center: c, width: size * 2.1, height: size * 1.35);
+    final RRect rr = RRect.fromRectAndRadius(rect, Radius.circular(size * 0.7));
+    canvas.drawRRect(rr, Paint()..color = const Color(0xFFFEF9C3).withOpacity(0.94 * a));
+    canvas.drawRRect(
+      rr,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..color = const Color(0xFFD4AF37).withOpacity(0.85 * a),
+    );
+    final TextPainter tp = TextPainter(
+      text: TextSpan(
+        text: '+1',
+        style: TextStyle(fontSize: size * 0.82, fontWeight: FontWeight.bold, color: const Color(0xFF92400E).withOpacity(a)),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(c.dx - tp.width / 2, c.dy - tp.height / 2));
+  }
+
+  void _drawSingle(Canvas canvas, Offset c, double r, double spin, int idx, double op) {
+    switch (styleKey) {
+      case 'coins':
+        _drawCoin(canvas, c, r, spin, op);
+        break;
+      case 'stars':
+        _drawStar(canvas, c, r, idx.isEven ? 4 : 8, idx.isEven ? const Color(0xFFFEF08A) : Colors.white, op);
+        break;
+      case 'crescents':
+        _drawCrescent(canvas, c, r * 0.95, op);
+        break;
+      case 'tasbih':
+        _drawPearl(canvas, c, r * 0.72, op);
+        break;
+      case 'dust':
+        _drawStar(canvas, c, r * 0.56, 4, idx.isEven ? const Color(0xFFFEF08A) : Colors.white, op);
+        break;
+      case 'petals':
+        _drawPetal(canvas, c, r * 0.90, spin * 0.5 + idx * 0.6, idx.isEven ? const Color(0xFFFDF2F8) : const Color(0xFF6EE7B7), op);
+        break;
+      case 'halos':
+        _drawHalo(canvas, c, r * 0.85, idx.isEven ? const Color(0xFFFDE68A) : const Color(0xFF5EEAD4), op);
+        break;
+      case 'plus_one':
+        _drawPlusOne(canvas, c, r * 1.15, op);
+        break;
+      default:
+        if (idx.isEven) {
+          _drawCoin(canvas, c, r * 0.92, spin, op);
+        } else {
+          _drawStar(canvas, c, r * 0.82, 4, const Color(0xFFFEF08A), op);
+        }
+        break;
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double cx = size.width / 2.0;
+    final double baseY = size.height * 0.68;
+    final double t = progress.clamp(0.0, 1.0);
+    const double heroR = 16.5;
+
+    if (isSalawat) {
+      if (t < 0.18) {
+        final double p = t / 0.18;
+        final double ease = 1.0 - (1.0 - p) * (1.0 - p);
+        _drawSingle(canvas, Offset(cx, baseY - 22.0 * ease), heroR * (0.55 + 0.58 * ease), p * 3.0, 0, 1.0);
+      } else {
+        final double bp = ((t - 0.18) / 0.82).clamp(0.0, 1.0);
+        final double originY = baseY - 22.0;
+        final double fade = bp < 0.58 ? 1.0 : (1.0 - (bp - 0.58) / 0.42);
+        final double easeOut = 1.0 - (1.0 - bp) * (1.0 - bp);
+        for (int i = 0; i < 10; i++) {
+          final double ang = _fanAngles[i];
+          final double spd = _fanSpeeds[i];
+          final double dist = 80.0 * spd * easeOut;
+          final Offset pos = Offset(
+            cx + math.cos(ang) * dist * 1.06,
+            originY + math.sin(ang) * dist * 0.90 + (36.0 * bp * bp),
+          );
+          _drawSingle(canvas, pos, (9.2 + (i % 3) * 1.1) * (1.0 - bp * 0.22), bp * 6.0 + i * 0.5, i, fade);
+        }
+        final double badgeA = bp < 0.22 ? bp / 0.22 : (1.0 - (bp - 0.22) / 0.78);
+        final double badgeY = originY - (52.0 * easeOut) - 10.0;
+        final RRect rr = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(cx, badgeY), width: 44, height: 24),
+          const Radius.circular(12),
+        );
+        canvas.drawRRect(rr, Paint()..color = const Color(0xFF0F172A).withOpacity(0.74 * badgeA));
+        canvas.drawRRect(
+          rr,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.3
+            ..color = const Color(0xFFD4AF37).withOpacity(0.92 * badgeA),
+        );
+        final TextPainter tp = TextPainter(
+          text: TextSpan(
+            text: '×10',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: const Color(0xFFFEF08A).withOpacity(badgeA)),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, Offset(cx - tp.width / 2, badgeY - tp.height / 2));
+      }
+      return;
+    }
+
+    final double riseEase = 1.0 - (1.0 - t) * (1.0 - t);
+    if (styleKey == 'halos') {
+      for (int i = 0; i < 3; i++) {
+        final double local = ((t - i * 0.14) / 0.72).clamp(0.0, 1.0);
+        if (local > 0) {
+          _drawHalo(canvas, Offset(cx, baseY - 30.0 * local), 16.0 + 46.0 * local, i.isEven ? const Color(0xFFD4AF37) : const Color(0xFF5EEAD4), (1.0 - local) * 0.85);
+        }
+      }
+    } else if (styleKey == 'dust') {
+      final double fade = t < 0.45 ? 1.0 : (1.0 - (t - 0.45) / 0.55);
+      for (int i = 0; i < 12; i++) {
+        final double ang = i * (2.0 * math.pi / 12.0);
+        final double dist = (12.0 + 54.0 * riseEase * (0.7 + (i % 3) * 0.15));
+        _drawStar(canvas, Offset(cx + math.cos(ang) * dist, baseY - 28.0 * riseEase + math.sin(ang) * dist * 0.6), 4.2 + (i % 2) * 1.4, 4, i.isEven ? const Color(0xFFFEF08A) : Colors.white, fade * 0.88);
+      }
+    } else if (styleKey == 'tasbih') {
+      final double fade = t < 0.55 ? 1.0 : (1.0 - (t - 0.55) / 0.45);
+      final double orbit = t < 0.45 ? (t / 0.45) : (1.0 - (t - 0.45) * 0.35);
+      for (int i = 0; i < 7; i++) {
+        final double ang = i * (2.0 * math.pi / 7.0) + t * 1.1;
+        final double dist = 34.0 * orbit;
+        _drawPearl(canvas, Offset(cx + math.cos(ang) * dist, baseY - 26.0 * riseEase + math.sin(ang) * dist * 0.72), 5.8, fade);
+      }
+    } else if (styleKey == 'plus_one') {
+      final double fade = t < 0.45 ? 1.0 : (1.0 - (t - 0.45) / 0.55);
+      _drawPlusOne(canvas, Offset(cx, baseY - 50.0 * riseEase), 14.0, fade);
+    } else {
+      if (t < 0.48) {
+        final double p = t / 0.48;
+        final double ease = 1.0 - (1.0 - p) * (1.0 - p);
+        _drawSingle(canvas, Offset(cx, baseY - 48.0 * ease), heroR * (0.58 + 0.46 * ease), p * 6.0, 0, 1.0);
+      } else {
+        final double bp = ((t - 0.48) / 0.52).clamp(0.0, 1.0);
+        final double y0 = baseY - 48.0;
+        final double fade = (1.0 - bp * bp).clamp(0.0, 1.0);
+        for (int i = 0; i < 7; i++) {
+          final double ang = i * (2.0 * math.pi / 7.0);
+          final double dist = 10.0 + 50.0 * (1.0 - (1.0 - bp) * (1.0 - bp));
+          _drawSingle(canvas, Offset(cx + math.cos(ang) * dist, y0 + math.sin(ang) * dist - 8.0 * bp), 7.6, bp * 4.5 + i, i + 1, fade);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DhikrEffectBurstPainterShared oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.styleKey != styleKey || oldDelegate.isSalawat != isSalawat;
+}
+
