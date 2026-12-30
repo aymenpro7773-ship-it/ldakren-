@@ -1805,7 +1805,13 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'بحث واختيار سورة',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.search_rounded, color: overlayIconInk),
+                    onPressed: () => _openReciteSurahPicker(primary),
+                  ),
                   // إظهار / إخفاء الكل
                   IconButton(
                     tooltip: allHidden ? 'إظهار الآيات' : 'إخفاء الآيات',
@@ -2560,6 +2566,12 @@ extension _QuranUiBuildersExt on _QuranScreenState {
             ),
             IconButton(
               visualDensity: VisualDensity.compact,
+              tooltip: 'بحث واختيار سورة',
+              icon: const Icon(Icons.search_rounded, color: Colors.white, size: 20),
+              onPressed: () => _openMenuSheet(initialTab: 0),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
               tooltip: 'إغلاق القارئ المثالي',
               icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 21),
               onPressed: () => unawaited(_stopIdealReader()),
@@ -2841,6 +2853,16 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                       }).toList(),
                     ),
                   ),
+                ),
+                IconButton(
+                  tooltip: 'بحث واختيار سورة',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(
+                    Icons.search_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                  onPressed: () => _openMenuSheet(initialTab: 0),
                 ),
                 IconButton(
                   tooltip: 'تحميل للاستماع بلا نت',
