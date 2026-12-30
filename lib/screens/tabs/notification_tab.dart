@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
@@ -48,11 +49,11 @@ class NotificationConfigState {
 
   const NotificationConfigState({
     this.notifEnabled = true,
-    this.intervalMinutes = 15,
+    this.intervalMinutes = 10,
     this.shapeIndex = 0,
     this.placement = 'أعلى الشاشة',
     this.sideAlignment = 'وسط',
-    this.colorName = 'زمردي',
+    this.colorName = 'برتقالي عصري',
     this.iconShapeName = 'هلال',
     this.alertFontFamily = 'Cairo',
     this.notifSizeScale = 0.80,
@@ -318,8 +319,14 @@ class _NotificationTabState extends State<NotificationTab> {
   bool _adhanAudioEnabled = true;
   bool _notifSoundEnabled = true;
   bool _notifVibrationEnabled = true;
-  bool _serenityMotionEnabled = true;
-  bool _serenityHapticEnabled = true;
+
+  // تأثيرات الحركة والنقر — غير مفعّلة افتراضياً (المستخدم يفعّلها بنفسه)
+  bool _serenityMotionEnabled = false;
+  bool _serenityHapticEnabled = false;
+  String _dhikrTapEffectStyle = 'auto';
+  String _dhikrEntranceStyle = 'none';
+
+  // مواعيد الجمعة والقيام الإضافية
   bool _fridayKahfEnabled = true;
   TimeOfDay _fridayKahfTime = const TimeOfDay(hour: 8, minute: 0);
   bool _fridaySalawatEnabled = true;
@@ -711,27 +718,24 @@ class _NotificationTabState extends State<NotificationTab> {
     final prefs = await SharedPreferences.getInstance();
     bool loadedSound = prefs.getBool('notifSoundEnabled') ?? true;
     bool loadedVibration = prefs.getBool('notifVibrationEnabled') ?? true;
-    final bool loadedSerenityMotion =
-        prefs.getBool(NotificationService.serenityMotionEnabledKey) ?? true;
-    final bool loadedSerenityHaptic =
-        prefs.getBool(NotificationService.serenityHapticEnabledKey) ?? true;
-    final bool loadedKahfEnabled =
-        prefs.getBool(NotificationService.fridayKahfEnabledKey) ?? true;
+    final bool loadedMotion = prefs.getBool('serenityMotionEnabled') ?? false;
+    final bool loadedHaptic = prefs.getBool('serenityHapticEnabled') ?? false;
+    final String loadedTapStyle = prefs.getString('dhikrTapEffectStyle') ?? 'auto';
+    final String loadedEntranceStyle = prefs.getString('dhikrEntranceStyle') ?? 'none';
+    final bool loadedKahfEnabled = prefs.getBool('fridayKahfEnabled') ?? true;
     final TimeOfDay loadedKahfTime = TimeOfDay(
-      hour: (prefs.getInt(NotificationService.fridayKahfHourKey) ?? 8).clamp(0, 23),
-      minute: (prefs.getInt(NotificationService.fridayKahfMinuteKey) ?? 0).clamp(0, 59),
+      hour: (prefs.getInt('fridayKahfHour') ?? 8).clamp(0, 23),
+      minute: (prefs.getInt('fridayKahfMinute') ?? 0).clamp(0, 59),
     );
-    final bool loadedSalawatEnabled =
-        prefs.getBool(NotificationService.fridaySalawatEnabledKey) ?? true;
+    final bool loadedSalawatEnabled = prefs.getBool('fridaySalawatEnabled') ?? true;
     final TimeOfDay loadedSalawatTime = TimeOfDay(
-      hour: (prefs.getInt(NotificationService.fridaySalawatHourKey) ?? 16).clamp(0, 23),
-      minute: (prefs.getInt(NotificationService.fridaySalawatMinuteKey) ?? 0).clamp(0, 59),
+      hour: (prefs.getInt('fridaySalawatHour') ?? 16).clamp(0, 23),
+      minute: (prefs.getInt('fridaySalawatMinute') ?? 0).clamp(0, 59),
     );
-    final bool loadedQiyamEnabled =
-        prefs.getBool(NotificationService.qiyamEnabledKey) ?? true;
+    final bool loadedQiyamEnabled = prefs.getBool('qiyamEnabled') ?? true;
     final TimeOfDay loadedQiyamTime = TimeOfDay(
-      hour: (prefs.getInt(NotificationService.qiyamHourKey) ?? 23).clamp(0, 23),
-      minute: (prefs.getInt(NotificationService.qiyamMinuteKey) ?? 0).clamp(0, 59),
+      hour: (prefs.getInt('qiyamHour') ?? 23).clamp(0, 23),
+      minute: (prefs.getInt('qiyamMinute') ?? 0).clamp(0, 59),
     );
     final settingsRaw = prefs.getString('azkari_settings_tab_state_v1');
     if (settingsRaw != null && settingsRaw.isNotEmpty) {
@@ -851,8 +855,10 @@ class _NotificationTabState extends State<NotificationTab> {
       _adhanAudioEnabled = audioAdhan;
       _notifSoundEnabled = loadedSound;
       _notifVibrationEnabled = loadedVibration;
-      _serenityMotionEnabled = loadedSerenityMotion;
-      _serenityHapticEnabled = loadedSerenityHaptic;
+      _serenityMotionEnabled = loadedMotion;
+      _serenityHapticEnabled = loadedHaptic;
+      _dhikrTapEffectStyle = loadedTapStyle;
+      _dhikrEntranceStyle = loadedEntranceStyle;
       _fridayKahfEnabled = loadedKahfEnabled;
       _fridayKahfTime = loadedKahfTime;
       _fridaySalawatEnabled = loadedSalawatEnabled;
@@ -1208,7 +1214,7 @@ class _NotificationTabState extends State<NotificationTab> {
 
     final safeInterval = _minuteMultiples.contains(cfg.intervalMinutes)
         ? cfg.intervalMinutes
-        : 15;
+        : 10;
 
     final allWirds = <String>[
       ...initialWirdItems.map((item) => item.text),
@@ -2848,7 +2854,7 @@ class _NotificationTabState extends State<NotificationTab> {
             ),
           ),
           const SizedBox(height: 14),
-          _buildSerenityAndSchedulesCard(
+          _buildEffectsAndSchedulesCard(
             cardBg: cardBg,
             accent: accent,
             isDark: isDark,
@@ -2861,53 +2867,52 @@ class _NotificationTabState extends State<NotificationTab> {
     );
   }
 
-  Future<void> _saveSerenityAndExtraPrefs() async {
+  static const List<Map<String, Object>> _tapEffectOptions = <Map<String, Object>>[
+    {'key': 'auto', 'label': 'تلقائي حسب الذكر', 'icon': Icons.auto_awesome_rounded},
+    {'key': 'coins', 'label': 'القطع الذهبية', 'icon': Icons.monetization_on_rounded},
+    {'key': 'stars', 'label': 'نجوم النور', 'icon': Icons.star_rounded},
+    {'key': 'crescents', 'label': 'أهلة الهداية', 'icon': Icons.nightlight_round},
+    {'key': 'tasbih', 'label': 'لآلئ المسبحة', 'icon': Icons.grain_rounded},
+    {'key': 'dust', 'label': 'غبار الذهب', 'icon': Icons.blur_on_rounded},
+    {'key': 'petals', 'label': 'أزهار وريحان', 'icon': Icons.spa_rounded},
+    {'key': 'halos', 'label': 'هالات النور', 'icon': Icons.radio_button_unchecked_rounded},
+    {'key': 'plus_one', 'label': 'شارات +1', 'icon': Icons.exposure_plus_1_rounded},
+  ];
+
+  static const List<Map<String, Object>> _entranceEffectOptions = <Map<String, Object>>[
+    {'key': 'none', 'label': 'عادي (متوقف)', 'icon': Icons.block_rounded},
+    {'key': 'bounce', 'label': 'ارتداد كالكرة', 'icon': Icons.sports_basketball_rounded},
+    {'key': 'slide_side', 'label': 'انزلاق جانبي', 'icon': Icons.swipe_left_rounded},
+    {'key': 'zoom_soft', 'label': 'تكبير ناعم', 'icon': Icons.zoom_in_rounded},
+    {'key': 'rise_calm', 'label': 'صعود هادئ', 'icon': Icons.arrow_upward_rounded},
+    {'key': 'swing_gentle', 'label': 'تأرجح لطيف', 'icon': Icons.waves_rounded},
+  ];
+
+  bool _isSalawatText(String text) {
+    final t = text.trim();
+    return t.contains('صلّ') ||
+        t.contains('صل على') ||
+        t.contains('صل وسلم') ||
+        t.contains('صلى الله') ||
+        t.contains('النبي') ||
+        t.contains('رسول الله');
+  }
+
+  Future<void> _saveEffectsAndExtraPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(
-      NotificationService.serenityMotionEnabledKey,
-      _serenityMotionEnabled,
-    );
-    await prefs.setBool(
-      NotificationService.serenityHapticEnabledKey,
-      _serenityHapticEnabled,
-    );
-    await prefs.setBool(
-      NotificationService.fridayKahfEnabledKey,
-      _fridayKahfEnabled,
-    );
-    await prefs.setInt(
-      NotificationService.fridayKahfHourKey,
-      _fridayKahfTime.hour,
-    );
-    await prefs.setInt(
-      NotificationService.fridayKahfMinuteKey,
-      _fridayKahfTime.minute,
-    );
-    await prefs.setBool(
-      NotificationService.fridaySalawatEnabledKey,
-      _fridaySalawatEnabled,
-    );
-    await prefs.setInt(
-      NotificationService.fridaySalawatHourKey,
-      _fridaySalawatTime.hour,
-    );
-    await prefs.setInt(
-      NotificationService.fridaySalawatMinuteKey,
-      _fridaySalawatTime.minute,
-    );
-    await prefs.setBool(
-      NotificationService.qiyamEnabledKey,
-      _qiyamEnabled,
-    );
-    await prefs.setInt(
-      NotificationService.qiyamHourKey,
-      _qiyamTime.hour,
-    );
-    await prefs.setInt(
-      NotificationService.qiyamMinuteKey,
-      _qiyamTime.minute,
-    );
-    NotificationService.notifySerenityPrefsChanged();
+    await prefs.setBool('serenityMotionEnabled', _serenityMotionEnabled);
+    await prefs.setBool('serenityHapticEnabled', _serenityHapticEnabled);
+    await prefs.setString('dhikrTapEffectStyle', _dhikrTapEffectStyle);
+    await prefs.setString('dhikrEntranceStyle', _dhikrEntranceStyle);
+    await prefs.setBool('fridayKahfEnabled', _fridayKahfEnabled);
+    await prefs.setInt('fridayKahfHour', _fridayKahfTime.hour);
+    await prefs.setInt('fridayKahfMinute', _fridayKahfTime.minute);
+    await prefs.setBool('fridaySalawatEnabled', _fridaySalawatEnabled);
+    await prefs.setInt('fridaySalawatHour', _fridaySalawatTime.hour);
+    await prefs.setInt('fridaySalawatMinute', _fridaySalawatTime.minute);
+    await prefs.setBool('qiyamEnabled', _qiyamEnabled);
+    await prefs.setInt('qiyamHour', _qiyamTime.hour);
+    await prefs.setInt('qiyamMinute', _qiyamTime.minute);
     NotificationService.scheduleRescheduleDebounced(force: true);
   }
 
@@ -2922,13 +2927,10 @@ class _NotificationTabState extends State<NotificationTab> {
     required TimeOfDay current,
     required ValueChanged<TimeOfDay> onPicked,
   }) async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: current,
-    );
+    final picked = await showTimePicker(context: context, initialTime: current);
     if (picked == null || !mounted) return;
     setState(() => onPicked(picked));
-    await _saveSerenityAndExtraPrefs();
+    await _saveEffectsAndExtraPrefs();
   }
 
   IconData _previewIconForShapeName(String name) {
@@ -2950,6 +2952,7 @@ class _NotificationTabState extends State<NotificationTab> {
     required String text,
     required NotificationConfigState cfg,
     required Color accent,
+    required bool isDark,
   }) {
     final Color surf = Color(cfg.templateColorValue);
     final Color ink = Color(cfg.textColorValue);
@@ -2957,9 +2960,12 @@ class _NotificationTabState extends State<NotificationTab> {
     final Color iconInk =
         iconBg.computeLuminance() > 0.55 ? const Color(0xFF0F172A) : Colors.white;
     final int idx = cfg.shapeIndex.clamp(0, 4);
+    final Color softGoldBorder = const Color(0xFFD4AF37).withOpacity(isDark ? 0.48 : 0.62);
+    final Color softShadow =
+        isDark ? Colors.black.withOpacity(0.32) : const Color(0xFFD4AF37).withOpacity(0.18);
     final double borderW = cfg.borderLineStyle == 2
-        ? 2.6
-        : (cfg.borderLineStyle == 1 ? 2.0 : (cfg.notifDecoration ? 1.8 : 1.1));
+        ? 2.2
+        : (cfg.borderLineStyle == 1 ? 1.8 : 1.2);
     final BorderRadius radius = switch (idx) {
       0 => BorderRadius.circular(999),
       1 => BorderRadius.circular(18),
@@ -2975,36 +2981,26 @@ class _NotificationTabState extends State<NotificationTab> {
       height: 1.45,
     );
     final Widget iconWidget = Container(
-      width: 32,
-      height: 32,
+      width: 30,
+      height: 30,
       decoration: BoxDecoration(
         color: iconBg,
         shape: idx == 2 ? BoxShape.rectangle : BoxShape.circle,
         borderRadius: idx == 2 ? BorderRadius.circular(8) : null,
       ),
-      child: Icon(
-        _previewIconForShapeName(cfg.iconShapeName),
-        size: 18,
-        color: iconInk,
-      ),
+      child: Icon(_previewIconForShapeName(cfg.iconShapeName), size: 17, color: iconInk),
     );
 
     if (idx == 3) {
       return Container(
-        width: 162,
-        height: 162,
+        width: 158,
+        height: 158,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: surf,
           shape: BoxShape.circle,
-          border: Border.all(color: accent, width: borderW),
-          boxShadow: [
-            BoxShadow(
-              color: accent.withOpacity(0.28),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          border: Border.all(color: isDark ? accent : softGoldBorder, width: borderW),
+          boxShadow: [BoxShadow(color: softShadow, blurRadius: 12, offset: const Offset(0, 3))],
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -3018,19 +3014,13 @@ class _NotificationTabState extends State<NotificationTab> {
     }
 
     final Widget baseCard = Container(
-      constraints: const BoxConstraints(maxWidth: 280),
+      constraints: const BoxConstraints(maxWidth: 275),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
         color: surf,
         borderRadius: radius,
-        border: Border.all(color: accent, width: borderW),
-        boxShadow: [
-          BoxShadow(
-            color: accent.withOpacity(cfg.notifDecoration ? 0.28 : 0.14),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: isDark ? accent : softGoldBorder, width: borderW),
+        boxShadow: [BoxShadow(color: softShadow, blurRadius: 12, offset: const Offset(0, 3))],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -3038,13 +3028,7 @@ class _NotificationTabState extends State<NotificationTab> {
           iconWidget,
           const SizedBox(width: 10),
           Flexible(
-            child: Text(
-              text,
-              textAlign: TextAlign.right,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: textStyle,
-            ),
+            child: Text(text, textAlign: TextAlign.right, maxLines: 3, overflow: TextOverflow.ellipsis, style: textStyle),
           ),
         ],
       ),
@@ -3056,24 +3040,16 @@ class _NotificationTabState extends State<NotificationTab> {
         children: [
           Container(width: 8, height: 4, decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(99))),
           Container(
-            width: 2.5,
-            height: 22,
+            width: 2.2,
+            height: 20,
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [accent, iconBg],
-              ),
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [accent, iconBg]),
             ),
           ),
           Container(
-            width: 9,
-            height: 9,
-            decoration: BoxDecoration(
-              color: iconBg,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 1.2),
-            ),
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.1)),
           ),
           baseCard,
         ],
@@ -3082,7 +3058,39 @@ class _NotificationTabState extends State<NotificationTab> {
     return baseCard;
   }
 
-  Future<void> _showCoinBurstPreviewDialog() async {
+  Widget _applyPreviewEntrance({
+    required Widget child,
+    required String style,
+    required int tick,
+  }) {
+    if (style == 'none') return child;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('ent_${style}_$tick'),
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: Duration(milliseconds: style == 'swing_gentle' ? 1100 : (style == 'bounce' ? 580 : 420)),
+      curve: style == 'bounce' ? Curves.bounceOut : Curves.easeOutCubic,
+      builder: (context, t, inner) {
+        switch (style) {
+          case 'bounce':
+            return Opacity(opacity: t.clamp(0.0, 1.0), child: Transform.translate(offset: Offset(0, -48.0 * (1.0 - t)), child: inner));
+          case 'slide_side':
+            return Opacity(opacity: t.clamp(0.0, 1.0), child: Transform.translate(offset: Offset(90.0 * (1.0 - t), 0), child: inner));
+          case 'zoom_soft':
+            return Opacity(opacity: t.clamp(0.0, 1.0), child: Transform.scale(scale: 0.80 + 0.20 * t, child: inner));
+          case 'rise_calm':
+            return Opacity(opacity: t.clamp(0.0, 1.0), child: Transform.translate(offset: Offset(0, 34.0 * (1.0 - t)), child: inner));
+          case 'swing_gentle':
+            final angle = math.sin(t * math.pi * 3.5) * (1.0 - t) * 0.065;
+            return Transform.rotate(angle: angle, alignment: Alignment.topCenter, child: inner);
+          default:
+            return inner ?? child;
+        }
+      },
+      child: child,
+    );
+  }
+
+  Future<void> _showIsolatedEffectsPreviewDialog({String? overrideTapStyle, String? overrideEntranceStyle}) async {
     const List<String> samples = <String>[
       'اللهم صلّ وسلّم وبارك على نبينا محمد ﷺ',
       'سبحان الله وبحمده، سبحان الله العظيم',
@@ -3091,35 +3099,32 @@ class _NotificationTabState extends State<NotificationTab> {
       'رضيت بالله رباً، وبالإسلام ديناً، وبمحمد ﷺ نبياً',
     ];
     int idx = 0;
-    bool bursting = false;
+    bool isAnimating = false;
     int burstKey = 0;
+    int entranceTick = 0;
     final NotificationConfigState cfg = widget.config;
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final Color accent = _resolveAccentColor(cfg.colorName, isDark);
+    final String activeTapStyle = overrideTapStyle ?? _dhikrTapEffectStyle;
+    final String activeEntrance = overrideEntranceStyle ?? _dhikrEntranceStyle;
 
     await showDialog<void>(
       context: context,
-      barrierColor: Colors.black.withOpacity(0.42),
+      barrierDismissible: true,
+      barrierColor: Colors.black.withOpacity(0.28),
       builder: (dlgCtx) {
         return StatefulBuilder(
           builder: (ctx, setDlgState) {
             final String text = samples[idx % samples.length];
-            final SerenityDhikrMeta meta =
-                NotificationService.classifySerenityDhikr(text);
+            final bool salawat = _isSalawatText(text);
 
-            void triggerTapBurst() {
-              if (bursting) return;
+            void triggerBurst() {
+              if (isAnimating) return;
               if (_serenityHapticEnabled) {
-                HapticFeedback.selectionClick();
-              }
-              if (!_serenityMotionEnabled) {
-                setDlgState(() {
-                  idx = (idx + 1) % samples.length;
-                });
-                return;
+                HapticFeedback.mediumImpact(); // تأكيد ملموس VIBRATE-1
               }
               setDlgState(() {
-                bursting = true;
+                isAnimating = true;
                 burstKey++;
               });
             }
@@ -3129,91 +3134,126 @@ class _NotificationTabState extends State<NotificationTab> {
               child: Dialog(
                 backgroundColor: Colors.transparent,
                 elevation: 0,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'انقر على بطاقتك كما في الإشعار تماماً',
-                      style: _font(12.5, weight: FontWeight.bold, color: Colors.white),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 220,
-                      width: 290,
-                      child: Stack(
-                        alignment: Alignment.center,
+                insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF0F172A).withOpacity(0.78)
+                            : Colors.white.withOpacity(0.84),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: const Color(0xFFD4AF37).withOpacity(isDark ? 0.45 : 0.62),
+                          width: 1.4,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: isDark
+                                ? Colors.black.withOpacity(0.28)
+                                : const Color(0xFFD4AF37).withOpacity(0.14),
+                            blurRadius: 18,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (!bursting)
-                            GestureDetector(
-                              onTap: triggerTapBurst,
-                              child: _buildStyledPreviewShapeCard(
-                                text: text,
-                                cfg: cfg,
-                                accent: accent,
-                              ),
-                            )
-                          else
-                            GoldCoinBurstWidget(
-                              key: ValueKey('prev_coin_$burstKey'),
-                              meta: meta,
-                              width: 280,
-                              height: 220,
-                              onCompleted: () {
-                                if (!dlgCtx.mounted) return;
-                                setDlgState(() {
-                                  bursting = false;
-                                  idx = (idx + 1) % samples.length;
-                                });
-                              },
+                          Text(
+                            salawat ? 'معاينة معزولة • الصلاة على النبي (1 ← 10)' : 'معاينة معزولة على شكل إشعارك',
+                            style: _font(12.5, weight: FontWeight.bold, color: isDark ? Colors.white : const Color(0xFF1E293B)),
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            height: 215,
+                            width: double.infinity,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                if (!isAnimating)
+                                  GestureDetector(
+                                    onTap: triggerBurst,
+                                    child: _applyPreviewEntrance(
+                                      style: activeEntrance,
+                                      tick: entranceTick,
+                                      child: _buildStyledPreviewShapeCard(
+                                        text: text,
+                                        cfg: cfg,
+                                        accent: accent,
+                                        isDark: isDark,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  _DhikrEffectBurstWidget(
+                                    key: ValueKey('dlg_burst_$burstKey'),
+                                    styleKey: activeTapStyle,
+                                    isSalawat: salawat,
+                                    width: 260,
+                                    height: 205,
+                                    onCompleted: () {
+                                      if (!dlgCtx.mounted) return;
+                                      setDlgState(() {
+                                        isAnimating = false;
+                                        idx = (idx + 1) % samples.length;
+                                        entranceTick++;
+                                      });
+                                    },
+                                  ),
+                              ],
                             ),
+                          ),
+                          const SizedBox(height: 8),
+                          // تعطيل الأزرار الخلفية أثناء تشغيل الحركة لمنع التداخل البصري
+                          IgnorePointer(
+                            ignoring: isAnimating,
+                            child: AnimatedOpacity(
+                              duration: const Duration(milliseconds: 180),
+                              opacity: isAnimating ? 0.42 : 1.0,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: accent,
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                    ),
+                                    onPressed: isAnimating ? null : triggerBurst,
+                                    child: Text(
+                                      salawat ? 'معاينة ×10' : 'تشغيل النقر',
+                                      style: _font(12, weight: FontWeight.bold, color: Colors.white),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  OutlinedButton(
+                                    onPressed: isAnimating
+                                        ? null
+                                        : () {
+                                            setDlgState(() {
+                                              idx = (idx + 1) % samples.length;
+                                              entranceTick++;
+                                            });
+                                          },
+                                    child: Text('الذكر التالي', style: _font(12, weight: FontWeight.bold, color: isDark ? Colors.white : const Color(0xFF334155))),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  TextButton(
+                                    onPressed: isAnimating ? null : () => Navigator.of(dlgCtx).pop(),
+                                    child: Text('إغلاق', style: _font(12, weight: FontWeight.bold, color: isDark ? Colors.white70 : const Color(0xFF64748B))),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: accent,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: triggerTapBurst,
-                          child: Text(
-                            meta.coinCount >= 10
-                                ? 'جرّب (10 عملات)'
-                                : 'جرّب الحركة',
-                            style: _font(12.5, weight: FontWeight.bold, color: Colors.white),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: Colors.black.withOpacity(0.35),
-                            side: const BorderSide(color: Colors.white54),
-                          ),
-                          onPressed: () {
-                            setDlgState(() {
-                              bursting = false;
-                              idx = (idx + 1) % samples.length;
-                            });
-                          },
-                          child: Text(
-                            'التالي',
-                            style: _font(12.5, weight: FontWeight.bold, color: Colors.white),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        TextButton(
-                          onPressed: () => Navigator.of(dlgCtx).pop(),
-                          child: Text(
-                            'إغلاق',
-                            style: _font(12.5, weight: FontWeight.bold, color: Colors.white70),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
               ),
             );
@@ -3223,7 +3263,7 @@ class _NotificationTabState extends State<NotificationTab> {
     );
   }
 
-  Widget _buildSerenityAndSchedulesCard({
+  Widget _buildEffectsAndSchedulesCard({
     required Color cardBg,
     required Color accent,
     required bool isDark,
@@ -3231,14 +3271,25 @@ class _NotificationTabState extends State<NotificationTab> {
     required Color subText,
     required Color onAccent,
   }) {
+    final Color goldSoft = const Color(0xFFD4AF37).withOpacity(isDark ? 0.42 : 0.55);
     final Color softBoxBg =
-        isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.035);
+        isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.028);
+
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: _themedSectionDecoration(
-        cardBg: cardBg,
-        accent: accent,
-        isDark: isDark,
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: goldSoft, width: 1.3),
+        boxShadow: [
+          BoxShadow(
+            color: isDark
+                ? Colors.black.withOpacity(0.22)
+                : const Color(0xFFD4AF37).withOpacity(0.11),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3249,7 +3300,7 @@ class _NotificationTabState extends State<NotificationTab> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'حركة النقر على الإشعار وتذكيرات الجمعة والقيام',
+                  'تأثيرات الظهور والنقر وتذكيرات الجمعة والقيام',
                   style: _font(14.5, weight: FontWeight.bold, color: textPrimary),
                 ),
               ),
@@ -3257,60 +3308,144 @@ class _NotificationTabState extends State<NotificationTab> {
           ),
           const SizedBox(height: 4),
           Text(
-            'مرتبطة مباشرةً بأشكالك الخمسة وألوانك ونصك دون أي نصوص إضافية تحت الذكر.',
-            style: _font(12, color: subText, height: 1.4),
+            'متوقفة افتراضياً — فعّل ما يعجبك فقط، وتُسجّل الصلاة على النبي ﷺ كصلاة واحدة مع أثر بصري ×10 تلقائياً فوق أي شكل.',
+            style: _font(11.5, color: subText, height: 1.4),
           ),
           const SizedBox(height: 8),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             activeColor: accent,
-            title: Text(
-              'حركة العملات الذهبية عند النقر',
-              style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
-            ),
-            subtitle: Text(
-              'عند النقر يختفي الإشعار فوراً وتنطلق عملة ذهبية لامعة — و10 عملات عند الصلاة على النبي ﷺ.',
-              style: _font(11.5, color: subText),
-            ),
+            title: Text('تفعيل تأثير النقر فوق الإشعار', style: _font(13.5, weight: FontWeight.bold, color: textPrimary)),
+            subtitle: Text('عند النقر يختفي الإشعار ويظهر الأثر الذي اخترته بالأسفل.', style: _font(11.5, color: subText)),
             value: _serenityMotionEnabled,
             onChanged: (val) async {
               setState(() => _serenityMotionEnabled = val);
-              await _saveSerenityAndExtraPrefs();
+              await _saveEffectsAndExtraPrefs();
             },
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             activeColor: accent,
-            title: Text(
-              'لمسة اهتزاز خفيفة عند النقر',
-              style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
-            ),
-            subtitle: Text(
-              'نبضة واحدة ناعمة غير مزعجة لحظة إغلاق الذكر.',
-              style: _font(11.5, color: subText),
-            ),
+            title: Text('تأكيد لمسي خفيف (VIBRATE-1)', style: _font(13.5, weight: FontWeight.bold, color: textPrimary)),
+            subtitle: Text('ذبذبة قصيرة جداً (~190ms) تعطي إحساس إتمام ملموس.', style: _font(11.5, color: subText)),
             value: _serenityHapticEnabled,
             onChanged: (val) async {
               setState(() => _serenityHapticEnabled = val);
-              await _saveSerenityAndExtraPrefs();
+              await _saveEffectsAndExtraPrefs();
             },
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
+          Text('شكل تأثير النقر (9 خيارات):', style: _font(13, weight: FontWeight.bold, color: textPrimary)),
+          const SizedBox(height: 8),
+          GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 1.18,
+            children: _tapEffectOptions.map((opt) {
+              final String key = opt['key'] as String;
+              final String label = opt['label'] as String;
+              final IconData icon = opt['icon'] as IconData;
+              final bool selected = _dhikrTapEffectStyle == key;
+              return InkWell(
+                borderRadius: BorderRadius.circular(13),
+                onTap: () async {
+                  setState(() => _dhikrTapEffectStyle = key);
+                  await _saveEffectsAndExtraPrefs();
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: selected ? accent.withOpacity(isDark ? 0.22 : 0.12) : softBoxBg,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: selected ? const Color(0xFFD4AF37) : (isDark ? Colors.white12 : Colors.black12),
+                      width: selected ? 1.8 : 1.0,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 22, color: selected ? const Color(0xFFD4AF37) : accent),
+                      const SizedBox(height: 5),
+                      Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: _font(10.8, weight: selected ? FontWeight.bold : FontWeight.normal, color: textPrimary, height: 1.15),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 12),
+          Text('حركة ظهور الإشعار (منفصلة عن النقر):', style: _font(13, weight: FontWeight.bold, color: textPrimary)),
+          const SizedBox(height: 8),
+          GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 1.25,
+            children: _entranceEffectOptions.map((opt) {
+              final String key = opt['key'] as String;
+              final String label = opt['label'] as String;
+              final IconData icon = opt['icon'] as IconData;
+              final bool selected = _dhikrEntranceStyle == key;
+              return InkWell(
+                borderRadius: BorderRadius.circular(13),
+                onTap: () async {
+                  setState(() => _dhikrEntranceStyle = key);
+                  await _saveEffectsAndExtraPrefs();
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: selected ? accent.withOpacity(isDark ? 0.22 : 0.12) : softBoxBg,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: selected ? const Color(0xFFD4AF37) : (isDark ? Colors.white12 : Colors.black12),
+                      width: selected ? 1.8 : 1.0,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 20, color: selected ? const Color(0xFFD4AF37) : accent),
+                      const SizedBox(height: 4),
+                      Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: _font(10.8, weight: selected ? FontWeight.bold : FontWeight.normal, color: textPrimary, height: 1.15),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 10),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
               backgroundColor: accent,
               foregroundColor: onAccent,
+              elevation: 0,
               padding: const EdgeInsets.symmetric(vertical: 11),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
-            onPressed: _showCoinBurstPreviewDialog,
-            icon: Icon(Icons.visibility_rounded, size: 18, color: onAccent),
-            label: Text(
-              'معاينة الحركة على شكل إشعارك',
-              style: _font(13, weight: FontWeight.bold, color: onAccent),
-            ),
+            onPressed: () => _showIsolatedEffectsPreviewDialog(),
+            icon: Icon(Icons.play_arrow_rounded, size: 20, color: onAccent),
+            label: Text('معاينة سريعة فوق البطاقة', style: _font(13, weight: FontWeight.bold, color: onAccent)),
           ),
           const SizedBox(height: 14),
           Container(
@@ -3318,7 +3453,7 @@ class _NotificationTabState extends State<NotificationTab> {
             decoration: BoxDecoration(
               color: softBoxBg,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: accent.withOpacity(0.24)),
+              border: Border.all(color: goldSoft.withOpacity(0.5)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3326,34 +3461,20 @@ class _NotificationTabState extends State<NotificationTab> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   activeColor: accent,
-                  title: Text(
-                    'ورد الجمعة • سورة الكهف',
-                    style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
-                  ),
-                  subtitle: Text(
-                    'الوقت الافتراضي 8:00 ص — اختر الوقت الذي يناسبك.',
-                    style: _font(11.5, color: subText),
-                  ),
+                  title: Text('ورد الجمعة • سورة الكهف', style: _font(13.5, weight: FontWeight.bold, color: textPrimary)),
+                  subtitle: Text('الوقت الافتراضي 8:00 ص — اختر الوقت الذي يناسبك.', style: _font(11.5, color: subText)),
                   value: _fridayKahfEnabled,
                   onChanged: (val) async {
                     setState(() => _fridayKahfEnabled = val);
-                    await _saveSerenityAndExtraPrefs();
+                    await _saveEffectsAndExtraPrefs();
                   },
                 ),
                 Align(
                   alignment: Alignment.centerRight,
                   child: OutlinedButton.icon(
-                    onPressed: _fridayKahfEnabled
-                        ? () => _pickExtraScheduleTime(
-                              current: _fridayKahfTime,
-                              onPicked: (t) => _fridayKahfTime = t,
-                            )
-                        : null,
+                    onPressed: _fridayKahfEnabled ? () => _pickExtraScheduleTime(current: _fridayKahfTime, onPicked: (t) => _fridayKahfTime = t) : null,
                     icon: Icon(Icons.schedule_rounded, size: 17, color: accent),
-                    label: Text(
-                      'وقت العرض: ${_formatExtraArabicTime(_fridayKahfTime)}',
-                      style: _font(12.5, weight: FontWeight.bold, color: textPrimary),
-                    ),
+                    label: Text('وقت العرض: ${_formatExtraArabicTime(_fridayKahfTime)}', style: _font(12.5, weight: FontWeight.bold, color: textPrimary)),
                   ),
                 ),
               ],
@@ -3365,7 +3486,7 @@ class _NotificationTabState extends State<NotificationTab> {
             decoration: BoxDecoration(
               color: softBoxBg,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: accent.withOpacity(0.24)),
+              border: Border.all(color: goldSoft.withOpacity(0.5)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3373,34 +3494,20 @@ class _NotificationTabState extends State<NotificationTab> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   activeColor: accent,
-                  title: Text(
-                    'ساعة الجمعة • الصلاة على النبي ﷺ',
-                    style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
-                  ),
-                  subtitle: Text(
-                    'تذكير واحد عند بداية الوقت (الافتراضي 4:00 م) + تذكير لطيف قبل أذان المغرب بـ 25 دقيقة دون تكرار مزعج.',
-                    style: _font(11.5, color: subText, height: 1.35),
-                  ),
+                  title: Text('ساعة الجمعة • الصلاة على النبي ﷺ', style: _font(13.5, weight: FontWeight.bold, color: textPrimary)),
+                  subtitle: Text('تذكير عند بداية الوقت (الافتراضي 4:00 م) + تذكير لطيف قبل المغرب بـ 25 دقيقة.', style: _font(11.5, color: subText, height: 1.35)),
                   value: _fridaySalawatEnabled,
                   onChanged: (val) async {
                     setState(() => _fridaySalawatEnabled = val);
-                    await _saveSerenityAndExtraPrefs();
+                    await _saveEffectsAndExtraPrefs();
                   },
                 ),
                 Align(
                   alignment: Alignment.centerRight,
                   child: OutlinedButton.icon(
-                    onPressed: _fridaySalawatEnabled
-                        ? () => _pickExtraScheduleTime(
-                              current: _fridaySalawatTime,
-                              onPicked: (t) => _fridaySalawatTime = t,
-                            )
-                        : null,
+                    onPressed: _fridaySalawatEnabled ? () => _pickExtraScheduleTime(current: _fridaySalawatTime, onPicked: (t) => _fridaySalawatTime = t) : null,
                     icon: Icon(Icons.schedule_rounded, size: 17, color: accent),
-                    label: Text(
-                      'وقت البداية: ${_formatExtraArabicTime(_fridaySalawatTime)}',
-                      style: _font(12.5, weight: FontWeight.bold, color: textPrimary),
-                    ),
+                    label: Text('وقت البداية: ${_formatExtraArabicTime(_fridaySalawatTime)}', style: _font(12.5, weight: FontWeight.bold, color: textPrimary)),
                   ),
                 ),
               ],
@@ -3412,7 +3519,7 @@ class _NotificationTabState extends State<NotificationTab> {
             decoration: BoxDecoration(
               color: softBoxBg,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: accent.withOpacity(0.24)),
+              border: Border.all(color: goldSoft.withOpacity(0.5)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3420,34 +3527,20 @@ class _NotificationTabState extends State<NotificationTab> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   activeColor: accent,
-                  title: Text(
-                    'تذكير قيام الليل اليومي (صامت)',
-                    style: _font(13.5, weight: FontWeight.bold, color: textPrimary),
-                  ),
-                  subtitle: Text(
-                    'إشعار في القائمة المنسدلة + إشعار خارجي عائم بنفس شكل بطاقتك إذا كان الهاتف بيدك — بدون صوت أو اهتزاز.',
-                    style: _font(11.5, color: subText, height: 1.35),
-                  ),
+                  title: Text('تذكير قيام الليل اليومي (صامت)', style: _font(13.5, weight: FontWeight.bold, color: textPrimary)),
+                  subtitle: Text('إشعار صامت في القائمة المنسدلة + عائم بنفس شكل بطاقتك إذا كان الهاتف بيدك.', style: _font(11.5, color: subText, height: 1.35)),
                   value: _qiyamEnabled,
                   onChanged: (val) async {
                     setState(() => _qiyamEnabled = val);
-                    await _saveSerenityAndExtraPrefs();
+                    await _saveEffectsAndExtraPrefs();
                   },
                 ),
                 Align(
                   alignment: Alignment.centerRight,
                   child: OutlinedButton.icon(
-                    onPressed: _qiyamEnabled
-                        ? () => _pickExtraScheduleTime(
-                              current: _qiyamTime,
-                              onPicked: (t) => _qiyamTime = t,
-                            )
-                        : null,
+                    onPressed: _qiyamEnabled ? () => _pickExtraScheduleTime(current: _qiyamTime, onPicked: (t) => _qiyamTime = t) : null,
                     icon: Icon(Icons.nights_stay_rounded, size: 17, color: accent),
-                    label: Text(
-                      'وقت التذكير: ${_formatExtraArabicTime(_qiyamTime)}',
-                      style: _font(12.5, weight: FontWeight.bold, color: textPrimary),
-                    ),
+                    label: Text('وقت التذكير: ${_formatExtraArabicTime(_qiyamTime)}', style: _font(12.5, weight: FontWeight.bold, color: textPrimary)),
                   ),
                 ),
               ],
@@ -3561,4 +3654,379 @@ class _NotificationTabState extends State<NotificationTab> {
       ),
     );
   }
+}
+
+
+class _DhikrEffectBurstWidget extends StatefulWidget {
+  final String styleKey;
+  final bool isSalawat;
+  final double width;
+  final double height;
+  final VoidCallback? onCompleted;
+
+  const _DhikrEffectBurstWidget({
+    super.key,
+    required this.styleKey,
+    required this.isSalawat,
+    this.width = 240,
+    this.height = 200,
+    this.onCompleted,
+  });
+
+  @override
+  State<_DhikrEffectBurstWidget> createState() => _DhikrEffectBurstWidgetState();
+}
+
+class _DhikrEffectBurstWidgetState extends State<_DhikrEffectBurstWidget>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: widget.isSalawat ? 1150 : 1020),
+    )..addStatusListener((st) {
+        if (st == AnimationStatus.completed) {
+          widget.onCompleted?.call();
+        }
+      });
+    _ctrl.forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: SizedBox(
+        width: widget.width,
+        height: widget.height,
+        child: AnimatedBuilder(
+          animation: _ctrl,
+          builder: (context, _) => CustomPaint(
+            painter: _DhikrEffectBurstPainter(
+              progress: Curves.easeOut.transform(_ctrl.value),
+              styleKey: widget.styleKey,
+              isSalawat: widget.isSalawat,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DhikrEffectBurstPainter extends CustomPainter {
+  final double progress;
+  final String styleKey;
+  final bool isSalawat;
+
+  static const List<double> _fanAngles = <double>[
+    -1.57, -1.28, -1.86, -0.98, -2.16,
+    -0.68, -2.46, -1.42, -1.72, -1.12,
+  ];
+  static const List<double> _fanSpeeds = <double>[
+    1.00, 0.90, 0.92, 0.84, 0.86,
+    0.76, 0.78, 0.68, 0.72, 0.80,
+  ];
+
+  const _DhikrEffectBurstPainter({
+    required this.progress,
+    required this.styleKey,
+    required this.isSalawat,
+  });
+
+  void _drawStar(Canvas canvas, Offset c, double outerR, int points, Color col, double op) {
+    if (op <= 0.02 || outerR <= 0.5) return;
+    final double innerR = outerR * (points >= 8 ? 0.42 : 0.30);
+    final Path path = Path();
+    final int total = points * 2;
+    for (int i = 0; i < total; i++) {
+      final double r = i.isEven ? outerR : innerR;
+      final double ang = i * (math.pi / points) - (math.pi / 2.0);
+      final Offset p = Offset(c.dx + math.cos(ang) * r, c.dy + math.sin(ang) * r);
+      if (i == 0) {
+        path.moveTo(p.dx, p.dy);
+      } else {
+        path.lineTo(p.dx, p.dy);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = col.withOpacity(op.clamp(0.0, 1.0)));
+  }
+
+  void _drawCoin(Canvas canvas, Offset c, double r, double spin, double op) {
+    final double a = op.clamp(0.0, 1.0);
+    if (a <= 0.02 || r <= 1.0) return;
+    final double scaleX = math.cos(spin).abs().clamp(0.18, 1.0);
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.drawCircle(
+      Offset.zero,
+      r * 1.75,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [const Color(0xFFFDE047).withOpacity(0.36 * a), const Color(0xFFFDE047).withOpacity(0)],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 1.75)),
+    );
+    canvas.scale(scaleX, 1.0);
+    canvas.drawCircle(
+      Offset.zero,
+      r,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFFFEF08A).withOpacity(a),
+            const Color(0xFFF59E0B).withOpacity(a),
+            const Color(0xFFB45309).withOpacity(a),
+          ],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: r)),
+    );
+    final double innerR = r * 0.76;
+    canvas.drawCircle(
+      Offset.zero,
+      innerR,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [const Color(0xFFFEF9C3).withOpacity(a), const Color(0xFFF59E0B).withOpacity(a)],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: innerR)),
+    );
+    _drawStar(canvas, Offset.zero, innerR * 0.50, 4, const Color(0xFFFEF08A), 0.9 * a);
+    canvas.restore();
+  }
+
+  void _drawCrescent(Canvas canvas, Offset c, double r, double op) {
+    final double a = op.clamp(0.0, 1.0);
+    if (a <= 0.02 || r <= 1.0) return;
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(-0.38);
+    final Path outer = Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r));
+    final Path cut = Path()..addOval(Rect.fromCircle(center: Offset(r * 0.36, -r * 0.14), radius: r * 0.80));
+    final Path moon = Path.combine(PathOperation.difference, outer, cut);
+    canvas.drawPath(moon, Paint()..color = const Color(0xFFFEF08A).withOpacity(a));
+    canvas.restore();
+  }
+
+  void _drawPearl(Canvas canvas, Offset c, double r, double op) {
+    final double a = op.clamp(0.0, 1.0);
+    if (a <= 0.02 || r <= 0.8) return;
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.32, -0.32),
+          colors: [
+            Colors.white.withOpacity(a),
+            const Color(0xFFE2E8F0).withOpacity(a),
+            const Color(0xFF94A3B8).withOpacity(0.88 * a),
+          ],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..color = const Color(0xFFD4AF37).withOpacity(0.45 * a),
+    );
+  }
+
+  void _drawPetal(Canvas canvas, Offset c, double r, double rot, Color col, double op) {
+    final double a = op.clamp(0.0, 1.0);
+    if (a <= 0.02 || r <= 1.0) return;
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(rot);
+    final Path p = Path()
+      ..moveTo(0, -r)
+      ..cubicTo(r * 0.72, -r * 0.4, r * 0.65, r * 0.7, 0, r)
+      ..cubicTo(-r * 0.65, r * 0.7, -r * 0.72, -r * 0.4, 0, -r)
+      ..close();
+    canvas.drawPath(p, Paint()..color = col.withOpacity(a));
+    canvas.restore();
+  }
+
+  void _drawHalo(Canvas canvas, Offset c, double r, Color col, double op) {
+    final double a = op.clamp(0.0, 1.0);
+    if (a <= 0.02 || r <= 1.0) return;
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..color = col.withOpacity(a),
+    );
+  }
+
+  void _drawPlusOne(Canvas canvas, Offset c, double size, double op) {
+    final double a = op.clamp(0.0, 1.0);
+    if (a <= 0.02) return;
+    final Rect rect = Rect.fromCenter(center: c, width: size * 2.1, height: size * 1.35);
+    final RRect rr = RRect.fromRectAndRadius(rect, Radius.circular(size * 0.7));
+    canvas.drawRRect(rr, Paint()..color = const Color(0xFFFEF9C3).withOpacity(0.94 * a));
+    canvas.drawRRect(
+      rr,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..color = const Color(0xFFD4AF37).withOpacity(0.85 * a),
+    );
+    final TextPainter tp = TextPainter(
+      text: TextSpan(
+        text: '+1',
+        style: TextStyle(fontSize: size * 0.82, fontWeight: FontWeight.bold, color: const Color(0xFF92400E).withOpacity(a)),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(c.dx - tp.width / 2, c.dy - tp.height / 2));
+  }
+
+  void _drawSingle(Canvas canvas, Offset c, double r, double spin, int idx, double op) {
+    switch (styleKey) {
+      case 'coins':
+        _drawCoin(canvas, c, r, spin, op);
+        break;
+      case 'stars':
+        _drawStar(canvas, c, r, idx.isEven ? 4 : 8, idx.isEven ? const Color(0xFFFEF08A) : Colors.white, op);
+        break;
+      case 'crescents':
+        _drawCrescent(canvas, c, r * 0.95, op);
+        break;
+      case 'tasbih':
+        _drawPearl(canvas, c, r * 0.72, op);
+        break;
+      case 'dust':
+        _drawStar(canvas, c, r * 0.56, 4, idx.isEven ? const Color(0xFFFEF08A) : Colors.white, op);
+        break;
+      case 'petals':
+        _drawPetal(canvas, c, r * 0.90, spin * 0.5 + idx * 0.6, idx.isEven ? const Color(0xFFFDF2F8) : const Color(0xFF6EE7B7), op);
+        break;
+      case 'halos':
+        _drawHalo(canvas, c, r * 0.85, idx.isEven ? const Color(0xFFFDE68A) : const Color(0xFF5EEAD4), op);
+        break;
+      case 'plus_one':
+        _drawPlusOne(canvas, c, r * 1.15, op);
+        break;
+      default:
+        if (idx.isEven) {
+          _drawCoin(canvas, c, r * 0.92, spin, op);
+        } else {
+          _drawStar(canvas, c, r * 0.82, 4, const Color(0xFFFEF08A), op);
+        }
+        break;
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double cx = size.width / 2.0;
+    final double baseY = size.height * 0.68;
+    final double t = progress.clamp(0.0, 1.0);
+    const double heroR = 16.5;
+
+    if (isSalawat) {
+      if (t < 0.18) {
+        final double p = t / 0.18;
+        final double ease = 1.0 - (1.0 - p) * (1.0 - p);
+        _drawSingle(canvas, Offset(cx, baseY - 22.0 * ease), heroR * (0.55 + 0.58 * ease), p * 3.0, 0, 1.0);
+      } else {
+        final double bp = ((t - 0.18) / 0.82).clamp(0.0, 1.0);
+        final double originY = baseY - 22.0;
+        final double fade = bp < 0.58 ? 1.0 : (1.0 - (bp - 0.58) / 0.42);
+        final double easeOut = 1.0 - (1.0 - bp) * (1.0 - bp);
+        for (int i = 0; i < 10; i++) {
+          final double ang = _fanAngles[i];
+          final double spd = _fanSpeeds[i];
+          final double dist = 80.0 * spd * easeOut;
+          final Offset pos = Offset(
+            cx + math.cos(ang) * dist * 1.06,
+            originY + math.sin(ang) * dist * 0.90 + (36.0 * bp * bp),
+          );
+          _drawSingle(canvas, pos, (9.2 + (i % 3) * 1.1) * (1.0 - bp * 0.22), bp * 6.0 + i * 0.5, i, fade);
+        }
+        final double badgeA = bp < 0.22 ? bp / 0.22 : (1.0 - (bp - 0.22) / 0.78);
+        final double badgeY = originY - (52.0 * easeOut) - 10.0;
+        final RRect rr = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(cx, badgeY), width: 44, height: 24),
+          const Radius.circular(12),
+        );
+        canvas.drawRRect(rr, Paint()..color = const Color(0xFF0F172A).withOpacity(0.74 * badgeA));
+        canvas.drawRRect(
+          rr,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.3
+            ..color = const Color(0xFFD4AF37).withOpacity(0.92 * badgeA),
+        );
+        final TextPainter tp = TextPainter(
+          text: TextSpan(
+            text: '×10',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: const Color(0xFFFEF08A).withOpacity(badgeA)),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, Offset(cx - tp.width / 2, badgeY - tp.height / 2));
+      }
+      return;
+    }
+
+    final double riseEase = 1.0 - (1.0 - t) * (1.0 - t);
+    if (styleKey == 'halos') {
+      for (int i = 0; i < 3; i++) {
+        final double local = ((t - i * 0.14) / 0.72).clamp(0.0, 1.0);
+        if (local > 0) {
+          _drawHalo(canvas, Offset(cx, baseY - 30.0 * local), 16.0 + 46.0 * local, i.isEven ? const Color(0xFFD4AF37) : const Color(0xFF5EEAD4), (1.0 - local) * 0.85);
+        }
+      }
+    } else if (styleKey == 'dust') {
+      final double fade = t < 0.45 ? 1.0 : (1.0 - (t - 0.45) / 0.55);
+      for (int i = 0; i < 12; i++) {
+        final double ang = i * (2.0 * math.pi / 12.0);
+        final double dist = (12.0 + 54.0 * riseEase * (0.7 + (i % 3) * 0.15));
+        _drawStar(canvas, Offset(cx + math.cos(ang) * dist, baseY - 28.0 * riseEase + math.sin(ang) * dist * 0.6), 4.2 + (i % 2) * 1.4, 4, i.isEven ? const Color(0xFFFEF08A) : Colors.white, fade * 0.88);
+      }
+    } else if (styleKey == 'tasbih') {
+      final double fade = t < 0.55 ? 1.0 : (1.0 - (t - 0.55) / 0.45);
+      final double orbit = t < 0.45 ? (t / 0.45) : (1.0 - (t - 0.45) * 0.35);
+      for (int i = 0; i < 7; i++) {
+        final double ang = i * (2.0 * math.pi / 7.0) + t * 1.1;
+        final double dist = 34.0 * orbit;
+        _drawPearl(canvas, Offset(cx + math.cos(ang) * dist, baseY - 26.0 * riseEase + math.sin(ang) * dist * 0.72), 5.8, fade);
+      }
+    } else if (styleKey == 'plus_one') {
+      final double fade = t < 0.45 ? 1.0 : (1.0 - (t - 0.45) / 0.55);
+      _drawPlusOne(canvas, Offset(cx, baseY - 50.0 * riseEase), 14.0, fade);
+    } else {
+      if (t < 0.48) {
+        final double p = t / 0.48;
+        final double ease = 1.0 - (1.0 - p) * (1.0 - p);
+        _drawSingle(canvas, Offset(cx, baseY - 48.0 * ease), heroR * (0.58 + 0.46 * ease), p * 6.0, 0, 1.0);
+      } else {
+        final double bp = ((t - 0.48) / 0.52).clamp(0.0, 1.0);
+        final double y0 = baseY - 48.0;
+        final double fade = (1.0 - bp * bp).clamp(0.0, 1.0);
+        for (int i = 0; i < 7; i++) {
+          final double ang = i * (2.0 * math.pi / 7.0);
+          final double dist = 10.0 + 50.0 * (1.0 - (1.0 - bp) * (1.0 - bp));
+          _drawSingle(canvas, Offset(cx + math.cos(ang) * dist, y0 + math.sin(ang) * dist - 8.0 * bp), 7.6, bp * 4.5 + i, i + 1, fade);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DhikrEffectBurstPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.styleKey != styleKey || oldDelegate.isSalawat != isSalawat;
 }
