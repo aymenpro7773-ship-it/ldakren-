@@ -1796,8 +1796,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 decrementWird(appContext, bodyView, countdownRing, countdownLabel)
             } else if (sectionKey.equals("qiyam", ignoreCase = true)) {
                 val tapPrefs = appContext.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-                val motionOn = readPrefBoolSafe(tapPrefs, PREF_MOTION_ENABLED, true)
-                val hapticOn = readPrefBoolSafe(tapPrefs, PREF_HAPTIC_ENABLED, true)
+                val motionOn = readPrefBoolSafe(tapPrefs, PREF_MOTION_ENABLED, false)
+                val hapticOn = readPrefBoolSafe(tapPrefs, PREF_HAPTIC_ENABLED, false)
                 val tapStyle = readPrefStringSafe(tapPrefs, PREF_TAP_STYLE, "auto")
                 val loc = IntArray(2)
                 card.getLocationOnScreen(loc)
@@ -1807,12 +1807,24 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 hideBannerOverlay()
                 if (motionOn) showEffectBurstOverlay(appContext, cx, cy, "$title $body", tapStyle)
             } else if (sectionKey.isNotEmpty()) {
+                // نفّذ تأثير النقر أيضاً للإشعارات المرتبطة بقسم؛ كان هذا المسار
+                // يتجاوز التأثير بالكامل بمجرد وجود sectionKey.
+                val tapPrefs = appContext.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                val motionOn = readPrefBoolSafe(tapPrefs, PREF_MOTION_ENABLED, false)
+                val hapticOn = readPrefBoolSafe(tapPrefs, PREF_HAPTIC_ENABLED, false)
+                val tapStyle = readPrefStringSafe(tapPrefs, PREF_TAP_STYLE, "auto")
+                val loc = IntArray(2)
+                card.getLocationOnScreen(loc)
+                val cx = loc[0] + card.width / 2
+                val cy = loc[1] + card.height / 2
+                if (hapticOn) triggerLightConfirmVibration(appContext, card)
+                if (motionOn) showEffectBurstOverlay(appContext, cx, cy, "$title $body", tapStyle)
                 openSection(appContext, sectionKey)
                 hideBannerOverlay()
             } else {
                 val tapPrefs = appContext.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-                val motionOn = readPrefBoolSafe(tapPrefs, PREF_MOTION_ENABLED, true)
-                val hapticOn = readPrefBoolSafe(tapPrefs, PREF_HAPTIC_ENABLED, true)
+                val motionOn = readPrefBoolSafe(tapPrefs, PREF_MOTION_ENABLED, false)
+                val hapticOn = readPrefBoolSafe(tapPrefs, PREF_HAPTIC_ENABLED, false)
                 val tapStyle = readPrefStringSafe(tapPrefs, PREF_TAP_STYLE, "auto")
                 val loc = IntArray(2)
                 card.getLocationOnScreen(loc)
