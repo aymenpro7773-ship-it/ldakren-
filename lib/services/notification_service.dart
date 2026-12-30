@@ -567,7 +567,7 @@ class AzkariSettingsConfig {
     this.wirdMinute = 0,
     this.wirdTargetCount = 100,
     this.wirdSnoozeMinutes = 60,
-    this.intervalMinutes = 10,
+    this.intervalMinutes = 15,
   });
 
   double get effectiveScale => computeBalancedAlertScale(cardScaleFactor);
@@ -723,7 +723,7 @@ class AzkariSettingsConfig {
       wirdSnoozeMinutes:
           _safeInt(wirdSnoozeMinutes ?? this.wirdSnoozeMinutes, 60, 15, 180),
       intervalMinutes:
-          _safeInt(intervalMinutes ?? this.intervalMinutes, 10, 1, 240),
+          _safeInt(intervalMinutes ?? this.intervalMinutes, 15, 1, 240),
     );
   }
 }
@@ -3083,7 +3083,7 @@ class NotificationService {
       wirdTargetCount: _safeInt(prefs.get('wirdTargetCount'), 100, 1, 10000),
       wirdSnoozeMinutes:
           _safeInt(prefs.get(_wirdSnoozeMinutesKey), 60, 15, 180),
-      intervalMinutes: _safeInt(prefs.get('intervalMinutes'), 10, 1, 240),
+      intervalMinutes: _safeInt(prefs.get('intervalMinutes'), 15, 1, 240),
     );
   }
 
