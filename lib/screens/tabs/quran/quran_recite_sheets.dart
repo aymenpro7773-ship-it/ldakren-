@@ -40,7 +40,9 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'اختر سورة لبدء التسميع أو التلقين',
+                      (_isMemTestMode && !_isReciteMode)
+                          ? 'ابحث واختر سورة لاختبار حفظك'
+                          : 'ابحث واختر سورة لبدء التسميع أو التلقين',
                       style: AppTheme.resolveFontStyle(
                         widget.fontFamily,
                         fontSize: 15,
@@ -94,15 +96,33 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                               '${_toArabicDigits(s.ayahsCount)} آية • صفحة ${_toArabicDigits(s.startPage)}',
                               style: TextStyle(fontSize: 11, color: sub),
                             ),
-                            trailing: const Icon(Icons.mic_rounded, color: teal, size: 20),
+                            trailing: Icon(
+                              (_isMemTestMode && !_isReciteMode)
+                                  ? Icons.visibility_off_rounded
+                                  : Icons.mic_rounded,
+                              color: teal,
+                              size: 20,
+                            ),
                             onTap: () async {
+                              final bool stayInMemTest =
+                                  _isMemTestMode && !_isReciteMode;
                               Navigator.pop(ctx);
                               _jumpToPage(s.startPage);
                               await _ensurePageLoaded(s.startPage);
-                              final ayahs = _pageMemoryCache[s.startPage];
-                              final target = _firstAyahOfSurahOnPage(ayahs, s.number);
-                              if (target != null && mounted) {
-                                await _startRecitingFromAyah(target);
+                              if (!mounted) return;
+                              if (stayInMemTest) {
+                                _applyState(() {
+                                  _reciteAyah = null;
+                                  _memTestRevealedAyahKeys.clear();
+                                  _selectedAyah = null;
+                                });
+                              } else {
+                                final ayahs = _pageMemoryCache[s.startPage];
+                                final target =
+                                    _firstAyahOfSurahOnPage(ayahs, s.number);
+                                if (target != null) {
+                                  await _startRecitingFromAyah(target);
+                                }
                               }
                             },
                           );
@@ -125,17 +145,67 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
     }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sheetBg = isDark ? const Color(0xFF141D1B) : Colors.white;
+    final cardBg = isDark ? const Color(0xFF1B2724) : const Color(0xFFF8FAFC);
+    final cardBorder = isDark ? Colors.white12 : const Color(0xFFE2E8F0);
     final ink = isDark ? const Color(0xFFEAF3F0) : const Color(0xFF182421);
     final sub = isDark ? Colors.white60 : const Color(0xFF5D6D69);
     const teal = Color(0xFF0F766E);
+    const gold = Color(0xFFD97706);
 
     final pageAyahs = _pageMemoryCache[_currentPage];
     final pageSurahs = _surahsOnPage(_currentPage, pageAyahs);
     int selectedSurahNum =
         startAyah?.surahNumber ?? _reciteAyah?.surahNumber ?? pageSurahs.first.number;
+    int activeTab = 0; // 0: البدء | 1: الأسلوب | 2: المحرك
     bool showAdvanced = false;
-
     bool settingsSheetOpen = true;
+
+    Widget buildSegmentedTab({
+      required int tabIdx,
+      required String label,
+      required IconData icon,
+      required StateSetter setSheetState,
+    }) {
+      final bool selected = activeTab == tabIdx;
+      return Expanded(
+        child: Material(
+          color: selected ? teal : Colors.transparent,
+          borderRadius: BorderRadius.circular(11),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(11),
+            onTap: () => setSheetState(() => activeTab = tabIdx),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 16,
+                    color: selected ? Colors.white : (isDark ? Colors.white70 : sub),
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.resolveFontStyle(
+                        widget.fontFamily,
+                        fontSize: 12.6,
+                        fontWeight: FontWeight.bold,
+                        color: selected ? Colors.white : (isDark ? Colors.white70 : ink),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -147,12 +217,17 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final maxH = MediaQuery.of(ctx).size.height * 0.84;
+            final maxH = MediaQuery.of(ctx).size.height * 0.86;
             final ayahReciter = _resolveAyahReciter();
-            final targetStartAyah = startAyah != null && startAyah.surahNumber == selectedSurahNum
-                ? startAyah
-                : _firstAyahOfSurahOnPage(pageAyahs, selectedSurahNum);
-            const gold = Color(0xFFD97706);
+            final targetStartAyah =
+                startAyah != null && startAyah.surahNumber == selectedSurahNum
+                    ? startAyah
+                    : _firstAyahOfSurahOnPage(pageAyahs, selectedSurahNum);
+            final bool offlineReady = _localAsrDownloaded && _reciteUseLocalAsr;
+            final bool hasResume = _reciteLastPage != null &&
+                _reciteLastAyahKey != null &&
+                _reciteLastSurahNum != null &&
+                _reciteLastAyahNum != null;
 
             return Directionality(
               textDirection: TextDirection.rtl,
@@ -164,1428 +239,1670 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Flexible(
-                        fit: FlexFit.loose,
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                        Center(
-                          child: Container(
-                            width: 40,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: sub.withOpacity(0.35),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
+                      // الرأس الثابت: شارة الميكروفون + العنوان + شارة النقاط الذهبية + إغلاق
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: teal.withOpacity(0.14),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Icon(Icons.mic_rounded, color: teal, size: 22),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'التسميع',
-                                style: AppTheme.resolveFontStyle(
-                                  widget.fontFamily,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.bold,
-                                  color: ink,
+                            Center(
+                              child: Container(
+                                width: 42,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: sub.withOpacity(0.35),
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
                               ),
                             ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: teal.withOpacity(0.16),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    Icons.mic_rounded,
+                                    color: teal,
+                                    size: 22,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'التسميع والتلقين',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 17.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: ink,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: gold.withOpacity(isDark ? 0.22 : 0.14),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Text(
+                                    '⭐ ${_toArabicDigits(_reciteTotalPoints)}',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 12.2,
+                                      fontWeight: FontWeight.bold,
+                                      color: gold,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(Icons.close_rounded, color: sub),
+                                  onPressed: () => Navigator.pop(ctx),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            // شريط التبويبات الثلاثي: البدء | الأسلوب | المحرك
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.all(4),
                               decoration: BoxDecoration(
-                                color: gold.withOpacity(0.14),
+                                color: isDark
+                                    ? const Color(0xFF1F2B28)
+                                    : const Color(0xFFF1F5F9),
                                 borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Text(
-                                '⭐ ${_toArabicDigits(_reciteTotalPoints)}',
-                                style: AppTheme.resolveFontStyle(
-                                  widget.fontFamily,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: gold,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              icon: Icon(Icons.close_rounded, color: sub),
-                              onPressed: () => Navigator.pop(ctx),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        // بطاقة "كيف تريد أن تقرأ؟ • تعليم الترتيل والاختبار" (مطابقة لتصميم الدليل المرئي)
-                        Material(
-                          color: isDark
-                              ? const Color(0xFF1F2438)
-                              : const Color(0xFFF3EFFB),
-                          borderRadius: BorderRadius.circular(16),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            onTap: () {
-                              Navigator.pop(ctx);
-                              _openHowToReadSheet(primary, startAyah: targetStartAyah);
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: const Color(0xFF7C3AED).withOpacity(isDark ? 0.45 : 0.25),
-                                ),
+                                border: Border.all(color: cardBorder),
                               ),
                               child: Row(
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF7C3AED).withOpacity(0.14),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: const Icon(
-                                      Icons.school_rounded,
-                                      color: Color(0xFF6D28D9),
-                                      size: 20,
-                                    ),
+                                  buildSegmentedTab(
+                                    tabIdx: 0,
+                                    label: 'البدء',
+                                    icon: Icons.play_circle_outline_rounded,
+                                    setSheetState: setSheetState,
                                   ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'كيف تريد أن تقرأ؟ • تعليم الترتيل',
-                                          style: AppTheme.resolveFontStyle(
-                                            widget.fontFamily,
-                                            fontSize: 13.0,
-                                            fontWeight: FontWeight.bold,
-                                            color: isDark
-                                                ? const Color(0xFFE9E5F8)
-                                                : const Color(0xFF2E1E5B),
-                                          ),
-                                        ),
-                                        Text(
-                                          _reciteLessonDone
-                                              ? 'دليل الأوضاع المرئي وإعادة الاختبار والتخصيص'
-                                              : 'شرح مصوّر واختبار قصير لتختار طريقتك بسهولة',
-                                          style: AppTheme.resolveFontStyle(
-                                            widget.fontFamily,
-                                            fontSize: 11.0,
-                                            color: sub,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                  buildSegmentedTab(
+                                    tabIdx: 1,
+                                    label: 'الأسلوب',
+                                    icon: Icons.tune_rounded,
+                                    setSheetState: setSheetState,
                                   ),
-                                  Icon(
-                                    Icons.chevron_left_rounded,
-                                    color: isDark ? Colors.white60 : const Color(0xFF5B4B8A),
-                                    size: 22,
+                                  buildSegmentedTab(
+                                    tabIdx: 2,
+                                    label: 'المحرك',
+                                    icon: Icons.graphic_eq_rounded,
+                                    setSheetState: setSheetState,
                                   ),
                                 ],
                               ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        // بطاقات الأوضاع الحديثة (2×2 واضحة وغير مكتظة)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _modernModeCard(
-                                title: 'التسميع الذكي',
-                                subtitle: 'شاشة بيضاء تخفي الآيات',
-                                icon: Icons.mic_rounded,
-                                color: teal,
-                                selected: _reciteScopeMode != _ReciteScopeMode.talqeen,
-                                isDark: isDark,
-                                onTap: () {
-                                  _applyState(() {
-                                    if (_reciteScopeMode == _ReciteScopeMode.talqeen) {
-                                      _reciteScopeMode = _ReciteScopeMode.continuous;
-                                    }
-                                  });
-                                  setSheetState(() {});
-                                  unawaited(_persistRecitePrefs());
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _modernModeCard(
-                                title: 'التلقين (المعلم)',
-                                subtitle: 'استمع ثم ردّد الآية',
-                                icon: Icons.school_rounded,
-                                color: const Color(0xFF2563EB),
-                                selected: _reciteScopeMode == _ReciteScopeMode.talqeen,
-                                isDark: isDark,
-                                onTap: () {
-                                  _applyState(() => _reciteScopeMode = _ReciteScopeMode.talqeen);
-                                  setSheetState(() {});
-                                  unawaited(_persistRecitePrefs());
-                                },
-                              ),
-                            ),
                           ],
                         ),
-                        if (_reciteScopeMode == _ReciteScopeMode.talqeen) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.all(11),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF2563EB).withOpacity(isDark ? 0.16 : 0.07),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: const Color(0xFF2563EB).withOpacity(0.30),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
+                      ),
+
+                      // محتوى التبويب المحدد
+                      Flexible(
+                        fit: FlexFit.loose,
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (activeTab == 0) ...[
+                                // ١. بطاقة متابعة من حيث توقفت (ذهبية/كهرمانية)
+                                if (hasResume) ...[
+                                  Material(
+                                    color: isDark
+                                        ? const Color(0xFF3A2E1A)
+                                        : const Color(0xFFFFFBEB),
+                                    borderRadius: BorderRadius.circular(16),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(16),
+                                      onTap: () async {
+                                        Navigator.pop(ctx);
+                                        final int rPage =
+                                            _reciteLastPage!.clamp(1, _totalPages);
+                                        final String rKey = _reciteLastAyahKey!;
+                                        await _ensurePageLoaded(rPage);
+                                        final list = _pageMemoryCache[rPage] ??
+                                            const <_QuranAyah>[];
+                                        _QuranAyah? target;
+                                        for (final a in list) {
+                                          if (a.key == rKey) {
+                                            target = a;
+                                            break;
+                                          }
+                                        }
+                                        target ??=
+                                            list.isNotEmpty ? list.first : null;
+                                        if (target != null && mounted) {
+                                          _jumpToPage(rPage);
+                                          await _startRecitingFromAyah(target);
+                                        }
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 14,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(16),
+                                          border: Border.all(
+                                            color: gold.withOpacity(isDark ? 0.55 : 0.45),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.history_rounded,
+                                              color: gold,
+                                              size: 24,
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'متابعة من حيث توقفت',
+                                                    style: AppTheme.resolveFontStyle(
+                                                      widget.fontFamily,
+                                                      fontSize: 14.2,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: ink,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    'سورة ${_surahByNumber(_reciteLastSurahNum!).name} • آية ${_toArabicDigits(_reciteLastAyahNum!)} • ص ${_toArabicDigits(_reciteLastPage!)}',
+                                                    style: AppTheme.resolveFontStyle(
+                                                      widget.fontFamily,
+                                                      fontSize: 12.0,
+                                                      color: sub,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const Icon(
+                                              Icons.play_arrow_rounded,
+                                              color: gold,
+                                              size: 26,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
+
+                                if (pageSurahs.length > 1) ...[
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final s in pageSurahs)
+                                        ChoiceChip(
+                                          selected: selectedSurahNum == s.number,
+                                          label: Text(
+                                            'سورة ${s.name}',
+                                            style: AppTheme.resolveFontStyle(
+                                              widget.fontFamily,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              color: selectedSurahNum == s.number
+                                                  ? Colors.white
+                                                  : ink,
+                                            ),
+                                          ),
+                                          selectedColor: primary,
+                                          backgroundColor: primary.withOpacity(0.08),
+                                          onSelected: (_) => setSheetState(() {
+                                            selectedSurahNum = s.number;
+                                          }),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                ],
+
+                                // ٢. البطاقة المجمّعة: السورة المختارة + قارئ التصحيح والمعلّم
+                                Container(
+                                  decoration: BoxDecoration(
+                                    color: cardBg,
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(color: cardBorder),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      InkWell(
+                                        borderRadius: const BorderRadius.vertical(
+                                          top: Radius.circular(18),
+                                        ),
+                                        onTap: () {
+                                          Navigator.pop(ctx);
+                                          _openReciteSurahPicker(primary);
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 14,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.auto_stories_rounded,
+                                                color: Color(0xFF2DD4BF),
+                                                size: 22,
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      'سورة ${_surahByNumber(selectedSurahNum).name}',
+                                                      style: AppTheme.resolveFontStyle(
+                                                        widget.fontFamily,
+                                                        fontSize: 14.5,
+                                                        fontWeight: FontWeight.bold,
+                                                        color: ink,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      'السورة المختارة للبدء',
+                                                      style: AppTheme.resolveFontStyle(
+                                                        widget.fontFamily,
+                                                        fontSize: 11.6,
+                                                        color: sub,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              Text(
+                                                'تغيير ▾',
+                                                style: AppTheme.resolveFontStyle(
+                                                  widget.fontFamily,
+                                                  fontSize: 12.2,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: const Color(0xFF2DD4BF),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      Divider(
+                                        height: 1,
+                                        indent: 16,
+                                        endIndent: 16,
+                                        color: cardBorder,
+                                      ),
+                                      InkWell(
+                                        borderRadius: const BorderRadius.vertical(
+                                          bottom: Radius.circular(18),
+                                        ),
+                                        onTap: () {
+                                          _openAudioReciterSheet(
+                                            primary,
+                                            forReciteReply: true,
+                                            onReplyReciterChanged: () {
+                                              if (settingsSheetOpen && ctx.mounted) {
+                                                setSheetState(() {});
+                                              }
+                                            },
+                                          );
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 14,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.school_rounded,
+                                                color: Color(0xFF2DD4BF),
+                                                size: 22,
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      ayahReciter.name,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: AppTheme.resolveFontStyle(
+                                                        widget.fontFamily,
+                                                        fontSize: 14.0,
+                                                        fontWeight: FontWeight.bold,
+                                                        color: ink,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      'قارئ التصحيح والمعلّم',
+                                                      style: AppTheme.resolveFontStyle(
+                                                        widget.fontFamily,
+                                                        fontSize: 11.6,
+                                                        color: sub,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              Text(
+                                                'تغيير ▾',
+                                                style: AppTheme.resolveFontStyle(
+                                                  widget.fontFamily,
+                                                  fontSize: 12.2,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: const Color(0xFF2DD4BF),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+
+                                // ٣. شريط الملخص الأخضر: الوضع • الإخفاء • بدون نت + زر تعديل
+                                Material(
+                                  color: isDark
+                                      ? const Color(0xFF14312C)
+                                      : const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(15),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(15),
+                                    onTap: () => setSheetState(() => activeTab = 1),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 13,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(15),
+                                        border: Border.all(
+                                          color: teal.withOpacity(isDark ? 0.55 : 0.30),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.auto_awesome_rounded,
+                                            color: Color(0xFF2DD4BF),
+                                            size: 20,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              'الوضع: ${_reciteScopeMode.label} • الإخفاء: ${_reciteHideMode.label} • ${offlineReady ? "بدون نت ✓" : "محرك الجهاز"}',
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: AppTheme.resolveFontStyle(
+                                                widget.fontFamily,
+                                                fontSize: 12.2,
+                                                fontWeight: FontWeight.bold,
+                                                color: isDark
+                                                    ? Colors.white
+                                                    : const Color(0xFF065F46),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            'تعديل',
+                                            style: AppTheme.resolveFontStyle(
+                                              widget.fontFamily,
+                                              fontSize: 12.4,
+                                              fontWeight: FontWeight.bold,
+                                              color: const Color(0xFF2DD4BF),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+
+                                // ٤. البطاقة البنفسجية: كيف تريد أن تقرأ؟ • دليل الأوضاع
+                                Material(
+                                  color: isDark
+                                      ? const Color(0xFF252441)
+                                      : const Color(0xFFF3EFFB),
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(16),
+                                    onTap: () {
+                                      Navigator.pop(ctx);
+                                      _openHowToReadSheet(
+                                        primary,
+                                        startAyah: targetStartAyah,
+                                      );
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 14,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color: const Color(0xFF7C3AED)
+                                              .withOpacity(isDark ? 0.50 : 0.25),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.school_rounded,
+                                            color: Color(0xFFA78BFA),
+                                            size: 24,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  'كيف تريد أن تقرأ؟ • دليل الأوضاع',
+                                                  style: AppTheme.resolveFontStyle(
+                                                    widget.fontFamily,
+                                                    fontSize: 13.6,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: isDark
+                                                        ? const Color(0xFFEDE9FE)
+                                                        : const Color(0xFF2E1E5B),
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  _reciteLessonDone
+                                                      ? 'شرح مصوّر وإعادة الاختبار وتخصيص طريقتك'
+                                                      : 'شرح مصوّر واختبار قصير لاختيار طريقتك',
+                                                  style: AppTheme.resolveFontStyle(
+                                                    widget.fontFamily,
+                                                    fontSize: 11.4,
+                                                    color: sub,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.chevron_left_rounded,
+                                            color: isDark
+                                                ? Colors.white60
+                                                : const Color(0xFF5B4B8A),
+                                            size: 22,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ] else if (activeTab == 1) ...[
+                                // تبويب الأسلوب: التسميع الذكي / التلقين + الإخفاء + خيارات إضافية
                                 Row(
                                   children: [
-                                    const Icon(Icons.repeat_rounded, size: 17, color: Color(0xFF2563EB)),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'كم مرة يلقّنك المعلّم الآية؟',
-                                      style: AppTheme.resolveFontStyle(
-                                        widget.fontFamily,
-                                        fontSize: 12.6,
-                                        fontWeight: FontWeight.bold,
-                                        color: ink,
+                                    Expanded(
+                                      child: _modernModeCard(
+                                        title: 'التسميع الذكي',
+                                        subtitle: 'شاشة بيضاء تخفي الآيات',
+                                        icon: Icons.mic_rounded,
+                                        color: teal,
+                                        selected: _reciteScopeMode !=
+                                            _ReciteScopeMode.talqeen,
+                                        isDark: isDark,
+                                        onTap: () {
+                                          _applyState(() {
+                                            if (_reciteScopeMode ==
+                                                _ReciteScopeMode.talqeen) {
+                                              _reciteScopeMode =
+                                                  _ReciteScopeMode.continuous;
+                                            }
+                                          });
+                                          setSheetState(() {});
+                                          unawaited(_persistRecitePrefs());
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: _modernModeCard(
+                                        title: 'التلقين (المعلم)',
+                                        subtitle: 'استمع ثم ردّد الآية',
+                                        icon: Icons.school_rounded,
+                                        color: const Color(0xFF2563EB),
+                                        selected: _reciteScopeMode ==
+                                            _ReciteScopeMode.talqeen,
+                                        isDark: isDark,
+                                        onTap: () {
+                                          _applyState(() => _reciteScopeMode =
+                                              _ReciteScopeMode.talqeen);
+                                          setSheetState(() {});
+                                          unawaited(_persistRecitePrefs());
+                                        },
                                       ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 7),
-                                Wrap(
-                                  spacing: 7,
-                                  runSpacing: 6,
+                                if (_reciteScopeMode ==
+                                    _ReciteScopeMode.talqeen) ...[
+                                  const SizedBox(height: 10),
+                                  Container(
+                                    padding: const EdgeInsets.all(11),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF2563EB)
+                                          .withOpacity(isDark ? 0.16 : 0.07),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: const Color(0xFF2563EB)
+                                            .withOpacity(0.30),
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            const Icon(Icons.repeat_rounded,
+                                                size: 17,
+                                                color: Color(0xFF2563EB)),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              'كم مرة يلقّنك المعلّم الآية؟',
+                                              style: AppTheme.resolveFontStyle(
+                                                widget.fontFamily,
+                                                fontSize: 12.6,
+                                                fontWeight: FontWeight.bold,
+                                                color: ink,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 7),
+                                        Wrap(
+                                          spacing: 7,
+                                          runSpacing: 6,
+                                          children: [
+                                            for (final rep in const <int>[
+                                              1,
+                                              2,
+                                              3,
+                                              5,
+                                              7,
+                                              10,
+                                            ])
+                                              ChoiceChip(
+                                                selected:
+                                                    _reciteTalqeenRepeats == rep,
+                                                label: Text(
+                                                  rep == 1
+                                                      ? 'مرة'
+                                                      : '${_toArabicDigits(rep)}×',
+                                                  style:
+                                                      AppTheme.resolveFontStyle(
+                                                    widget.fontFamily,
+                                                    fontSize: 12.0,
+                                                    fontWeight: FontWeight.bold,
+                                                    color:
+                                                        _reciteTalqeenRepeats ==
+                                                                rep
+                                                            ? Colors.white
+                                                            : ink,
+                                                  ),
+                                                ),
+                                                selectedColor:
+                                                    const Color(0xFF2563EB),
+                                                backgroundColor: Colors.white
+                                                    .withOpacity(
+                                                        isDark ? 0.06 : 0.9),
+                                                onSelected: (_) {
+                                                  _applyState(() =>
+                                                      _reciteTalqeenRepeats =
+                                                          rep);
+                                                  setSheetState(() {});
+                                                  unawaited(
+                                                      _persistRecitePrefs());
+                                                },
+                                              ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 10),
+                                Row(
                                   children: [
-                                    for (final rep in const <int>[1, 2, 3, 5, 7, 10])
+                                    Expanded(
+                                      child: ChoiceChip(
+                                        selected: !_reciteFullAyahOnMistake,
+                                        label: Center(
+                                          child: Text(
+                                            'تصحيح كلمة الخطأ فقط',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTheme.resolveFontStyle(
+                                              widget.fontFamily,
+                                              fontSize: 11.6,
+                                              fontWeight: FontWeight.bold,
+                                              color: !_reciteFullAyahOnMistake
+                                                  ? Colors.white
+                                                  : ink,
+                                            ),
+                                          ),
+                                        ),
+                                        selectedColor: teal,
+                                        backgroundColor: teal.withOpacity(0.08),
+                                        side: BorderSide(
+                                          color: !_reciteFullAyahOnMistake
+                                              ? teal
+                                              : teal.withOpacity(0.24),
+                                        ),
+                                        onSelected: (_) {
+                                          _applyState(() =>
+                                              _reciteFullAyahOnMistake = false);
+                                          setSheetState(() {});
+                                          unawaited(_persistRecitePrefs());
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: ChoiceChip(
+                                        selected: _reciteFullAyahOnMistake,
+                                        label: Center(
+                                          child: Text(
+                                            'سماع الآية كاملة عند الخطأ',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTheme.resolveFontStyle(
+                                              widget.fontFamily,
+                                              fontSize: 11.6,
+                                              fontWeight: FontWeight.bold,
+                                              color: _reciteFullAyahOnMistake
+                                                  ? Colors.white
+                                                  : ink,
+                                            ),
+                                          ),
+                                        ),
+                                        selectedColor: primary,
+                                        backgroundColor:
+                                            primary.withOpacity(0.08),
+                                        side: BorderSide(
+                                          color: _reciteFullAyahOnMistake
+                                              ? primary
+                                              : primary.withOpacity(0.24),
+                                        ),
+                                        onSelected: (_) {
+                                          _applyState(() =>
+                                              _reciteFullAyahOnMistake = true);
+                                          setSheetState(() {});
+                                          unawaited(_persistRecitePrefs());
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                Text(
+                                  'طريقة التسميع',
+                                  style: AppTheme.resolveFontStyle(
+                                    widget.fontFamily,
+                                    fontSize: 13.2,
+                                    fontWeight: FontWeight.bold,
+                                    color: ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    for (final mode in const <_ReciteScopeMode>[
+                                      _ReciteScopeMode.ayahByAyah,
+                                      _ReciteScopeMode.continuous,
+                                      _ReciteScopeMode.fullPage,
+                                      _ReciteScopeMode.fullSurah,
+                                      _ReciteScopeMode.talqeen,
+                                    ])
                                       ChoiceChip(
-                                        selected: _reciteTalqeenRepeats == rep,
+                                        selected: _reciteScopeMode == mode,
                                         label: Text(
-                                          rep == 1
-                                              ? 'مرة'
-                                              : '${_toArabicDigits(rep)}×',
+                                          mode.label,
                                           style: AppTheme.resolveFontStyle(
                                             widget.fontFamily,
-                                            fontSize: 12.0,
+                                            fontSize: 12.2,
                                             fontWeight: FontWeight.bold,
-                                            color: _reciteTalqeenRepeats == rep
+                                            color: _reciteScopeMode == mode
                                                 ? Colors.white
                                                 : ink,
                                           ),
                                         ),
-                                        selectedColor: const Color(0xFF2563EB),
-                                        backgroundColor: Colors.white.withOpacity(isDark ? 0.06 : 0.9),
+                                        selectedColor: teal,
+                                        backgroundColor: teal.withOpacity(0.08),
+                                        side: BorderSide(
+                                          color: _reciteScopeMode == mode
+                                              ? teal
+                                              : teal.withOpacity(0.20),
+                                        ),
                                         onSelected: (_) {
-                                          _applyState(() => _reciteTalqeenRepeats = rep);
+                                          _applyState(
+                                              () => _reciteScopeMode = mode);
                                           setSheetState(() {});
                                           unawaited(_persistRecitePrefs());
                                         },
                                       ),
                                   ],
                                 ),
-                              ],
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 10),
-                        // خيار تصحيح كلمة الخطأ فقط مقابل الآية كاملة (ظاهر وواضح)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ChoiceChip(
-                                selected: !_reciteFullAyahOnMistake,
-                                label: Center(
-                                  child: Text(
-                                    'تصحيح كلمة الخطأ فقط',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 11.6,
-                                      fontWeight: FontWeight.bold,
-                                      color: !_reciteFullAyahOnMistake ? Colors.white : ink,
-                                    ),
-                                  ),
-                                ),
-                                selectedColor: teal,
-                                backgroundColor: teal.withOpacity(0.08),
-                                side: BorderSide(
-                                  color: !_reciteFullAyahOnMistake ? teal : teal.withOpacity(0.24),
-                                ),
-                                onSelected: (_) {
-                                  _applyState(() => _reciteFullAyahOnMistake = false);
-                                  setSheetState(() {});
-                                  unawaited(_persistRecitePrefs());
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: ChoiceChip(
-                                selected: _reciteFullAyahOnMistake,
-                                label: Center(
-                                  child: Text(
-                                    'سماع الآية كاملة عند الخطأ',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 11.6,
-                                      fontWeight: FontWeight.bold,
-                                      color: _reciteFullAyahOnMistake ? Colors.white : ink,
-                                    ),
-                                  ),
-                                ),
-                                selectedColor: primary,
-                                backgroundColor: primary.withOpacity(0.08),
-                                side: BorderSide(
-                                  color: _reciteFullAyahOnMistake ? primary : primary.withOpacity(0.24),
-                                ),
-                                onSelected: (_) {
-                                  _applyState(() => _reciteFullAyahOnMistake = true);
-                                  setSheetState(() {});
-                                  unawaited(_persistRecitePrefs());
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        // بطاقة تحميل صوت المصحّح والتلقين أوفلاين (جزء أو سورة)
-                        Material(
-                          color: isDark
-                              ? const Color(0xFF102A27)
-                              : const Color(0xFFECFDF5),
-                          borderRadius: BorderRadius.circular(14),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () {
-                              Navigator.pop(ctx);
-                              _openOfflineCorrectionAudioSheet(primary);
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: teal.withOpacity(isDark ? 0.45 : 0.30),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                      color: teal.withOpacity(0.16),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Icon(
-                                      Icons.download_for_offline_rounded,
-                                      color: teal,
-                                      size: 20,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'تحميل صوت التصحيح والتلقين أوفلاين',
-                                          style: AppTheme.resolveFontStyle(
-                                            widget.fontFamily,
-                                            fontSize: 12.8,
-                                            fontWeight: FontWeight.bold,
-                                            color: isDark ? Colors.white : const Color(0xFF064E3B),
-                                          ),
-                                        ),
-                                        Text(
-                                          _ayahOfflineDownloading
-                                              ? 'جاري التحميل: ${_toArabicDigits(_ayahOfflineDoneCount)}/${_toArabicDigits(_ayahOfflineTotalCount)} آية'
-                                              : 'اختر الشيخ + جزء (١–٣٠) أو سورة (١–١١٤) بحجم خفيف',
-                                          style: AppTheme.resolveFontStyle(
-                                            widget.fontFamily,
-                                            fontSize: 10.9,
-                                            color: sub,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const Icon(Icons.chevron_left_rounded, color: teal, size: 22),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        // مفتاح مستقل للناطق الصوتي أوفلاين (TTS) عند عدم توفر صوت محمّل بدون نت
-                        Container(
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.white.withOpacity(0.04)
-                                : const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: sub.withOpacity(0.18)),
-                          ),
-                          child: SwitchListTile.adaptive(
-                            dense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                            activeColor: teal,
-                            secondary: Icon(
-                              Icons.record_voice_over_rounded,
-                              color: _reciteOfflineTtsFallback ? teal : sub,
-                              size: 21,
-                            ),
-                            title: Text(
-                              'الناطق الصوتي أوفلاين للتصحيح (TTS)',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.bold,
-                                color: ink,
-                              ),
-                            ),
-                            subtitle: Text(
-                              'ينطق الكلمة أو الآية بصوت الهاتف عند الخطأ بدون نت وعدم تحميل السورة',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 10.8,
-                                color: sub,
-                              ),
-                            ),
-                            value: _reciteOfflineTtsFallback,
-                            onChanged: (v) {
-                              _applyState(() => _reciteOfflineTtsFallback = v);
-                              setSheetState(() {});
-                              unawaited(_persistRecitePrefs());
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        if (_reciteLastPage != null &&
-                            _reciteLastAyahKey != null &&
-                            _reciteLastSurahNum != null &&
-                            _reciteLastAyahNum != null) ...[
-                          Material(
-                            color: gold.withOpacity(isDark ? 0.16 : 0.09),
-                            borderRadius: BorderRadius.circular(14),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: () async {
-                                Navigator.pop(ctx);
-                                final int rPage = _reciteLastPage!.clamp(1, _totalPages);
-                                final String rKey = _reciteLastAyahKey!;
-                                await _ensurePageLoaded(rPage);
-                                final list = _pageMemoryCache[rPage] ?? const <_QuranAyah>[];
-                                _QuranAyah? target;
-                                for (final a in list) {
-                                  if (a.key == rKey) {
-                                    target = a;
-                                    break;
-                                  }
-                                }
-                                target ??= list.isNotEmpty ? list.first : null;
-                                if (target != null && mounted) {
-                                  _jumpToPage(rPage);
-                                  await _startRecitingFromAyah(target);
-                                }
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: gold.withOpacity(0.40)),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.history_rounded, color: gold, size: 22),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'متابعة التسميع من حيث توقفت',
-                                            style: AppTheme.resolveFontStyle(
-                                              widget.fontFamily,
-                                              fontSize: 13.0,
-                                              fontWeight: FontWeight.bold,
-                                              color: ink,
-                                            ),
-                                          ),
-                                          Text(
-                                            'سورة ${_surahByNumber(_reciteLastSurahNum!).name} • آية ${_toArabicDigits(_reciteLastAyahNum!)} • صفحة ${_toArabicDigits(_reciteLastPage!)}',
-                                            style: AppTheme.resolveFontStyle(
-                                              widget.fontFamily,
-                                              fontSize: 11.4,
-                                              color: sub,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const Icon(Icons.play_arrow_rounded, color: gold, size: 24),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                        ],
-                        if (pageSurahs.length > 1) ...[
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              for (final s in pageSurahs)
-                                ChoiceChip(
-                                  selected: selectedSurahNum == s.number,
-                                  label: Text(
-                                    'سورة ${s.name}',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: selectedSurahNum == s.number
-                                          ? Colors.white
-                                          : ink,
-                                    ),
-                                  ),
-                                  selectedColor: primary,
-                                  backgroundColor: primary.withOpacity(0.08),
-                                  onSelected: (_) => setSheetState(() {
-                                    selectedSurahNum = s.number;
-                                  }),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                        ],
-                        // ١. اختيار السورة
-                        Material(
-                          color: primary.withOpacity(isDark ? 0.14 : 0.07),
-                          borderRadius: BorderRadius.circular(14),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () {
-                              Navigator.pop(ctx);
-                              _openReciteSurahPicker(primary);
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: primary.withOpacity(0.25)),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(Icons.menu_book_rounded, color: primary, size: 22),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'السورة',
-                                          style: AppTheme.resolveFontStyle(
-                                            widget.fontFamily,
-                                            fontSize: 11.2,
-                                            color: sub,
-                                          ),
-                                        ),
-                                        Text(
-                                          'سورة ${_surahByNumber(selectedSurahNum).name}',
-                                          style: AppTheme.resolveFontStyle(
-                                            widget.fontFamily,
-                                            fontSize: 13.8,
-                                            fontWeight: FontWeight.bold,
-                                            color: ink,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Text(
-                                    'تغيير',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 11.8,
-                                      fontWeight: FontWeight.bold,
-                                      color: primary,
-                                    ),
-                                  ),
-                                  Icon(Icons.keyboard_arrow_left_rounded, color: primary, size: 20),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        // ٢. اختيار قارئ الرد / المعلّم (مستقل عن قارئ التلاوة)
-                        Material(
-                          color: teal.withOpacity(isDark ? 0.14 : 0.07),
-                          borderRadius: BorderRadius.circular(14),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () {
-                              _openAudioReciterSheet(
-                                primary,
-                                forReciteReply: true,
-                                onReplyReciterChanged: () {
-                                  if (settingsSheetOpen && ctx.mounted) {
-                                    setSheetState(() {});
-                                  }
-                                },
-                              );
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: teal.withOpacity(0.25)),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.school_rounded, color: teal, size: 22),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'قارئ الرد والمعلّم',
-                                          style: AppTheme.resolveFontStyle(
-                                            widget.fontFamily,
-                                            fontSize: 11.2,
-                                            color: sub,
-                                          ),
-                                        ),
-                                        Text(
-                                          ayahReciter.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: AppTheme.resolveFontStyle(
-                                            widget.fontFamily,
-                                            fontSize: 13.4,
-                                            fontWeight: FontWeight.bold,
-                                            color: ink,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Text(
-                                    'تغيير',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 11.8,
-                                      fontWeight: FontWeight.bold,
-                                      color: teal,
-                                    ),
-                                  ),
-                                  const Icon(Icons.keyboard_arrow_left_rounded, color: teal, size: 20),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        // بطاقة التسميع القرآني الخفيف بدون نت (Abdou/quran-asr-tiny ~19 ميجابايت، تحميل اختياري لمرة واحدة)
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: _localAsrDownloaded
-                                ? teal.withOpacity(isDark ? 0.16 : 0.08)
-                                : (isDark
-                                    ? Colors.white.withOpacity(0.05)
-                                    : const Color(0xFFF3F8F6)),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: _localAsrDownloaded
-                                  ? teal.withOpacity(0.42)
-                                  : sub.withOpacity(0.22),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    _localAsrDownloaded
-                                        ? Icons.offline_pin_rounded
-                                        : Icons.download_for_offline_rounded,
-                                    color: _localAsrDownloaded ? teal : primary,
-                                    size: 21,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      _localAsrDownloaded
-                                          ? 'المحرك القرآني الخفيف بدون نت مفعّل ✓'
-                                          : 'محرك قرآني خفيف بدون نت (اختياري)',
-                                      style: AppTheme.resolveFontStyle(
-                                        widget.fontFamily,
-                                        fontSize: 12.6,
-                                        fontWeight: FontWeight.bold,
-                                        color: _localAsrDownloaded ? teal : ink,
-                                      ),
-                                    ),
-                                  ),
-                                  if (_localAsrDownloaded && !_localAsrDownloading)
-                                    IconButton(
-                                      visualDensity: VisualDensity.compact,
-                                      tooltip: 'حذف النموذج لتوفير المساحة',
-                                      icon: Icon(
-                                        Icons.delete_outline_rounded,
-                                        size: 19,
-                                        color: sub,
-                                      ),
-                                      onPressed: () =>
-                                          unawaited(_confirmDeleteLocalAsr(ctx, setSheetState)),
-                                    ),
-                                ],
-                              ),
-                              if (_localAsrDownloading) ...[
-                                const SizedBox(height: 8),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: LinearProgressIndicator(
-                                    value: _localAsrDownloadProgress > 0
-                                        ? _localAsrDownloadProgress
-                                        : null,
-                                    minHeight: 7,
-                                    backgroundColor: teal.withOpacity(0.16),
-                                    valueColor:
-                                        const AlwaysStoppedAnimation<Color>(teal),
-                                  ),
-                                ),
                                 const SizedBox(height: 6),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '${(_localAsrReceivedBytes / (1024 * 1024)).toStringAsFixed(1)} / ${(_localAsrTotalBytes / (1024 * 1024)).toStringAsFixed(1)} ميجا (${(_localAsrDownloadProgress * 100).round()}%)',
-                                        style: AppTheme.resolveFontStyle(
-                                          widget.fontFamily,
-                                          fontSize: 11.2,
-                                          color: sub,
-                                        ),
-                                      ),
-                                    ),
-                                    TextButton(
-                                      style: TextButton.styleFrom(
-                                        visualDensity: VisualDensity.compact,
-                                        foregroundColor: Colors.redAccent,
-                                      ),
-                                      onPressed: () {
-                                        OfflineQuranAsrService.instance
-                                            .cancelDownload();
-                                      },
-                                      child: const Text('إلغاء'),
-                                    ),
-                                  ],
+                                Text(
+                                  _reciteScopeMode.desc,
+                                  style: AppTheme.resolveFontStyle(
+                                    widget.fontFamily,
+                                    fontSize: 11.4,
+                                    color: sub,
+                                  ),
                                 ),
-                              ] else if (_localAsrDownloaded) ...[
-                                const SizedBox(height: 4),
-                                Row(
+                                if (_reciteScopeMode !=
+                                    _ReciteScopeMode.guidedFollow) ...[
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    'إخفاء النص',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 13.2,
+                                      fontWeight: FontWeight.bold,
+                                      color: ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      for (final hm in const <_ReciteHideMode>[
+                                        _ReciteHideMode.none,
+                                        _ReciteHideMode.halfAyah,
+                                        _ReciteHideMode.currentAyah,
+                                        _ReciteHideMode.fullPage,
+                                      ])
+                                        ChoiceChip(
+                                          selected: _reciteHideMode == hm,
+                                          label: Text(
+                                            hm.label,
+                                            style: AppTheme.resolveFontStyle(
+                                              widget.fontFamily,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: _reciteHideMode == hm
+                                                  ? Colors.white
+                                                  : ink,
+                                            ),
+                                          ),
+                                          selectedColor: primary,
+                                          backgroundColor:
+                                              primary.withOpacity(0.07),
+                                          side: BorderSide(
+                                            color: _reciteHideMode == hm
+                                                ? primary
+                                                : primary.withOpacity(0.18),
+                                          ),
+                                          onSelected: (_) {
+                                            _applyState(() {
+                                              _reciteHideMode = hm;
+                                              if (hm != _ReciteHideMode.none) {
+                                                _reciteLastNonZeroHideMode = hm;
+                                              }
+                                              _reciteHideWords =
+                                                  hm != _ReciteHideMode.none;
+                                              _reciteRevealedIndices.clear();
+                                              _reciteSlightDiffIndices.clear();
+                                            });
+                                            setSheetState(() {});
+                                            unawaited(_persistRecitePrefs());
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                                const SizedBox(height: 12),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        _reciteUseLocalAsr
-                                            ? 'مفعّل تلقائياً بنت وبدون نت (~١٩ ميجا) بدقة قرآنية مخصّصة.'
-                                            : 'مُحمّل — موقوف مؤقتاً باختيارك (يعمل الآن بمحرك الجهاز).',
+                                    FilterChip(
+                                      selected: _reciteVibrateOnMistake,
+                                      label: Text(
+                                        'اهتزاز عند الخطأ',
                                         style: AppTheme.resolveFontStyle(
                                           widget.fontFamily,
-                                          fontSize: 11.2,
-                                          color: sub,
+                                          fontSize: 11.8,
+                                          fontWeight: FontWeight.w600,
+                                          color: _reciteVibrateOnMistake
+                                              ? Colors.white
+                                              : ink,
                                         ),
                                       ),
+                                      selectedColor: teal,
+                                      checkmarkColor: Colors.white,
+                                      backgroundColor: teal.withOpacity(0.08),
+                                      onSelected: (v) {
+                                        _applyState(
+                                            () => _reciteVibrateOnMistake = v);
+                                        setSheetState(() {});
+                                        unawaited(_persistRecitePrefs());
+                                      },
                                     ),
-                                    Switch.adaptive(
-                                      activeColor: teal,
-                                      value: _reciteUseLocalAsr,
-                                      onChanged: (v) {
-                                        _applyState(() {
-                                          _reciteUseLocalAsr = v;
-                                          _localAsrUserDisabled = !v;
-                                        });
+                                    FilterChip(
+                                      selected: _reciteSilentCorrection,
+                                      label: Text(
+                                        'تصحيح صامت بدون صوت',
+                                        style: AppTheme.resolveFontStyle(
+                                          widget.fontFamily,
+                                          fontSize: 11.8,
+                                          fontWeight: FontWeight.w600,
+                                          color: _reciteSilentCorrection
+                                              ? Colors.white
+                                              : ink,
+                                        ),
+                                      ),
+                                      selectedColor: primary,
+                                      checkmarkColor: Colors.white,
+                                      backgroundColor:
+                                          primary.withOpacity(0.07),
+                                      onSelected: (v) {
+                                        _applyState(
+                                            () => _reciteSilentCorrection = v);
                                         setSheetState(() {});
                                         unawaited(_persistRecitePrefs());
                                       },
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 6),
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: teal,
-                                    side: BorderSide(color: teal.withOpacity(0.45)),
-                                    padding: const EdgeInsets.symmetric(vertical: 7),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.verified_user_rounded, size: 17),
-                                  label: Text(
-                                    'إثبات التعرّف على الحزمة وفحص المحرك الآن',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 11.8,
-                                      fontWeight: FontWeight.bold,
-                                      color: teal,
-                                    ),
-                                  ),
-                                  onPressed: () async {
-                                    setSheetState(() {
-                                      _localAsrStatusMsg = 'جاري فحص الملفات وتهيئة المحرك...';
-                                    });
-                                    final check = await OfflineQuranAsrService.instance
-                                        .verifyEngineHealth();
-                                    if (!mounted) return;
-                                    _applyState(() {
-                                      _localAsrStatusMsg = check.summary;
-                                    });
-                                    try {
-                                      setSheetState(() {});
-                                    } catch (_) {}
-                                  },
-                                ),
-                              ] else ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  _localAsrStatusMsg ??
-                                      'تحميل اختياري لمرة واحدة (~١٩ ميجابايت فقط) لنموذج قرآني خفيف يعمل بدون إنترنت وبتعرّف أدق على الكلمات القرآنية.',
-                                  style: AppTheme.resolveFontStyle(
-                                    widget.fontFamily,
-                                    fontSize: 11.2,
-                                    color: sub,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: teal,
-                                    side: const BorderSide(color: teal),
+                                const SizedBox(height: 10),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () => setSheetState(
+                                      () => showAdvanced = !showAdvanced),
+                                  child: Padding(
                                     padding:
-                                        const EdgeInsets.symmetric(vertical: 9),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(11),
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.download_rounded, size: 18),
-                                  label: Text(
-                                    'تحميل المحرك القرآني الخفيف (~١٩ ميجا)',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 12.2,
-                                      fontWeight: FontWeight.bold,
-                                      color: teal,
-                                    ),
-                                  ),
-                                  onPressed: () =>
-                                      unawaited(_startLocalAsrDownload(setSheetState)),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        // ٣. طريقة التسميع (مبسّطة وواضحة)
-                        Text(
-                          'طريقة التسميع',
-                          style: AppTheme.resolveFontStyle(
-                            widget.fontFamily,
-                            fontSize: 13.2,
-                            fontWeight: FontWeight.bold,
-                            color: ink,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final mode in const <_ReciteScopeMode>[
-                              _ReciteScopeMode.ayahByAyah,
-                              _ReciteScopeMode.continuous,
-                              _ReciteScopeMode.fullPage,
-                              _ReciteScopeMode.fullSurah,
-                              _ReciteScopeMode.talqeen,
-                            ])
-                              ChoiceChip(
-                                selected: _reciteScopeMode == mode,
-                                label: Text(
-                                  mode.label,
-                                  style: AppTheme.resolveFontStyle(
-                                    widget.fontFamily,
-                                    fontSize: 12.2,
-                                    fontWeight: FontWeight.bold,
-                                    color: _reciteScopeMode == mode ? Colors.white : ink,
-                                  ),
-                                ),
-                                selectedColor: teal,
-                                backgroundColor: teal.withOpacity(0.08),
-                                side: BorderSide(
-                                  color: _reciteScopeMode == mode
-                                      ? teal
-                                      : teal.withOpacity(0.20),
-                                ),
-                                onSelected: (_) {
-                                  _applyState(() => _reciteScopeMode = mode);
-                                  setSheetState(() {});
-                                  unawaited(_persistRecitePrefs());
-                                },
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _reciteScopeMode.desc,
-                          style: AppTheme.resolveFontStyle(
-                            widget.fontFamily,
-                            fontSize: 11.5,
-                            color: sub,
-                          ),
-                        ),
-                        if (_reciteScopeMode != _ReciteScopeMode.guidedFollow) ...[
-                          const SizedBox(height: 16),
-                          Text(
-                            'إخفاء النص',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 13.2,
-                              fontWeight: FontWeight.bold,
-                              color: ink,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final hm in const <_ReciteHideMode>[
-                                _ReciteHideMode.none,
-                                _ReciteHideMode.halfAyah,
-                                _ReciteHideMode.currentAyah,
-                                _ReciteHideMode.fullPage,
-                              ])
-                                ChoiceChip(
-                                  selected: _reciteHideMode == hm,
-                                  label: Text(
-                                    hm.label,
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: _reciteHideMode == hm ? Colors.white : ink,
-                                    ),
-                                  ),
-                                  selectedColor: primary,
-                                  backgroundColor: primary.withOpacity(0.07),
-                                  side: BorderSide(
-                                    color: _reciteHideMode == hm
-                                        ? primary
-                                        : primary.withOpacity(0.18),
-                                  ),
-                                  onSelected: (_) {
-                                    _applyState(() {
-                                      _reciteHideMode = hm;
-                                      if (hm != _ReciteHideMode.none) {
-                                        _reciteLastNonZeroHideMode = hm;
-                                      }
-                                      _reciteHideWords = hm != _ReciteHideMode.none;
-                                      _reciteRevealedIndices.clear();
-                                      _reciteSlightDiffIndices.clear();
-                                    });
-                                    setSheetState(() {});
-                                    unawaited(_persistRecitePrefs());
-                                  },
-                                ),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            FilterChip(
-                              selected: _reciteVibrateOnMistake,
-                              label: Text(
-                                'اهتزاز عند الخطأ',
-                                style: AppTheme.resolveFontStyle(
-                                  widget.fontFamily,
-                                  fontSize: 11.8,
-                                  fontWeight: FontWeight.w600,
-                                  color: _reciteVibrateOnMistake ? Colors.white : ink,
-                                ),
-                              ),
-                              selectedColor: teal,
-                              checkmarkColor: Colors.white,
-                              backgroundColor: teal.withOpacity(0.08),
-                              onSelected: (v) {
-                                _applyState(() => _reciteVibrateOnMistake = v);
-                                setSheetState(() {});
-                                unawaited(_persistRecitePrefs());
-                              },
-                            ),
-                            FilterChip(
-                              selected: _reciteSilentCorrection,
-                              label: Text(
-                                'تصحيح صامت بدون صوت',
-                                style: AppTheme.resolveFontStyle(
-                                  widget.fontFamily,
-                                  fontSize: 11.8,
-                                  fontWeight: FontWeight.w600,
-                                  color: _reciteSilentCorrection ? Colors.white : ink,
-                                ),
-                              ),
-                              selectedColor: primary,
-                              checkmarkColor: Colors.white,
-                              backgroundColor: primary.withOpacity(0.07),
-                              onSelected: (v) {
-                                _applyState(() => _reciteSilentCorrection = v);
-                                setSheetState(() {});
-                                unawaited(_persistRecitePrefs());
-                              },
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => setSheetState(() => showAdvanced = !showAdvanced),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Row(
-                              children: [
-                                Icon(Icons.tune_rounded, size: 18, color: sub),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    'خيارات إضافية',
-                                    style: AppTheme.resolveFontStyle(
-                                      widget.fontFamily,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: sub,
+                                        const EdgeInsets.symmetric(vertical: 8),
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.tune_rounded,
+                                            size: 18, color: sub),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            'خيارات إضافية',
+                                            style: AppTheme.resolveFontStyle(
+                                              widget.fontFamily,
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: sub,
+                                            ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          showAdvanced
+                                              ? Icons.keyboard_arrow_up_rounded
+                                              : Icons
+                                                  .keyboard_arrow_down_rounded,
+                                          color: sub,
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
-                                Icon(
-                                  showAdvanced
-                                      ? Icons.keyboard_arrow_up_rounded
-                                      : Icons.keyboard_arrow_down_rounded,
-                                  color: sub,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (showAdvanced) ...[
-                          const Divider(height: 10),
-                          ChoiceChip(
-                            selected: _reciteScopeMode == _ReciteScopeMode.guidedFollow,
-                            label: Text(
-                              _ReciteScopeMode.guidedFollow.label,
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: _reciteScopeMode == _ReciteScopeMode.guidedFollow
-                                    ? Colors.white
-                                    : ink,
-                              ),
-                            ),
-                            selectedColor: teal,
-                            onSelected: (_) {
-                              _applyState(() => _reciteScopeMode = _ReciteScopeMode.guidedFollow);
-                              setSheetState(() {});
-                              unawaited(_persistRecitePrefs());
-                            },
-                          ),
-                          const SizedBox(height: 8),
-                          if (_reciteScopeMode != _ReciteScopeMode.guidedFollow) ...[
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                for (final hm in const <_ReciteHideMode>[
-                                  _ReciteHideMode.firstWordOnly,
-                                  _ReciteHideMode.firstTwoWords,
-                                  _ReciteHideMode.halfPage,
-                                ])
+                                if (showAdvanced) ...[
+                                  const Divider(height: 10),
                                   ChoiceChip(
-                                    selected: _reciteHideMode == hm,
+                                    selected: _reciteScopeMode ==
+                                        _ReciteScopeMode.guidedFollow,
                                     label: Text(
-                                      hm.label,
+                                      _ReciteScopeMode.guidedFollow.label,
                                       style: AppTheme.resolveFontStyle(
                                         widget.fontFamily,
-                                        fontSize: 11.5,
-                                        color: _reciteHideMode == hm
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: _reciteScopeMode ==
+                                                _ReciteScopeMode.guidedFollow
                                             ? Colors.white
                                             : ink,
                                       ),
                                     ),
-                                    selectedColor: primary,
+                                    selectedColor: teal,
                                     onSelected: (_) {
-                                      _applyState(() {
-                                        _reciteHideMode = hm;
-                                        _reciteLastNonZeroHideMode = hm;
-                                        _reciteHideWords = true;
-                                        _reciteRevealedIndices.clear();
-                                        _reciteSlightDiffIndices.clear();
-                                      });
+                                      _applyState(() => _reciteScopeMode =
+                                          _ReciteScopeMode.guidedFollow);
                                       setSheetState(() {});
                                       unawaited(_persistRecitePrefs());
                                     },
                                   ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                          if (_reciteScopeMode == _ReciteScopeMode.talqeen) ...[
-                            Text(
-                              'تكرار الآية بالتلقين وسرعته:',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: ink,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                for (final rep in <int>[1, 2, 3, 5, 7, 10])
-                                  ChoiceChip(
-                                    selected: _reciteTalqeenRepeats == rep,
-                                    label: Text('${_toArabicDigits(rep)}×'),
-                                    selectedColor: primary,
-                                    onSelected: (_) {
-                                      _applyState(() => _reciteTalqeenRepeats = rep);
-                                      setSheetState(() {});
-                                      unawaited(_persistRecitePrefs());
-                                    },
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                for (final spd in <double>[0.75, 1.0, 1.25])
-                                  ChoiceChip(
-                                    selected: (_reciteAudioRate - spd).abs() < 0.01,
-                                    label: Text(
-                                      spd == 0.75
-                                          ? 'بطيء'
-                                          : spd == 1.0
-                                              ? 'طبيعي'
-                                              : 'أسرع',
+                                  const SizedBox(height: 8),
+                                  if (_reciteScopeMode !=
+                                      _ReciteScopeMode.guidedFollow) ...[
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 6,
+                                      children: [
+                                        for (final hm in const <_ReciteHideMode>[
+                                          _ReciteHideMode.firstWordOnly,
+                                          _ReciteHideMode.firstTwoWords,
+                                          _ReciteHideMode.halfPage,
+                                        ])
+                                          ChoiceChip(
+                                            selected: _reciteHideMode == hm,
+                                            label: Text(
+                                              hm.label,
+                                              style: AppTheme.resolveFontStyle(
+                                                widget.fontFamily,
+                                                fontSize: 11.5,
+                                                color: _reciteHideMode == hm
+                                                    ? Colors.white
+                                                    : ink,
+                                              ),
+                                            ),
+                                            selectedColor: primary,
+                                            onSelected: (_) {
+                                              _applyState(() {
+                                                _reciteHideMode = hm;
+                                                _reciteLastNonZeroHideMode = hm;
+                                                _reciteHideWords = true;
+                                                _reciteRevealedIndices.clear();
+                                                _reciteSlightDiffIndices.clear();
+                                              });
+                                              setSheetState(() {});
+                                              unawaited(_persistRecitePrefs());
+                                            },
+                                          ),
+                                      ],
                                     ),
-                                    selectedColor: primary,
-                                    onSelected: (_) {
-                                      _applyState(() => _reciteAudioRate = spd);
+                                    const SizedBox(height: 8),
+                                  ],
+                                  if (_reciteScopeMode ==
+                                      _ReciteScopeMode.talqeen) ...[
+                                    Text(
+                                      'سرعة التلقين الصوتي:',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: ink,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Wrap(
+                                      spacing: 8,
+                                      children: [
+                                        for (final spd in <double>[
+                                          0.75,
+                                          1.0,
+                                          1.25,
+                                        ])
+                                          ChoiceChip(
+                                            selected:
+                                                (_reciteAudioRate - spd).abs() <
+                                                    0.01,
+                                            label: Text(
+                                              spd == 0.75
+                                                  ? 'بطيء'
+                                                  : spd == 1.0
+                                                      ? 'طبيعي'
+                                                      : 'أسرع',
+                                            ),
+                                            selectedColor: primary,
+                                            onSelected: (_) {
+                                              _applyState(() =>
+                                                  _reciteAudioRate = spd);
+                                              setSheetState(() {});
+                                              unawaited(_persistRecitePrefs());
+                                            },
+                                          ),
+                                      ],
+                                    ),
+                                    SwitchListTile.adaptive(
+                                      contentPadding: EdgeInsets.zero,
+                                      activeColor: teal,
+                                      title: Text(
+                                        'استماع وترديد بدون ميكروفون',
+                                        style: AppTheme.resolveFontStyle(
+                                          widget.fontFamily,
+                                          fontSize: 12.5,
+                                          color: ink,
+                                        ),
+                                      ),
+                                      value: _reciteTalqeenListenOnly,
+                                      onChanged: (v) {
+                                        _applyState(() =>
+                                            _reciteTalqeenListenOnly = v);
+                                        setSheetState(() {});
+                                        unawaited(_persistRecitePrefs());
+                                      },
+                                    ),
+                                  ],
+                                  SwitchListTile.adaptive(
+                                    contentPadding: EdgeInsets.zero,
+                                    activeColor: teal,
+                                    title: Text(
+                                      'التصحيح الصوتي التلقائي عند الخطأ',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 12.5,
+                                        color: ink,
+                                      ),
+                                    ),
+                                    value: _reciteAutoCorrectOnMistake,
+                                    onChanged: (v) {
+                                      _applyState(() =>
+                                          _reciteAutoCorrectOnMistake = v);
                                       setSheetState(() {});
                                       unawaited(_persistRecitePrefs());
                                     },
                                   ),
+                                  SwitchListTile.adaptive(
+                                    contentPadding: EdgeInsets.zero,
+                                    activeColor: teal,
+                                    title: Text(
+                                      'إكمال الاستماع تلقائياً بعد التصحيح',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 12.5,
+                                        color: ink,
+                                      ),
+                                    ),
+                                    value: _reciteAutoResumeAfterCorrect,
+                                    onChanged: (v) {
+                                      _applyState(() =>
+                                          _reciteAutoResumeAfterCorrect = v);
+                                      setSheetState(() {});
+                                      unawaited(_persistRecitePrefs());
+                                    },
+                                  ),
+                                  SwitchListTile.adaptive(
+                                    contentPadding: EdgeInsets.zero,
+                                    activeColor: teal,
+                                    title: Text(
+                                      'تلميح بالحرف الأول للكلمات المخفية',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 12.5,
+                                        color: ink,
+                                      ),
+                                    ),
+                                    value: _reciteHintFirstLetter,
+                                    onChanged: (v) {
+                                      _applyState(
+                                          () => _reciteHintFirstLetter = v);
+                                      setSheetState(() {});
+                                      unawaited(_persistRecitePrefs());
+                                    },
+                                  ),
+                                  const Divider(height: 16),
+                                  Text(
+                                    'مهلة الانتقال بعد كل آية:',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final opt in const <(int, String)>[
+                                        (250, 'فوري'),
+                                        (550, 'مريح'),
+                                        (1200, 'متمهّل'),
+                                        (2200, 'طويل'),
+                                      ])
+                                        ChoiceChip(
+                                          selected:
+                                              _reciteAdvanceDelayMs == opt.$1,
+                                          label: Text(opt.$2),
+                                          selectedColor: teal,
+                                          onSelected: (_) {
+                                            _applyState(() =>
+                                                _reciteAdvanceDelayMs = opt.$1);
+                                            setSheetState(() {});
+                                            unawaited(_persistRecitePrefs());
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    'مهلة الترديد في الاستماع بدون مايك:',
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final opt in const <(int, String)>[
+                                        (1500, 'قصير'),
+                                        (2400, 'متوسط'),
+                                        (4000, 'طويل'),
+                                        (6000, 'هادئ جداً'),
+                                      ])
+                                        ChoiceChip(
+                                          selected:
+                                              _reciteRepeatWaitMs == opt.$1,
+                                          label: Text(opt.$2),
+                                          selectedColor: primary,
+                                          onSelected: (_) {
+                                            _applyState(() =>
+                                                _reciteRepeatWaitMs = opt.$1);
+                                            setSheetState(() {});
+                                            unawaited(_persistRecitePrefs());
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  SwitchListTile.adaptive(
+                                    contentPadding: EdgeInsets.zero,
+                                    activeColor: teal,
+                                    title: Text(
+                                      'انتقال يدوي بزر "التالية" بعد كل آية',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 12.3,
+                                        color: ink,
+                                      ),
+                                    ),
+                                    value: _reciteManualNextAfterAyah,
+                                    onChanged: (v) {
+                                      _applyState(() =>
+                                          _reciteManualNextAfterAyah = v);
+                                      setSheetState(() {});
+                                      unawaited(_persistRecitePrefs());
+                                    },
+                                  ),
+                                  SwitchListTile.adaptive(
+                                    contentPadding: EdgeInsets.zero,
+                                    activeColor: teal,
+                                    title: Text(
+                                      'وضع التسهيل المتسامح مع المدود والوقفات',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 12.3,
+                                        color: ink,
+                                      ),
+                                    ),
+                                    value: _reciteLenientMode,
+                                    onChanged: (v) {
+                                      _applyState(() => _reciteLenientMode = v);
+                                      setSheetState(() {});
+                                      unawaited(_persistRecitePrefs());
+                                    },
+                                  ),
+                                  SwitchListTile.adaptive(
+                                    contentPadding: EdgeInsets.zero,
+                                    activeColor: teal,
+                                    title: Text(
+                                      'إشارة واهتزاز لطيف عند دورك للترديد',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 12.3,
+                                        color: ink,
+                                      ),
+                                    ),
+                                    value: _reciteBeepOnTurn,
+                                    onChanged: (v) {
+                                      _applyState(() => _reciteBeepOnTurn = v);
+                                      setSheetState(() {});
+                                      unawaited(_persistRecitePrefs());
+                                    },
+                                  ),
+                                  SwitchListTile.adaptive(
+                                    contentPadding: EdgeInsets.zero,
+                                    activeColor: teal,
+                                    title: Text(
+                                      'إظهار الآية أثناء استماع الشيخ وإخفاؤها عند الترديد',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 12.3,
+                                        color: ink,
+                                      ),
+                                    ),
+                                    value: _reciteShowWhileListening,
+                                    onChanged: (v) {
+                                      _applyState(() =>
+                                          _reciteShowWhileListening = v);
+                                      setSheetState(() {});
+                                      unawaited(_persistRecitePrefs());
+                                    },
+                                  ),
+                                ],
+                              ] else ...[
+                                // تبويب المحرك: ١) مربع تحميل المحرك الخفيف (~١٩ ميجا)
+                                // ٢) تحته مباشرةً فقط: مربع تحميل صوت التصحيح والتلقين أوفلاين
+                                // ٣) مفتاح الناطق الصوتي أوفلاين (TTS)
+                                Container(
+                                  padding: const EdgeInsets.all(13),
+                                  decoration: BoxDecoration(
+                                    color: _localAsrDownloaded
+                                        ? teal.withOpacity(isDark ? 0.16 : 0.08)
+                                        : cardBg,
+                                    borderRadius: BorderRadius.circular(15),
+                                    border: Border.all(
+                                      color: _localAsrDownloaded
+                                          ? teal.withOpacity(0.45)
+                                          : cardBorder,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            _localAsrDownloaded
+                                                ? Icons.offline_pin_rounded
+                                                : Icons
+                                                    .download_for_offline_rounded,
+                                            color: _localAsrDownloaded
+                                                ? teal
+                                                : primary,
+                                            size: 22,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              _localAsrDownloaded
+                                                  ? 'المحرك القرآني الخفيف بدون نت مفعّل ✓'
+                                                  : 'محرك قرآني خفيف بدون نت (اختياري)',
+                                              style: AppTheme.resolveFontStyle(
+                                                widget.fontFamily,
+                                                fontSize: 13.0,
+                                                fontWeight: FontWeight.bold,
+                                                color: _localAsrDownloaded
+                                                    ? teal
+                                                    : ink,
+                                              ),
+                                            ),
+                                          ),
+                                          if (_localAsrDownloaded &&
+                                              !_localAsrDownloading)
+                                            IconButton(
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              tooltip:
+                                                  'حذف النموذج لتوفير المساحة',
+                                              icon: Icon(
+                                                Icons.delete_outline_rounded,
+                                                size: 19,
+                                                color: sub,
+                                              ),
+                                              onPressed: () => unawaited(
+                                                  _confirmDeleteLocalAsr(
+                                                      ctx, setSheetState)),
+                                            ),
+                                        ],
+                                      ),
+                                      if (_localAsrDownloading) ...[
+                                        const SizedBox(height: 8),
+                                        ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          child: LinearProgressIndicator(
+                                            value: _localAsrDownloadProgress > 0
+                                                ? _localAsrDownloadProgress
+                                                : null,
+                                            minHeight: 7,
+                                            backgroundColor:
+                                                teal.withOpacity(0.16),
+                                            valueColor:
+                                                const AlwaysStoppedAnimation<
+                                                    Color>(teal),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                '${(_localAsrReceivedBytes / (1024 * 1024)).toStringAsFixed(1)} / ${(_localAsrTotalBytes / (1024 * 1024)).toStringAsFixed(1)} ميجا (${(_localAsrDownloadProgress * 100).round()}%)',
+                                                style:
+                                                    AppTheme.resolveFontStyle(
+                                                  widget.fontFamily,
+                                                  fontSize: 11.2,
+                                                  color: sub,
+                                                ),
+                                              ),
+                                            ),
+                                            TextButton(
+                                              style: TextButton.styleFrom(
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                foregroundColor:
+                                                    Colors.redAccent,
+                                              ),
+                                              onPressed: () {
+                                                OfflineQuranAsrService.instance
+                                                    .cancelDownload();
+                                              },
+                                              child: const Text('إلغاء'),
+                                            ),
+                                          ],
+                                        ),
+                                      ] else if (_localAsrDownloaded) ...[
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                _reciteUseLocalAsr
+                                                    ? 'مفعّل تلقائياً بنت وبدون نت (~١٩ ميجا) بدقة قرآنية مخصّصة.'
+                                                    : 'مُحمّل — موقوف مؤقتاً باختيارك (يعمل الآن بمحرك الجهاز).',
+                                                style:
+                                                    AppTheme.resolveFontStyle(
+                                                  widget.fontFamily,
+                                                  fontSize: 11.2,
+                                                  color: sub,
+                                                ),
+                                              ),
+                                            ),
+                                            Switch.adaptive(
+                                              activeColor: teal,
+                                              value: _reciteUseLocalAsr,
+                                              onChanged: (v) {
+                                                _applyState(() {
+                                                  _reciteUseLocalAsr = v;
+                                                  _localAsrUserDisabled = !v;
+                                                });
+                                                setSheetState(() {});
+                                                unawaited(
+                                                    _persistRecitePrefs());
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        OutlinedButton.icon(
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: teal,
+                                            side: BorderSide(
+                                                color: teal.withOpacity(0.45)),
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 7),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                          ),
+                                          icon: const Icon(
+                                              Icons.verified_user_rounded,
+                                              size: 17),
+                                          label: Text(
+                                            'إثبات التعرّف على الحزمة وفحص المحرك الآن',
+                                            style: AppTheme.resolveFontStyle(
+                                              widget.fontFamily,
+                                              fontSize: 11.8,
+                                              fontWeight: FontWeight.bold,
+                                              color: teal,
+                                            ),
+                                          ),
+                                          onPressed: () async {
+                                            setSheetState(() {
+                                              _localAsrStatusMsg =
+                                                  'جاري فحص الملفات وتهيئة المحرك...';
+                                            });
+                                            final check =
+                                                await OfflineQuranAsrService
+                                                    .instance
+                                                    .verifyEngineHealth();
+                                            if (!mounted) return;
+                                            _applyState(() {
+                                              _localAsrStatusMsg =
+                                                  check.summary;
+                                            });
+                                            try {
+                                              setSheetState(() {});
+                                            } catch (_) {}
+                                          },
+                                        ),
+                                      ] else ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          _localAsrStatusMsg ??
+                                              'تحميل اختياري لمرة واحدة (~١٩ ميجابايت فقط) لنموذج قرآني خفيف يعمل بدون إنترنت وبتعرّف أدق على الكلمات القرآنية.',
+                                          style: AppTheme.resolveFontStyle(
+                                            widget.fontFamily,
+                                            fontSize: 11.2,
+                                            color: sub,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        OutlinedButton.icon(
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: teal,
+                                            side: const BorderSide(color: teal),
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 10),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(11),
+                                            ),
+                                          ),
+                                          icon: const Icon(
+                                              Icons.download_rounded,
+                                              size: 18),
+                                          label: Text(
+                                            'تحميل المحرك القرآني الخفيف (~١٩ ميجا)',
+                                            style: AppTheme.resolveFontStyle(
+                                              widget.fontFamily,
+                                              fontSize: 12.4,
+                                              fontWeight: FontWeight.bold,
+                                              color: teal,
+                                            ),
+                                          ),
+                                          onPressed: () => unawaited(
+                                              _startLocalAsrDownload(
+                                                  setSheetState)),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+
+                                // تحميل صوت التصحيح والتلقين أوفلاين — هنا فقط تحت مربع تحميل المحرك
+                                Material(
+                                  color: isDark
+                                      ? const Color(0xFF102A27)
+                                      : const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(15),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(15),
+                                    onTap: () {
+                                      Navigator.pop(ctx);
+                                      _openOfflineCorrectionAudioSheet(primary);
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 13,
+                                        vertical: 12,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(15),
+                                        border: Border.all(
+                                          color: teal.withOpacity(
+                                              isDark ? 0.45 : 0.30),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.all(8),
+                                            decoration: BoxDecoration(
+                                              color: teal.withOpacity(0.16),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: const Icon(
+                                              Icons
+                                                  .download_for_offline_rounded,
+                                              color: teal,
+                                              size: 20,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  'تحميل صوت التصحيح والتلقين أوفلاين',
+                                                  style:
+                                                      AppTheme.resolveFontStyle(
+                                                    widget.fontFamily,
+                                                    fontSize: 12.8,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: isDark
+                                                        ? Colors.white
+                                                        : const Color(
+                                                            0xFF064E3B),
+                                                  ),
+                                                ),
+                                                Text(
+                                                  _ayahOfflineDownloading
+                                                      ? 'جاري التحميل: ${_toArabicDigits(_ayahOfflineDoneCount)}/${_toArabicDigits(_ayahOfflineTotalCount)} آية'
+                                                      : 'اختر الشيخ + جزء (١–٣٠) أو سورة (١–١١٤) بحجم خفيف',
+                                                  style:
+                                                      AppTheme.resolveFontStyle(
+                                                    widget.fontFamily,
+                                                    fontSize: 10.9,
+                                                    color: sub,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const Icon(Icons.chevron_left_rounded,
+                                              color: teal, size: 22),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+
+                                // الناطق الصوتي أوفلاين (TTS)
+                                Container(
+                                  decoration: BoxDecoration(
+                                    color: cardBg,
+                                    borderRadius: BorderRadius.circular(15),
+                                    border: Border.all(color: cardBorder),
+                                  ),
+                                  child: SwitchListTile.adaptive(
+                                    dense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 2,
+                                    ),
+                                    activeColor: teal,
+                                    secondary: Icon(
+                                      Icons.record_voice_over_rounded,
+                                      color:
+                                          _reciteOfflineTtsFallback ? teal : sub,
+                                      size: 21,
+                                    ),
+                                    title: Text(
+                                      'الناطق الصوتي أوفلاين للتصحيح (TTS)',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: ink,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      'ينطق الكلمة أو الآية بصوت الهاتف عند الخطأ بدون نت وعدم تحميل السورة',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 10.8,
+                                        color: sub,
+                                      ),
+                                    ),
+                                    value: _reciteOfflineTtsFallback,
+                                    onChanged: (v) {
+                                      _applyState(() =>
+                                          _reciteOfflineTtsFallback = v);
+                                      setSheetState(() {});
+                                      unawaited(_persistRecitePrefs());
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Center(
+                                  child: Text(
+                                    _reciteEngineLabel(),
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 11.2,
+                                      color: sub,
+                                    ),
+                                  ),
+                                ),
                               ],
-                            ),
-                            SwitchListTile.adaptive(
-                              contentPadding: EdgeInsets.zero,
-                              activeColor: teal,
-                              title: Text(
-                                'استماع وترديد بدون ميكروفون',
-                                style: AppTheme.resolveFontStyle(
-                                  widget.fontFamily,
-                                  fontSize: 12.5,
-                                  color: ink,
-                                ),
-                              ),
-                              value: _reciteTalqeenListenOnly,
-                              onChanged: (v) {
-                                _applyState(() => _reciteTalqeenListenOnly = v);
-                                setSheetState(() {});
-                                unawaited(_persistRecitePrefs());
-                              },
-                            ),
-                          ],
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            activeColor: teal,
-                            title: Text(
-                              'إعادة الآية كاملة عند الخطأ (بدل موضع الكلمة)',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12.2,
-                                color: ink,
-                              ),
-                            ),
-                            value: _reciteFullAyahOnMistake,
-                            onChanged: (v) {
-                              _applyState(() => _reciteFullAyahOnMistake = v);
-                              setSheetState(() {});
-                              unawaited(_persistRecitePrefs());
-                            },
-                          ),
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            activeColor: teal,
-                            title: Text(
-                              'التصحيح الصوتي التلقائي عند الخطأ',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12.5,
-                                color: ink,
-                              ),
-                            ),
-                            value: _reciteAutoCorrectOnMistake,
-                            onChanged: (v) {
-                              _applyState(() => _reciteAutoCorrectOnMistake = v);
-                              setSheetState(() {});
-                              unawaited(_persistRecitePrefs());
-                            },
-                          ),
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            activeColor: teal,
-                            title: Text(
-                              'إكمال الاستماع تلقائياً بعد التصحيح',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12.5,
-                                color: ink,
-                              ),
-                            ),
-                            value: _reciteAutoResumeAfterCorrect,
-                            onChanged: (v) {
-                              _applyState(() => _reciteAutoResumeAfterCorrect = v);
-                              setSheetState(() {});
-                              unawaited(_persistRecitePrefs());
-                            },
-                          ),
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            activeColor: teal,
-                            title: Text(
-                              'تلميح بالحرف الأول للكلمات المخفية',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12.5,
-                                color: ink,
-                              ),
-                            ),
-                            value: _reciteHintFirstLetter,
-                            onChanged: (v) {
-                              _applyState(() => _reciteHintFirstLetter = v);
-                              setSheetState(() {});
-                              unawaited(_persistRecitePrefs());
-                            },
-                          ),
-                          const Divider(height: 16),
-                          Text(
-                            'مهلة الانتقال بعد كل آية:',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: ink,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              for (final opt in const <(int, String)>[
-                                (250, 'فوري'),
-                                (550, 'مريح'),
-                                (1200, 'متمهّل'),
-                                (2200, 'طويل'),
-                              ])
-                                ChoiceChip(
-                                  selected: _reciteAdvanceDelayMs == opt.$1,
-                                  label: Text(opt.$2),
-                                  selectedColor: teal,
-                                  onSelected: (_) {
-                                    _applyState(() => _reciteAdvanceDelayMs = opt.$1);
-                                    setSheetState(() {});
-                                    unawaited(_persistRecitePrefs());
-                                  },
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            'مهلة الترديد في الاستماع بدون مايك:',
-                            style: AppTheme.resolveFontStyle(
-                              widget.fontFamily,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: ink,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              for (final opt in const <(int, String)>[
-                                (1500, 'قصير'),
-                                (2400, 'متوسط'),
-                                (4000, 'طويل'),
-                                (6000, 'هادئ جداً'),
-                              ])
-                                ChoiceChip(
-                                  selected: _reciteRepeatWaitMs == opt.$1,
-                                  label: Text(opt.$2),
-                                  selectedColor: primary,
-                                  onSelected: (_) {
-                                    _applyState(() => _reciteRepeatWaitMs = opt.$1);
-                                    setSheetState(() {});
-                                    unawaited(_persistRecitePrefs());
-                                  },
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            activeColor: teal,
-                            title: Text(
-                              'انتقال يدوي بزر "التالية" بعد كل آية',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12.3,
-                                color: ink,
-                              ),
-                            ),
-                            value: _reciteManualNextAfterAyah,
-                            onChanged: (v) {
-                              _applyState(() => _reciteManualNextAfterAyah = v);
-                              setSheetState(() {});
-                              unawaited(_persistRecitePrefs());
-                            },
-                          ),
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            activeColor: teal,
-                            title: Text(
-                              'وضع التسهيل المتسامح مع المدود والوقفات',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12.3,
-                                color: ink,
-                              ),
-                            ),
-                            value: _reciteLenientMode,
-                            onChanged: (v) {
-                              _applyState(() => _reciteLenientMode = v);
-                              setSheetState(() {});
-                              unawaited(_persistRecitePrefs());
-                            },
-                          ),
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            activeColor: teal,
-                            title: Text(
-                              'إشارة واهتزاز لطيف عند دورك للترديد',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12.3,
-                                color: ink,
-                              ),
-                            ),
-                            value: _reciteBeepOnTurn,
-                            onChanged: (v) {
-                              _applyState(() => _reciteBeepOnTurn = v);
-                              setSheetState(() {});
-                              unawaited(_persistRecitePrefs());
-                            },
-                          ),
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            activeColor: teal,
-                            title: Text(
-                              'إظهار الآية أثناء استماع الشيخ وإخفاؤها عند الترديد',
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 12.3,
-                                color: ink,
-                              ),
-                            ),
-                            value: _reciteShowWhileListening,
-                            onChanged: (v) {
-                              _applyState(() => _reciteShowWhileListening = v);
-                              setSheetState(() {});
-                              unawaited(_persistRecitePrefs());
-                            },
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              _reciteEngineLabel(),
-                              style: AppTheme.resolveFontStyle(
-                                widget.fontFamily,
-                                fontSize: 11.2,
-                                color: sub,
-                              ),
-                            ),
-                          ),
-                        ],
                             ],
                           ),
                         ),
                       ),
-                      // شريط سفلي مثبّت دائماً: زر "ابدأ التسميع / التلقين الآن" ظاهر فوراً بلا تمرير
+
+                      // شريط سفلي مثبّت دائماً: زر ابدأ التسميع / التلقين الآن
                       Container(
-                        padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
                         decoration: BoxDecoration(
                           color: sheetBg,
                           border: Border(
-                            top: BorderSide(
-                              color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-                            ),
+                            top: BorderSide(color: cardBorder),
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(isDark ? 0.25 : 0.06),
-                              blurRadius: 10,
-                              offset: const Offset(0, -3),
-                            ),
-                          ],
                         ),
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: _reciteScopeMode == _ReciteScopeMode.talqeen
-                                ? const Color(0xFF2563EB)
-                                : teal,
+                            backgroundColor:
+                                _reciteScopeMode == _ReciteScopeMode.talqeen
+                                    ? const Color(0xFF2563EB)
+                                    : teal,
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
@@ -1614,7 +1931,7 @@ extension _QuranReciteSheetsExt on _QuranScreenState {
                                 : 'ابدأ التسميع الآن',
                             style: AppTheme.resolveFontStyle(
                               widget.fontFamily,
-                              fontSize: 15,
+                              fontSize: 15.2,
                               fontWeight: FontWeight.bold,
                               color: Colors.white,
                             ),
