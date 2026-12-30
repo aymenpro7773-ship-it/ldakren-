@@ -6,11 +6,13 @@ class _AyahMarkerPainter extends CustomPainter {
   final Color color;
   final String numberText;
   final bool isMadinah;
+  final bool darkMode;
 
   const _AyahMarkerPainter({
     required this.color,
     required this.numberText,
     this.isMadinah = false,
+    this.darkMode = false,
   });
 
   @override
@@ -18,17 +20,18 @@ class _AyahMarkerPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final r = math.min(size.width, size.height) * 0.46;
 
-    final pal = _mushafThemePalette(color);
+    final pal = _mushafThemePalette(color, darkMode: darkMode);
     final outerStrokeColor =
-        isMadinah ? pal.deep : color.withOpacity(0.86);
+        isMadinah ? pal.deep : (darkMode ? pal.gold : color.withOpacity(0.86));
     final fillTint = isMadinah
-        ? pal.mid.withOpacity(0.88)
-        : color.withOpacity(0.12);
+        ? pal.mid.withOpacity(darkMode ? 0.65 : 0.88)
+        : (darkMode ? pal.mid.withOpacity(0.45) : color.withOpacity(0.12));
     final innerRingColor = isMadinah
         ? pal.gold
         : const Color(0xFFB59449).withOpacity(0.75);
-    final centerPaper =
-        isMadinah ? const Color(0xFFFFFDF6) : const Color(0xFFFAF6EE).withOpacity(0.85);
+    final centerPaper = darkMode
+        ? const Color(0xFF141C22)
+        : (isMadinah ? const Color(0xFFFFFDF6) : const Color(0xFFFAF6EE).withOpacity(0.85));
 
     final rosette = Path();
     const lobes = 8;
@@ -91,7 +94,9 @@ class _AyahMarkerPainter extends CustomPainter {
         style: TextStyle(
           fontSize: (size.height * 0.36).clamp(8.5, 15.0),
           fontWeight: FontWeight.bold,
-          color: isMadinah ? pal.deep : const Color(0xFF1F2220),
+          color: darkMode
+              ? const Color(0xFFF8FAFC)
+              : (isMadinah ? pal.deep : const Color(0xFF1F2220)),
           height: 1.0,
         ),
       ),
@@ -108,7 +113,8 @@ class _AyahMarkerPainter extends CustomPainter {
   bool shouldRepaint(covariant _AyahMarkerPainter old) =>
       old.color != color ||
       old.numberText != numberText ||
-      old.isMadinah != isMadinah;
+      old.isMadinah != isMadinah ||
+      old.darkMode != darkMode;
 }
 
 /// إطار صفحة مصحف مزخرف وأنيق بنمط أزرق سماوي/ذهبي هادئ (يشبه مصحف الحرمين المنظّم)
@@ -629,12 +635,27 @@ class _MushafThemePalette {
   });
 }
 
-_MushafThemePalette _mushafThemePalette(Color primary) {
+_MushafThemePalette _mushafThemePalette(Color primary, {bool darkMode = false}) {
   final hsl = HSLColor.fromColor(primary);
   final double baseHue = hsl.hue;
   final double sat = hsl.saturation.clamp(0.32, 0.78);
   // لون نباتي مكمل هادئ يضيف تبايناً زخرفياً شبيهاً بمصحف التجويد ويتبع السمة تلقائياً
   final double compHue = (baseHue + 148.0) % 360.0;
+  if (darkMode) {
+    final midDark = HSLColor.fromAHSL(1.0, baseHue, (sat * 0.65).clamp(0.24, 0.52), 0.30).toColor();
+    final accentDark = HSLColor.fromAHSL(1.0, compHue, (sat * 0.55).clamp(0.20, 0.44), 0.36).toColor();
+    return _MushafThemePalette(
+      deep: const Color(0xFFE7D39B),
+      mid: midDark,
+      soft: const Color(0xFF1B272E),
+      accent: accentDark,
+      accentSoft: const Color(0xFF1E2A32),
+      gold: const Color(0xFFD4AF5A),
+      goldLight: const Color(0xFF473A20),
+      ivory: const Color(0xFF151E24),
+      paper: const Color(0xFF0E1418),
+    );
+  }
   final mid = HSLColor.fromAHSL(1.0, baseHue, sat, hsl.lightness.clamp(0.30, 0.46)).toColor();
   final deep = HSLColor.fromAHSL(1.0, baseHue, (sat + 0.08).clamp(0.35, 0.85), 0.22).toColor();
   final soft = HSLColor.fromAHSL(1.0, baseHue, (sat * 0.55).clamp(0.18, 0.45), 0.88).toColor();
@@ -657,10 +678,12 @@ _MushafThemePalette _mushafThemePalette(Color primary) {
 class _MadinahClassicFramePainter extends CustomPainter {
   final Color primary;
   final bool isOpeningPage;
+  final bool darkMode;
 
   const _MadinahClassicFramePainter({
     required this.primary,
     this.isOpeningPage = false,
+    this.darkMode = false,
   });
 
   void _drawEightPointStar(
@@ -729,7 +752,7 @@ class _MadinahClassicFramePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final pal = _mushafThemePalette(primary);
+    final pal = _mushafThemePalette(primary, darkMode: darkMode);
 
     final double band = isOpeningPage
         ? (w * 0.044).clamp(16.0, 22.0)
@@ -904,15 +927,19 @@ class _MadinahClassicFramePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MadinahClassicFramePainter old) =>
-      old.isOpeningPage != isOpeningPage || old.primary != primary;
+      old.isOpeningPage != isOpeningPage ||
+      old.primary != primary ||
+      old.darkMode != darkMode;
 }
 
 /// برواز عنوان السورة المزخرف المستوحى من مصحف التجويد (مع دوائر ترتيبها / آياتها يتلون بالسمة)
 class _MadinahSurahBannerPainter extends CustomPainter {
   final Color primary;
+  final bool darkMode;
 
   const _MadinahSurahBannerPainter({
     required this.primary,
+    this.darkMode = false,
   });
 
   @override
@@ -920,7 +947,7 @@ class _MadinahSurahBannerPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
     final midY = h / 2;
-    final pal = _mushafThemePalette(primary);
+    final pal = _mushafThemePalette(primary, darkMode: darkMode);
 
     // 1. خلفية عاجية وإطار خارجي داكن
     final outer = RRect.fromRectAndRadius(
@@ -1028,7 +1055,7 @@ class _MadinahSurahBannerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MadinahSurahBannerPainter old) =>
-      old.primary != primary;
+      old.primary != primary || old.darkMode != darkMode;
 }
 
 
