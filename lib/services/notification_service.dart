@@ -567,7 +567,7 @@ class AzkariSettingsConfig {
     this.wirdMinute = 0,
     this.wirdTargetCount = 100,
     this.wirdSnoozeMinutes = 60,
-    this.intervalMinutes = 15,
+    this.intervalMinutes = 10,
   });
 
   double get effectiveScale => computeBalancedAlertScale(cardScaleFactor);
@@ -723,7 +723,7 @@ class AzkariSettingsConfig {
       wirdSnoozeMinutes:
           _safeInt(wirdSnoozeMinutes ?? this.wirdSnoozeMinutes, 60, 15, 180),
       intervalMinutes:
-          _safeInt(intervalMinutes ?? this.intervalMinutes, 15, 1, 240),
+          _safeInt(intervalMinutes ?? this.intervalMinutes, 10, 1, 240),
     );
   }
 }
@@ -1567,13 +1567,13 @@ class NotificationService {
       try {
         final decoded = json.decode(tabRaw);
         if (decoded is Map<String, dynamic>) {
-          final int mins = _safeInt(decoded['intervalMinutes'], 5, 1, 240);
+          final int mins = _safeInt(decoded['intervalMinutes'], 10, 1, 240);
           return Duration(minutes: mins);
         }
       } catch (_) {}
     }
 
-    final int cfgMins = _safeInt(prefs.get('intervalMinutes'), 5, 1, 240);
+    final int cfgMins = _safeInt(prefs.get('intervalMinutes'), 10, 1, 240);
     return Duration(minutes: cfgMins);
   }
 
@@ -2727,6 +2727,21 @@ class NotificationService {
       if (!prefs.containsKey(_vibrationEnabledKey)) {
         await prefs.setBool(_vibrationEnabledKey, true);
       }
+      if (!prefs.containsKey(_colorNameKey)) {
+        await prefs.setString(_colorNameKey, 'زمردي');
+      }
+      if (!prefs.containsKey('intervalMinutes')) {
+        await prefs.setInt('intervalMinutes', 10);
+      }
+      if (!prefs.containsKey(serenityMotionEnabledKey)) {
+        await prefs.setBool(serenityMotionEnabledKey, true);
+      }
+      if (!prefs.containsKey(serenityHapticEnabledKey)) {
+        await prefs.setBool(serenityHapticEnabledKey, true);
+      }
+      if (!prefs.containsKey(dhikrTapEffectStyleKey)) {
+        await prefs.setString(dhikrTapEffectStyleKey, 'auto');
+      }
     } catch (_) {}
 
     await ensureWirdCountdownInitialized();
@@ -3085,7 +3100,7 @@ class NotificationService {
       wirdTargetCount: _safeInt(prefs.get('wirdTargetCount'), 100, 1, 10000),
       wirdSnoozeMinutes:
           _safeInt(prefs.get(_wirdSnoozeMinutesKey), 60, 15, 180),
-      intervalMinutes: _safeInt(prefs.get('intervalMinutes'), 15, 1, 240),
+      intervalMinutes: _safeInt(prefs.get('intervalMinutes'), 10, 1, 240),
     );
   }
 
@@ -3795,8 +3810,9 @@ class NotificationService {
       case 'كحلي':
         return 0xFF2563EB;
       case 'ذهبي':
-      default:
         return 0xFFF59E0B;
+      default:
+        return 0xFF10B981;
     }
   }
 
@@ -3977,9 +3993,9 @@ class NotificationService {
           sharedPrefs.getInt('quran_last_page_v1') ??
           1;
       final bool serenityMotionEnabled =
-          sharedPrefs.getBool(serenityMotionEnabledKey) ?? false;
+          sharedPrefs.getBool(serenityMotionEnabledKey) ?? true;
       final bool serenityHapticEnabled =
-          sharedPrefs.getBool(serenityHapticEnabledKey) ?? false;
+          sharedPrefs.getBool(serenityHapticEnabledKey) ?? true;
       final String dhikrTapEffectStyle =
           sharedPrefs.getString(dhikrTapEffectStyleKey) ?? 'auto';
       final String dhikrEntranceStyle =
