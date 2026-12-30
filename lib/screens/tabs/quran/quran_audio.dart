@@ -2542,7 +2542,7 @@ extension _QuranAudioExt on _QuranScreenState {
   Future<bool> _isOfflineTtsAvailable() async {
     if (!Platform.isAndroid) return false;
     try {
-      final res = await _QuranScreenState._screenWakeChannel
+      final res = await const MethodChannel('muslim_adhkar/overlay_channel')
           .invokeMethod<bool>('isOfflineTtsAvailable');
       return res == true;
     } catch (_) {
@@ -2553,7 +2553,7 @@ extension _QuranAudioExt on _QuranScreenState {
   Future<bool> _speakOfflineTts(String text, {double rate = 0.92}) async {
     if (!Platform.isAndroid || text.trim().isEmpty) return false;
     try {
-      final res = await _QuranScreenState._screenWakeChannel
+      final res = await const MethodChannel('muslim_adhkar/overlay_channel')
           .invokeMethod<bool>('speakOfflineTts', <String, dynamic>{
         'text': text.trim(),
         'rate': rate.clamp(0.6, 1.35),
@@ -2567,7 +2567,7 @@ extension _QuranAudioExt on _QuranScreenState {
   Future<void> _stopOfflineTts() async {
     if (!Platform.isAndroid) return;
     try {
-      await _QuranScreenState._screenWakeChannel.invokeMethod<void>('stopOfflineTts');
+      await const MethodChannel('muslim_adhkar/overlay_channel').invokeMethod<void>('stopOfflineTts');
     } catch (_) {}
   }
 
