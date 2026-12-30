@@ -137,12 +137,71 @@ class _QuranSearchResult {
 }
 
 enum _MushafStyle {
-  classic('المصحف الملوّن'),
+  classic('المصحف الملون'),
   madinah('مصحف المدينة'),
-  officialPages('المصحف المصوّر');
+  officialPages('المصحف المصوّر'),
+  darkNight('المصحف الداكن');
 
   final String label;
   const _MushafStyle(this.label);
+}
+
+enum _QuranReadingMode {
+  dailyWird(
+    'الورد اليومي',
+    'الورد',
+    'لمتابعة وردك اليومي وحفظ آخر آية وصفحة له تلقائياً',
+    Icons.auto_awesome_rounded,
+    Color(0xFFD4AF5A),
+  ),
+  normalReading(
+    'قراءة عادية',
+    'القراءة',
+    'المصحف المعتاد للتلاوة الحرة والتدبر مع علامة مستقلة',
+    Icons.menu_book_rounded,
+    Color(0xFF059669),
+  ),
+  idealReading(
+    'قراءة مثالية',
+    'مثالية',
+    'تمرير وتلاوة آلية سلسة بلا لمس الشاشة أثناء القراءة',
+    Icons.visibility_rounded,
+    Color(0xFFD97706),
+  ),
+  memTest(
+    'اختبر حفظك',
+    'الحفظ',
+    'إخفاء الآيات لاختبار ذاكرتك وإظهارها باللمس عند الحاجة',
+    Icons.psychology_rounded,
+    Color(0xFF7C3AED),
+  ),
+  recitation(
+    'التسميع والتلقين',
+    'التسميع',
+    'تسميع صوتي مباشر وتصحيح فوري للأخطاء ومراجعة الحفظ',
+    Icons.mic_rounded,
+    Color(0xFF0284C7),
+  ),
+  kidsTeacher(
+    'مصحف الأطفال المعلّم',
+    'المعلّم',
+    'تكرار الآيات وتلقين الصغار بأصوات المصحف المعلّم',
+    Icons.school_rounded,
+    Color(0xFF0F766E),
+  );
+
+  final String label;
+  final String badgeLabel;
+  final String desc;
+  final IconData icon;
+  final Color accent;
+  const _QuranReadingMode(
+    this.label,
+    this.badgeLabel,
+    this.desc,
+    this.icon,
+    this.accent,
+  );
 }
 
 enum _BookmarkShape {
