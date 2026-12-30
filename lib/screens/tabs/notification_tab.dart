@@ -53,7 +53,7 @@ class NotificationConfigState {
     this.shapeIndex = 0,
     this.placement = 'أعلى الشاشة',
     this.sideAlignment = 'وسط',
-    this.colorName = 'برتقالي عصري',
+    this.colorName = 'زمردي',
     this.iconShapeName = 'هلال',
     this.alertFontFamily = 'Cairo',
     this.notifSizeScale = 0.80,
@@ -323,8 +323,8 @@ class _NotificationTabState extends State<NotificationTab> {
   // تأثيرات الحركة والنقر — غير مفعّلة افتراضياً (المستخدم يفعّلها بنفسه)
   bool _serenityMotionEnabled = false;
   bool _serenityHapticEnabled = false;
-  String _dhikrTapEffectStyle = 'auto';
-  String _dhikrEntranceStyle = 'none';
+  String _dhikrTapEffectStyle = 'coins';
+  String _dhikrEntranceStyle = 'bounce';
 
   // مواعيد الجمعة والقيام الإضافية
   bool _fridayKahfEnabled = true;
@@ -369,15 +369,15 @@ class _NotificationTabState extends State<NotificationTab> {
         return isDark ? const Color(0xFFF8FAFC) : const Color(0xFF1E293B);
       case 'دم الغزال':
         return isDark ? const Color(0xFFFB7185) : const Color(0xFFBE123C);
-      case 'زمردي':
-        return const Color(0xFF10B981);
       case 'فيروزي':
-        return const Color(0xFF14B8A6);
+        return isDark ? const Color(0xFF2DD4BF) : const Color(0xFF14B8A6);
       case 'كحلي':
-        return const Color(0xFF3B82F6);
+        return isDark ? const Color(0xFF60A5FA) : const Color(0xFF3B82F6);
       case 'ذهبي':
-      default:
         return isDark ? AppColors.darkGold : AppColors.warmGold;
+      case 'زمردي':
+      default:
+        return isDark ? const Color(0xFF62A890) : const Color(0xFF10B981);
     }
   }
 
@@ -403,6 +403,16 @@ class _NotificationTabState extends State<NotificationTab> {
     if (mounted) {
       setState(() => _playingAdhanAudio = false);
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _pushServiceDebounceTimer?.cancel();
+    _pushServiceDebounceTimer = Timer(const Duration(milliseconds: 120), () {
+      if (!mounted) return;
+      unawaited(_pushToNotificationService(widget.config));
+    });
   }
 
   @override
@@ -718,10 +728,16 @@ class _NotificationTabState extends State<NotificationTab> {
     final prefs = await SharedPreferences.getInstance();
     bool loadedSound = prefs.getBool('notifSoundEnabled') ?? true;
     bool loadedVibration = prefs.getBool('notifVibrationEnabled') ?? true;
+    const String migrationKey = 'awwab_notif_defaults_v2_migrated';
+    final bool migrated = prefs.getBool(migrationKey) ?? false;
     final bool loadedMotion = prefs.getBool('serenityMotionEnabled') ?? false;
     final bool loadedHaptic = prefs.getBool('serenityHapticEnabled') ?? false;
-    final String loadedTapStyle = prefs.getString('dhikrTapEffectStyle') ?? 'auto';
-    final String loadedEntranceStyle = prefs.getString('dhikrEntranceStyle') ?? 'none';
+    final String loadedTapStyle = migrated
+        ? (prefs.getString('dhikrTapEffectStyle') ?? 'coins')
+        : 'coins';
+    final String loadedEntranceStyle = migrated
+        ? (prefs.getString('dhikrEntranceStyle') ?? 'bounce')
+        : 'bounce';
     final bool loadedKahfEnabled = prefs.getBool('fridayKahfEnabled') ?? true;
     final TimeOfDay loadedKahfTime = TimeOfDay(
       hour: (prefs.getInt('fridayKahfHour') ?? 8).clamp(0, 23),
@@ -793,7 +809,7 @@ class _NotificationTabState extends State<NotificationTab> {
             placement: (decoded['placement'] as String?) ?? loaded.placement,
             sideAlignment:
                 (decoded['sideAlignment'] as String?) ?? loaded.sideAlignment,
-            colorName: (decoded['colorName'] as String?) ?? loaded.colorName,
+            colorName: migrated ? ((decoded['colorName'] as String?) ?? 'زمردي') : 'زمردي',
             iconShapeName:
                 (decoded['iconShapeName'] as String?) ?? loaded.iconShapeName,
             alertFontFamily: (decoded['alertFontFamily'] as String?) ??
@@ -867,6 +883,13 @@ class _NotificationTabState extends State<NotificationTab> {
       _qiyamTime = loadedQiyamTime;
       _disabledPrayers = disabled;
     });
+    if (!migrated) {
+      await prefs.setBool(migrationKey, true);
+      await prefs.setString('dhikrTapEffectStyle', 'coins');
+      await prefs.setString('dhikrEntranceStyle', 'bounce');
+      await prefs.setString('colorName', 'زمردي');
+      await _updateConfig(loaded, syncToService: true);
+    }
     widget.onConfigChanged(loaded);
   }
 
