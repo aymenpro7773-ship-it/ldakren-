@@ -176,6 +176,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
     required TextStyle baseStyle,
     required Color? bg,
     GestureRecognizer? recognizer,
+    bool darkMode = false,
   }) {
     final cleanWord = _stripBrokenZeroMarks(rawWord);
     if (cleanWord.isEmpty) return const <InlineSpan>[];
@@ -184,7 +185,9 @@ extension _QuranUiBuildersExt on _QuranScreenState {
       TextSpan(
         text: cleanWord,
         style: baseStyle.copyWith(
-          color: isSacred ? _madinahSacredRed : _madinahInk,
+          color: isSacred
+              ? (darkMode ? const Color(0xFFFCA5A5) : _madinahSacredRed)
+              : (darkMode ? const Color(0xFFF1F5F9) : _madinahInk),
           backgroundColor: bg,
         ),
         recognizer: recognizer,
@@ -193,7 +196,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
   }
 
   Widget _buildMadinahSurahBanner(_SurahInfo surah, Color primary) {
-    final pal = _mushafThemePalette(primary);
+    final pal = _mushafThemePalette(primary, darkMode: _mushafDarkMode);
     return LayoutBuilder(
       builder: (context, constraints) {
         final double h = constraints.maxHeight.isFinite
@@ -242,7 +245,10 @@ extension _QuranUiBuildersExt on _QuranScreenState {
         return Container(
           margin: const EdgeInsets.symmetric(vertical: 1.0),
           child: CustomPaint(
-            painter: _MadinahSurahBannerPainter(primary: primary),
+            painter: _MadinahSurahBannerPainter(
+              primary: primary,
+              darkMode: _mushafDarkMode,
+            ),
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -282,7 +288,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
     required Color primary,
     required bool isOpeningPage,
   }) {
-    final pal = _mushafThemePalette(primary);
+    final pal = _mushafThemePalette(primary, darkMode: _mushafDarkMode);
     if (spec.type == _MadinahLineType.surahName) {
       return _buildMadinahSurahBanner(_surahByNumber(spec.surahNumber), primary);
     }
@@ -294,7 +300,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
           final baseStyle = TextStyle(
             fontFamily: _madinahFontFamily,
             fontSize: baseSize,
-            color: const Color(0xFF0E1012),
+            color: _activeInkColor,
             height: 1.22,
           );
           final bWords = _stripBrokenZeroMarks(_bismillahDisplay).trim().split(RegExp(r'\s+'));
@@ -305,6 +311,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                 rawWord: bWords[wi],
                 baseStyle: baseStyle,
                 bg: null,
+                darkMode: _mushafDarkMode,
               ),
             );
             if (wi < bWords.length - 1) {
@@ -337,7 +344,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
     }
     if (tokens.isEmpty) return const SizedBox.shrink();
 
-    final bool centerLine = spec.isCentered || isOpeningPage || tokens.length <= 2;
+    final bool centerLine = isOpeningPage || spec.isCentered;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -350,7 +357,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
         final baseTextStyle = TextStyle(
           fontFamily: _madinahFontFamily,
           fontSize: fontSize,
-          color: const Color(0xFF0E1012),
+          color: _activeInkColor,
           height: 1.15,
         );
 
@@ -361,6 +368,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
           final isPlayingThis = _playingAyahKey == ayah.key;
           final isSelected = _selectedAyah?.key == ayah.key;
           final isBookmarkedAyah = _bookmarkAyahKey == ayah.key;
+          final isWirdAyah = _wirdBookmarkAyahKey == ayah.key;
 
           Color? bg;
           if (isPlayingThis && !_reciteCorrectionPlaying) {
@@ -369,6 +377,8 @@ extension _QuranUiBuildersExt on _QuranScreenState {
             bg = const Color(0xFFD9B24C).withOpacity(0.32);
           } else if (savedColorVal != null) {
             bg = Color(savedColorVal);
+          } else if (isWirdAyah) {
+            bg = const Color(0xFF059669).withOpacity(_mushafDarkMode ? 0.28 : 0.16);
           } else if (isBookmarkedAyah) {
             bg = pal.gold.withOpacity(0.22);
           }
@@ -397,6 +407,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                         color: isPlayingThis ? const Color(0xFFB45309) : primary,
                         numberText: tok.text,
                         isMadinah: true,
+                        darkMode: _mushafDarkMode,
                       ),
                     ),
                   ),
@@ -425,6 +436,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                         rawWord: tok.text,
                         baseStyle: baseTextStyle,
                         bg: null,
+                        darkMode: _mushafDarkMode,
                       ),
                     ),
                     textDirection: TextDirection.rtl,
@@ -450,7 +462,9 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                 child: Row(
                   mainAxisAlignment: centerLine
                       ? MainAxisAlignment.center
-                      : MainAxisAlignment.spaceBetween,
+                      : (tokens.length <= 3
+                          ? MainAxisAlignment.start
+                          : MainAxisAlignment.spaceBetween),
                   mainAxisSize: MainAxisSize.max,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: wordWidgets,
@@ -468,7 +482,8 @@ extension _QuranUiBuildersExt on _QuranScreenState {
     final tokenMap = _madinahWordTokens!;
     final isOpeningPage = page == 1 || page == 2;
     final isBookmarkedHere = _bookmarkPage == page;
-    final pal = _mushafThemePalette(primary);
+    final isWirdBookmarkedHere = _wirdBookmarkPage == page;
+    final pal = _mushafThemePalette(primary, darkMode: _mushafDarkMode);
 
     // تحديد اسم السورة والجزء الفعلي لهذه الصفحة من بيانات 1421H
     int headerSurahNum = _surahForPage(page, _pageMemoryCache[page]).number;
@@ -506,9 +521,9 @@ extension _QuranUiBuildersExt on _QuranScreenState {
         child: LayoutBuilder(
           builder: (context, outerConstraints) {
             final double band = isOpeningPage
-                ? (outerConstraints.maxWidth * 0.044).clamp(16.0, 22.0)
-                : (outerConstraints.maxWidth * 0.036).clamp(13.0, 18.0);
-            final double inset = band + 9.0;
+                ? (outerConstraints.maxWidth * 0.040).clamp(14.0, 20.0)
+                : (outerConstraints.maxWidth * 0.030).clamp(10.0, 15.0);
+            final double inset = band + 5.0;
 
             return Stack(
               children: [
@@ -519,6 +534,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                       painter: _MadinahClassicFramePainter(
                         primary: primary,
                         isOpeningPage: isOpeningPage,
+                        darkMode: _mushafDarkMode,
                       ),
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
@@ -677,7 +693,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                                     )
                                   : Padding(
                                       padding: EdgeInsets.only(
-                                        left: isBookmarkedHere ? 20 : 0,
+                                        left: (isBookmarkedHere || isWirdBookmarkedHere) ? 20 : 0,
                                         top: 3,
                                         bottom: 2,
                                       ),
@@ -702,20 +718,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                     ),
                   ),
                 ),
-                if (isBookmarkedHere)
-                  Positioned(
-                    top: 0,
-                    left: 6,
-                    child: GestureDetector(
-                      onTap: () => _openMenuSheet(initialTab: 3),
-                      child: _AnimatedHangingBookmark3D(
-                        key: ValueKey('bm_drop_${page}_${_bookmarkShape.index}_${_bookmarkAyahKey ?? ''}'),
-                        shape: _bookmarkShape,
-                        primary: primary,
-                        restHeight: (MediaQuery.of(context).size.height * 0.34).clamp(165.0, 290.0),
-                      ),
-                    ),
-                  ),
+                ..._buildModeCornerBadges(page, primary, bmKeyPrefix: 'bm_drop'),
               ],
             );
           },
@@ -725,7 +728,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
   }
 
   Widget _buildOfficialDownloadCard(int page, Color primary) {
-    final pal = _mushafThemePalette(primary);
+    final pal = _mushafThemePalette(primary, darkMode: _mushafDarkMode);
     final int done = _officialPagesDownloadedCount.clamp(0, _totalPages);
     final double progress = (_totalPages > 0 ? done / _totalPages : 0.0).clamp(0.0, 1.0);
     final bool paused = _officialPagesOfflinePaused;
@@ -774,7 +777,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                   widget.fontFamily,
                   fontSize: 14.5,
                   fontWeight: FontWeight.bold,
-                  color: _madinahInk,
+                  color: _activeInkColor,
                 ),
               ),
               const SizedBox(height: 6),
@@ -1196,7 +1199,6 @@ extension _QuranUiBuildersExt on _QuranScreenState {
     final file = _officialPageFileSync(page);
     final bool isCached =
         _officialPagesCached.contains(page) && file != null && file.existsSync();
-    final bool isBookmarkedHere = _bookmarkPage == page;
     final bool isReadHere = _pagesReadSet.contains(page);
 
     if (!isCached &&
@@ -1208,35 +1210,48 @@ extension _QuranUiBuildersExt on _QuranScreenState {
       });
     }
 
+    const ColorFilter darkInvertMatrix = ColorFilter.matrix(<double>[
+      -0.88, 0, 0, 0, 232,
+      0, -0.88, 0, 0, 232,
+      0, 0, -0.86, 0, 228,
+      0, 0, 0, 1, 0,
+    ]);
+
+    final Widget imageWidget = isCached
+        ? Image.file(
+            file,
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (_, __, ___) {
+              _officialPagesCached.remove(page);
+              _officialPagesDownloadedCount = _officialPagesCached.length;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                unawaited(
+                  _downloadSingleOfficialPage(page).then((ok) {
+                    if (ok && mounted) _applyState(() {});
+                  }),
+                );
+              });
+              return _buildOfficialDownloadCard(page, primary);
+            },
+          )
+        : const SizedBox.shrink();
+
     final Widget framedContent = isCached
         ? _OfficialZoomablePageView(
             page: page,
             primary: primary,
             showControls: _showChrome && !isVerticalFlow,
             controlsBottomOffset: _selectedAyah != null ? 74.0 : 10.0,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-              child: Center(
-                child: Image.file(
-                  file,
-                  fit: BoxFit.contain,
-                  gaplessPlayback: true,
-                  filterQuality: FilterQuality.medium,
-                  errorBuilder: (_, __, ___) {
-                    _officialPagesCached.remove(page);
-                    _officialPagesDownloadedCount = _officialPagesCached.length;
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!mounted) return;
-                      unawaited(
-                        _downloadSingleOfficialPage(page).then((ok) {
-                          if (ok && mounted) _applyState(() {});
-                        }),
-                      );
-                    });
-                    return _buildOfficialDownloadCard(page, primary);
-                  },
-                ),
-              ),
+            child: Center(
+              child: _mushafDarkMode
+                  ? ColorFiltered(
+                      colorFilter: darkInvertMatrix,
+                      child: imageWidget,
+                    )
+                  : imageWidget,
             ),
           )
         : _buildOfficialDownloadCard(page, primary);
@@ -1246,20 +1261,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
         Positioned.fill(
           child: framedContent,
         ),
-        if (isBookmarkedHere)
-          Positioned(
-            top: 0,
-            left: 6,
-            child: GestureDetector(
-              onTap: () => _openMenuSheet(initialTab: 3),
-              child: _AnimatedHangingBookmark3D(
-                key: ValueKey('bm_drop_img_${page}_${_bookmarkShape.index}_${_bookmarkAyahKey ?? ''}'),
-                shape: _bookmarkShape,
-                primary: primary,
-                restHeight: (MediaQuery.of(context).size.height * 0.34).clamp(165.0, 290.0),
-              ),
-            ),
-          ),
+        ..._buildModeCornerBadges(page, primary, bmKeyPrefix: 'bm_drop_img'),
         if (isCached && !isVerticalFlow && _showChrome)
           Positioned(
             bottom: _selectedAyah != null ? 74 : 10,
@@ -1398,7 +1400,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
         onTap: () => _applyState(() => _showChrome = !_showChrome),
         onLongPress: () => _openOfficialPageAyahsSheet(page, primary),
         child: Container(
-          color: _madinahPaper,
+          color: _activePaperColor,
           margin: const EdgeInsets.only(bottom: 10),
           child: AspectRatio(
             aspectRatio: 0.665,
@@ -1413,7 +1415,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
       onTap: () => _applyState(() => _showChrome = !_showChrome),
       onLongPress: () => _openOfficialPageAyahsSheet(page, primary),
       child: Container(
-        color: _madinahPaper,
+        color: _activePaperColor,
         child: pageStack,
       ),
     );
@@ -1450,21 +1452,25 @@ extension _QuranUiBuildersExt on _QuranScreenState {
     final surahInfo = _surahForPage(page, ayahs);
     final juz = _juzForPage(page);
     final isBookmarkedHere = _bookmarkPage == page;
+    final isWirdBookmarkedHere = _wirdBookmarkPage == page;
     final paperColor = _activePaperColor;
     final inkColor = _activeInkColor;
-    final pal = _mushafThemePalette(primary);
-    final frameOuter = _isMadinah ? pal.deep : primary;
+    final pal = _mushafThemePalette(primary, darkMode: _mushafDarkMode);
+    final frameOuter = _isMadinah ? pal.deep : (_mushafDarkMode ? pal.deep : primary);
     final frameInner = _isMadinah
         ? pal.gold
         : (Color.lerp(primary, const Color(0xFFB59449), 0.52) ??
             const Color(0xFFB59449));
-    final bookmarkColor = primary;
 
     final Widget frameChild = Padding(
       padding: const EdgeInsets.fromLTRB(3, 3, 3, 3),
       child: CustomPaint(
         painter: _isMadinah
-            ? _MadinahClassicFramePainter(primary: primary, isOpeningPage: false)
+            ? _MadinahClassicFramePainter(
+                primary: primary,
+                isOpeningPage: false,
+                darkMode: _mushafDarkMode,
+              )
             : _MushafPageFramePainter(
                 outerColor: frameOuter,
                 innerColor: frameInner,
@@ -1616,7 +1622,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                             final isShortCenterPage = page == 1 || page == 2;
                             return Padding(
                               padding: EdgeInsets.fromLTRB(
-                                isBookmarkedHere ? 32 : 10,
+                                (isBookmarkedHere || isWirdBookmarkedHere) ? 32 : 10,
                                 8,
                                 10,
                                 16,
@@ -1664,61 +1670,6 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                                             (isEndsHere &&
                                                 group.first.numberInSurah == 1 &&
                                                 sInfo.ayahsCount <= 7);
-                                        final bool hasCenteredSingleTail = !isWholeShortGroup &&
-                                            isEndsHere &&
-                                            group.length >= 2 &&
-                                            _cleanAyahText(group.last)
-                                                    .split(RegExp(r'\s+'))
-                                                    .where((w) => w.isNotEmpty)
-                                                    .length <=
-                                                12;
-                                        if (hasCenteredSingleTail) {
-                                          final bodyAyahs = group.sublist(0, group.length - 1);
-                                          final tailAyah = <_QuranAyah>[group.last];
-                                          return Padding(
-                                            padding: const EdgeInsets.only(top: 4),
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                                              children: [
-                                                RichText(
-                                                  textAlign: TextAlign.justify,
-                                                  textDirection: TextDirection.rtl,
-                                                  text: TextSpan(
-                                                    style: _mushafTextStyle(
-                                                      size: _fontSize,
-                                                      color: inkColor,
-                                                      height: 1.92,
-                                                    ),
-                                                    children: _buildAyahSpans(
-                                                      bodyAyahs,
-                                                      primary,
-                                                      pageAyahs: ayahs,
-                                                    ),
-                                                  ),
-                                                ),
-                                                Padding(
-                                                  padding: const EdgeInsets.only(top: 2),
-                                                  child: RichText(
-                                                    textAlign: TextAlign.center,
-                                                    textDirection: TextDirection.rtl,
-                                                    text: TextSpan(
-                                                      style: _mushafTextStyle(
-                                                        size: _fontSize,
-                                                        color: inkColor,
-                                                        height: 1.92,
-                                                      ),
-                                                      children: _buildAyahSpans(
-                                                        tailAyah,
-                                                        primary,
-                                                        pageAyahs: ayahs,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          );
-                                        }
                                         return Padding(
                                           padding: const EdgeInsets.only(top: 4),
                                           child: RichText(
@@ -1818,7 +1769,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                                   ? const NeverScrollableScrollPhysics()
                                   : null,
                               padding: EdgeInsets.fromLTRB(
-                                isBookmarkedHere ? 32 : 10,
+                                (isBookmarkedHere || isWirdBookmarkedHere) ? 32 : 10,
                                 8,
                                 10,
                                 28,
@@ -1865,61 +1816,6 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                                             (isEndsHere &&
                                                 group.first.numberInSurah == 1 &&
                                                 sInfo.ayahsCount <= 7);
-                                        final bool hasCenteredSingleTail = !isWholeShortGroup &&
-                                            isEndsHere &&
-                                            group.length >= 2 &&
-                                            _cleanAyahText(group.last)
-                                                    .split(RegExp(r'\s+'))
-                                                    .where((w) => w.isNotEmpty)
-                                                    .length <=
-                                                12;
-                                        if (hasCenteredSingleTail) {
-                                          final bodyAyahs = group.sublist(0, group.length - 1);
-                                          final tailAyah = <_QuranAyah>[group.last];
-                                          return Padding(
-                                            padding: const EdgeInsets.only(top: 4),
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                                              children: [
-                                                RichText(
-                                                  textAlign: TextAlign.justify,
-                                                  textDirection: TextDirection.rtl,
-                                                  text: TextSpan(
-                                                    style: _mushafTextStyle(
-                                                      size: _fontSize,
-                                                      color: inkColor,
-                                                      height: 1.92,
-                                                    ),
-                                                    children: _buildAyahSpans(
-                                                      bodyAyahs,
-                                                      primary,
-                                                      pageAyahs: ayahs,
-                                                    ),
-                                                  ),
-                                                ),
-                                                Padding(
-                                                  padding: const EdgeInsets.only(top: 2),
-                                                  child: RichText(
-                                                    textAlign: TextAlign.center,
-                                                    textDirection: TextDirection.rtl,
-                                                    text: TextSpan(
-                                                      style: _mushafTextStyle(
-                                                        size: _fontSize,
-                                                        color: inkColor,
-                                                        height: 1.92,
-                                                      ),
-                                                      children: _buildAyahSpans(
-                                                        tailAyah,
-                                                        primary,
-                                                        pageAyahs: ayahs,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          );
-                                        }
                                         return Padding(
                                           padding: const EdgeInsets.only(top: 4),
                                           child: RichText(
@@ -2026,20 +1922,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
         child: Stack(
           children: [
             Positioned.fill(child: frameChild),
-            if (isBookmarkedHere)
-              Positioned(
-                top: 0,
-                left: 6,
-                child: GestureDetector(
-                  onTap: () => _openMenuSheet(initialTab: 3),
-                  child: _AnimatedHangingBookmark3D(
-                    key: ValueKey('bm_drop_${page}_${_bookmarkShape.index}_${_bookmarkAyahKey ?? ''}'),
-                    shape: _bookmarkShape,
-                    primary: bookmarkColor,
-                    restHeight: (MediaQuery.of(context).size.height * 0.34).clamp(165.0, 290.0),
-                  ),
-                ),
-              ),
+            ..._buildModeCornerBadges(page, primary, bmKeyPrefix: 'bm_drop_cls'),
           ],
         ),
       ),
@@ -2240,7 +2123,11 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                 text: '$token ',
                 style: (isSacred || bg != null || isActiveCursor)
                     ? TextStyle(
-                        color: isSacred ? _madinahSacredRed : null,
+                        color: isSacred
+                            ? (_mushafDarkMode
+                                ? const Color(0xFFFCA5A5)
+                                : _madinahSacredRed)
+                            : null,
                         backgroundColor: bg,
                         decoration:
                             isActiveCursor ? TextDecoration.underline : null,
@@ -2260,7 +2147,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
         final baseSpanStyle = TextStyle(
           fontFamily: _madinahFontFamily,
           fontSize: _fontSize * 1.05,
-          color: _madinahInk,
+          color: _activeInkColor,
           height: 1.88,
         );
         for (final m in wordMatches) {
@@ -2273,6 +2160,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
               baseStyle: baseSpanStyle,
               bg: bg,
               recognizer: _tapRecognizerFor(ayah),
+              darkMode: _mushafDarkMode,
             ),
           );
           if (trailingSpace.isNotEmpty) {
@@ -2312,6 +2200,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                     color: isPlayingThis ? const Color(0xFFB45309) : primary,
                     numberText: _toArabicDigits(ayah.numberInSurah),
                     isMadinah: _isMadinah,
+                    darkMode: _mushafDarkMode,
                   ),
                 ),
               ),
@@ -2400,7 +2289,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
               _barAction(
                 icon: Icons.bookmark_add_outlined,
                 label: 'علامة',
-                onTap: () => _saveBookmark(ayah.page, ayah.key),
+                onTap: () => _openBookmarkPickerSheet(ayah.page, ayah.key, primary),
               ),
               _barAction(
                 icon: Icons.copy_rounded,
@@ -3122,18 +3011,44 @@ extension _QuranUiBuildersExt on _QuranScreenState {
 
     _reciteOverlayScrollCtrl ??= ScrollController();
 
+    final bool isDark = _mushafDarkMode;
+    final Color bgCol = isDark ? const Color(0xFF0E1418) : const Color(0xFFFFFFFF);
+    final Color barCol = isDark ? const Color(0xFF141C22) : const Color(0xFFFFFFFF);
+    final Color chipCol = isDark ? const Color(0xFF1B262E) : const Color(0xFFF4F6F8);
+    final Color borderCol = isDark ? const Color(0xFF2B3A45) : const Color(0xFFECEFF1);
+    final Color inkCol = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
+    final Color iconCol = isDark ? const Color(0xFFE2E8F0) : const Color(0xFF1E293B);
+    final Color mutedCol = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
+    final String? activeReciteKey = _reciteAyah?.key;
+    if (activeReciteKey != null && _lastAutoScrolledReciteKey != activeReciteKey) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final ctx = _reciteAyahKeys[activeReciteKey]?.currentContext;
+        if (ctx != null) {
+          _lastAutoScrolledReciteKey = activeReciteKey;
+          Scrollable.ensureVisible(
+            ctx,
+            alignment: 0.10,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      });
+    }
+
     return Material(
-      color: const Color(0xFFFFFFFF),
+      color: bgCol,
       child: SafeArea(
         child: Column(
           children: [
-            // شريط علوي أبيض نقي وبسيط جداً
+            // شريط علوي هادئ (يتبع وضع المصحف الداكن إن كان مفعّلاً)
             Container(
               padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-              decoration: const BoxDecoration(
-                color: Color(0xFFFFFFFF),
+              decoration: BoxDecoration(
+                color: barCol,
                 border: Border(
-                  bottom: BorderSide(color: Color(0xFFECEFF1), width: 1),
+                  bottom: BorderSide(color: borderCol, width: 1),
                 ),
               ),
               child: Row(
@@ -3141,7 +3056,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                   IconButton(
                     tooltip: 'إغلاق',
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.close_rounded, color: Color(0xFF1E293B)),
+                    icon: Icon(Icons.close_rounded, color: iconCol),
                     onPressed: () {
                       if (isMemTest) {
                         _stopMemTestMode();
@@ -3161,9 +3076,9 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF4F6F8),
+                          color: chipCol,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: borderCol),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -3178,7 +3093,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                               style: GoogleFonts.amiri(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
-                                color: const Color(0xFF0F172A),
+                                color: inkCol,
                                 height: 1.05,
                               ),
                             ),
@@ -3187,7 +3102,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                               style: AppTheme.resolveFontStyle(
                                 widget.fontFamily,
                                 fontSize: 10.6,
-                                color: const Color(0xFF64748B),
+                                color: mutedCol,
                               ),
                             ),
                           ],
@@ -3204,7 +3119,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                       allHidden
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined,
-                      color: const Color(0xFF334155),
+                      color: iconCol,
                     ),
                     onPressed: () {
                       if (isMemTest) {
@@ -3235,7 +3150,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                     IconButton(
                       tooltip: 'إعدادات التسميع',
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.settings_outlined, color: Color(0xFF334155)),
+                      icon: Icon(Icons.settings_outlined, color: iconCol),
                       onPressed: () => _openReciteSettingsSheet(primary),
                     ),
                 ],
@@ -3248,10 +3163,10 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
                 color: _reciteMistakeStop
-                    ? const Color(0xFFFEF2F2)
+                    ? (isDark ? const Color(0xFF3A161A) : const Color(0xFFFEF2F2))
                     : (_localAsrActive
-                        ? const Color(0xFFF0FDF4)
-                        : const Color(0xFFF8FAFC)),
+                        ? (isDark ? const Color(0xFF102A21) : const Color(0xFFF0FDF4))
+                        : chipCol),
                 child: Row(
                   children: [
                     Icon(
@@ -3265,7 +3180,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                           ? const Color(0xFFDC2626)
                           : (_isReciteListening
                               ? const Color(0xFF059669)
-                              : const Color(0xFF64748B)),
+                              : mutedCol),
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -3278,8 +3193,8 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                           fontSize: 11.4,
                           fontWeight: FontWeight.w600,
                           color: _reciteMistakeStop
-                              ? const Color(0xFFB91C1C)
-                              : const Color(0xFF334155),
+                              ? (isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C))
+                              : inkCol,
                         ),
                       ),
                     ),
@@ -3291,19 +3206,19 @@ extension _QuranUiBuildersExt on _QuranScreenState {
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                color: const Color(0xFFF8FAFC),
+                color: chipCol,
                 child: Text(
                   'اضغط على أي آية لإظهارها أو إخفائها ومراجعة حفظك بنفسك',
                   textAlign: TextAlign.center,
                   style: AppTheme.resolveFontStyle(
                     widget.fontFamily,
                     fontSize: 11.8,
-                    color: const Color(0xFF475569),
+                    color: mutedCol,
                   ),
                 ),
               ),
 
-            // مساحة المصحف الأبيض النقي مع السطور المخفية وميداليات أرقام الآيات
+            // مساحة المصحف للتسميع مع السطور المخفية وميداليات أرقام الآيات
             Expanded(
               child: ayahs.isEmpty
                   ? Center(
@@ -3319,8 +3234,8 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                             if (group.first.numberInSurah == 1) ...[
                               _buildSurahBanner(
                                 _surahByNumber(group.first.surahNumber),
-                                const Color(0xFF1E293B),
-                                const Color(0xFF94A3B8),
+                                isDark ? const Color(0xFFD4AF5A) : const Color(0xFF1E293B),
+                                isDark ? const Color(0xFF8C7340) : const Color(0xFF94A3B8),
                               ),
                               const SizedBox(height: 6),
                             ],
@@ -3333,14 +3248,17 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                     ),
             ),
 
-            // الشريط السفلي الحديث الهادئ (كما في الصور المرجعية تماماً)
+            // الشريط السفلي الحديث الهادئ (يتبع وضع المصحف الداكن إن كان مفعّلاً)
             Container(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
+                color: barCol,
+                border: isDark
+                    ? Border(top: BorderSide(color: borderCol, width: 1))
+                    : null,
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.06),
+                    color: Colors.black.withOpacity(isDark ? 0.25 : 0.06),
                     blurRadius: 16,
                     offset: const Offset(0, -4),
                   ),
@@ -3352,8 +3270,8 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                       children: [
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF334155),
-                            side: const BorderSide(color: Color(0xFFCBD5E1)),
+                            foregroundColor: iconCol,
+                            side: BorderSide(color: borderCol),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -3406,12 +3324,12 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                               vertical: 9,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFFFFFF),
+                              color: chipCol,
                               borderRadius: BorderRadius.circular(22),
                               border: Border.all(
                                 color: _reciteMistakesLog.isNotEmpty
                                     ? const Color(0xFFFCA5A5)
-                                    : const Color(0xFFE2E8F0),
+                                    : borderCol,
                               ),
                               boxShadow: [
                                 BoxShadow(
@@ -3432,7 +3350,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                                     fontWeight: FontWeight.bold,
                                     color: _reciteMistakesLog.isNotEmpty
                                         ? const Color(0xFFDC2626)
-                                        : const Color(0xFF0F172A),
+                                        : inkCol,
                                   ),
                                 ),
                                 if (_reciteMistakesLog.isNotEmpty) ...[
@@ -3629,20 +3547,27 @@ extension _QuranUiBuildersExt on _QuranScreenState {
         ? isRevealedInMem
         : (isDone || revealForSheikhListen || _reciteHideMode == _ReciteHideMode.none);
 
+    final bool isDark = _mushafDarkMode;
+    final Color inkCol = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
+    final Color rowBg = isDark ? const Color(0xFF0E1418) : const Color(0xFFFFFFFF);
+    final Color rowRevealBg = isDark ? const Color(0xFF162028) : const Color(0xFFF8FAFC);
+    final Color dividerCol = isDark ? const Color(0xFF1F2B34) : const Color(0xFFF1F5F9);
+    final Color maskCol = isDark ? const Color(0xFF283540) : const Color(0xFFE5E7EB);
+    final GlobalKey rowKey = _reciteAyahKeys.putIfAbsent(ayah.key, () => GlobalKey());
+
     if (isMemTest) {
       return InkWell(
+        key: rowKey,
         borderRadius: BorderRadius.circular(10),
         onTap: () => _toggleMemTestAyah(ayah.key),
         child: Container(
           margin: const EdgeInsets.symmetric(vertical: 5),
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
           decoration: BoxDecoration(
-            border: const Border(
-              bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1.2),
+            border: Border(
+              bottom: BorderSide(color: dividerCol, width: 1.2),
             ),
-            color: isRevealedInMem
-                ? const Color(0xFFF8FAFC)
-                : const Color(0xFFFFFFFF),
+            color: isRevealedInMem ? rowRevealBg : rowBg,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -3654,7 +3579,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                         textDirection: TextDirection.rtl,
                         style: _mushafTextStyle(
                           size: (_fontSize * 0.98).clamp(20.0, 32.0),
-                          color: const Color(0xFF0F172A),
+                          color: inkCol,
                           height: 1.75,
                         ),
                       )
@@ -3662,7 +3587,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                         height: 14,
                         margin: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
+                          color: maskCol,
                           borderRadius: BorderRadius.circular(8),
                         ),
                       ),
@@ -3675,8 +3600,8 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                   painter: _BlankReciteAyahBadgePainter(
                     numberText: _toArabicDigits(ayah.numberInSurah),
                     strokeColor: isRevealedInMem
-                        ? const Color(0xFF0F766E)
-                        : const Color(0xFF475569),
+                        ? (isDark ? const Color(0xFF34D399) : const Color(0xFF0F766E))
+                        : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569)),
                   ),
                 ),
               ),
@@ -3710,13 +3635,13 @@ extension _QuranUiBuildersExt on _QuranScreenState {
           ));
 
       if (visible) {
-        Color wordColor = const Color(0xFF0F172A);
+        Color wordColor = inkCol;
         if (isMistake) {
-          wordColor = const Color(0xFFDC2626);
+          wordColor = isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626);
         } else if (isSlight) {
-          wordColor = const Color(0xFFB45309);
+          wordColor = isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309);
         } else if (isCurrentWord || isRevealed) {
-          wordColor = const Color(0xFF0284C7);
+          wordColor = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
         }
         spans.add(
           TextSpan(
@@ -3724,8 +3649,10 @@ extension _QuranUiBuildersExt on _QuranScreenState {
             style: TextStyle(
               color: wordColor,
               backgroundColor: isMistake
-                  ? const Color(0xFFFEE2E2)
-                  : (isSlight ? const Color(0xFFFEF3C7) : null),
+                  ? (isDark ? const Color(0xFF4C1D24) : const Color(0xFFFEE2E2))
+                  : (isSlight
+                      ? (isDark ? const Color(0xFF3F3014) : const Color(0xFFFEF3C7))
+                      : null),
             ),
             recognizer: myIdx >= 0 ? _wordTapRecognizerFor(ayah, myIdx) : null,
           ),
@@ -3762,7 +3689,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
                 height: 3.5,
                 margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE5E7EB),
+                  color: maskCol,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -3784,10 +3711,10 @@ extension _QuranUiBuildersExt on _QuranScreenState {
               painter: _BlankReciteAyahBadgePainter(
                 numberText: _toArabicDigits(ayah.numberInSurah),
                 strokeColor: isActive
-                    ? const Color(0xFF0284C7)
+                    ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7))
                     : (isDone
-                        ? const Color(0xFF059669)
-                        : const Color(0xFF475569)),
+                        ? (isDark ? const Color(0xFF34D399) : const Color(0xFF059669))
+                        : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569))),
               ),
             ),
           ),
@@ -3796,11 +3723,12 @@ extension _QuranUiBuildersExt on _QuranScreenState {
     );
 
     return Container(
+      key: rowKey,
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(
-          bottom: BorderSide(color: Color(0xFFF3F4F6), width: 1.0),
+          bottom: BorderSide(color: dividerCol, width: 1.0),
         ),
       ),
       child: RichText(
@@ -3809,7 +3737,7 @@ extension _QuranUiBuildersExt on _QuranScreenState {
         text: TextSpan(
           style: _mushafTextStyle(
             size: (_fontSize * 0.96).clamp(20.0, 31.0),
-            color: const Color(0xFF0F172A),
+            color: inkCol,
             height: 1.85,
           ),
           children: spans,
@@ -3956,9 +3884,453 @@ extension _QuranUiBuildersExt on _QuranScreenState {
     );
   }
 
+  /// علامات الحفظ المميزة في زاوية الصفحة لكل وضع (الورد ذهبية مكتوب عليها «الورد»، القراءة خضراء، وباقي الأوضاع بألوانها)
+  List<Widget> _buildModeCornerBadges(
+    int page,
+    Color primary, {
+    required String bmKeyPrefix,
+  }) {
+    final bool isReadingMarkHere = _bookmarkPage == page;
+    final bool isWirdMarkHere = _wirdBookmarkPage == page;
+    final _QuranReadingMode active = _activeReadingMode;
+    final bool showActiveModePill =
+        active != _QuranReadingMode.normalReading &&
+        active != _QuranReadingMode.dailyWird &&
+        (_modeMarkPages[active] == page || _currentPage == page);
+
+    final widgets = <Widget>[];
+    double nextLeft = 6;
+
+    if (isReadingMarkHere) {
+      widgets.add(
+        Positioned(
+          top: 0,
+          left: nextLeft,
+          child: GestureDetector(
+            onTap: () => _openBookmarkPickerSheet(page, null, primary),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _AnimatedHangingBookmark3D(
+                  key: ValueKey('${bmKeyPrefix}_${page}_${_bookmarkShape.index}_${_bookmarkAyahKey ?? ''}'),
+                  shape: _bookmarkShape,
+                  primary: const Color(0xFF059669),
+                  restHeight: (MediaQuery.of(context).size.height * 0.25).clamp(115.0, 210.0),
+                ),
+                Container(
+                  margin: const EdgeInsets.only(top: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF059669),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    'القراءة',
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
+                      fontSize: 8.6,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      nextLeft += 34;
+    }
+
+    if (isWirdMarkHere) {
+      widgets.add(
+        Positioned(
+          top: 0,
+          left: nextLeft,
+          child: GestureDetector(
+            onTap: () => _openBookmarkPickerSheet(page, null, primary),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(7, 5, 7, 6),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFFE0BA58), Color(0xFFB4831D)],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(11)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.24),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 13,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    'الورد',
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
+                      fontSize: 8.8,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      nextLeft += 42;
+    } else if (active == _QuranReadingMode.dailyWird && _currentPage == page) {
+      widgets.add(
+        Positioned(
+          top: 4,
+          left: nextLeft,
+          child: GestureDetector(
+            onTap: () => _openBookmarkPickerSheet(page, null, primary),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xFFD4AF5A),
+                borderRadius: BorderRadius.circular(99),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.2),
+                    blurRadius: 4,
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.auto_awesome_rounded, size: 11, color: Colors.white),
+                  const SizedBox(width: 3),
+                  Text(
+                    'الورد',
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
+                      fontSize: 9.2,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      nextLeft += 48;
+    }
+
+    if (showActiveModePill) {
+      widgets.add(
+        Positioned(
+          top: 4,
+          left: nextLeft,
+          child: GestureDetector(
+            onTap: () => _openBookmarkPickerSheet(page, null, primary),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: active.accent.withOpacity(0.92),
+                borderRadius: BorderRadius.circular(99),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.2),
+                    blurRadius: 4,
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(active.icon, size: 11, color: Colors.white),
+                  const SizedBox(width: 3),
+                  Text(
+                    active.badgeLabel,
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
+                      fontSize: 9.2,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return widgets;
+  }
+
+  /// الأيقونة العائمة الصغيرة المتحركة — قابلة للسحب لأي زاوية وتفتح إشعار الأوضاع الستة والأشكال الأربعة
+  Widget _buildFloatingModeButton(Color primary) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double w = constraints.maxWidth.isFinite ? constraints.maxWidth : 360.0;
+        final double h = constraints.maxHeight.isFinite ? constraints.maxHeight : 640.0;
+        const double btnSize = 42.0;
+        final double maxLeft = (w - btnSize - 4).clamp(4.0, w);
+        final double maxTop = (h - btnSize - 4).clamp(8.0, h);
+        final double left = (_floatingBtnNormX * w).clamp(4.0, maxLeft);
+        final double top = (_floatingBtnNormY * h).clamp(8.0, maxTop);
+        final mode = _activeReadingMode;
+
+        return Stack(
+          children: [
+            Positioned(
+              left: left,
+              top: top,
+              child: GestureDetector(
+                onPanUpdate: (details) {
+                  final double nextLeft = (left + details.delta.dx).clamp(4.0, maxLeft);
+                  final double nextTop = (top + details.delta.dy).clamp(8.0, maxTop);
+                  _applyState(() {
+                    _floatingBtnNormX = (nextLeft / w).clamp(0.01, 0.88);
+                    _floatingBtnNormY = (nextTop / h).clamp(0.08, 0.86);
+                  });
+                },
+                onPanEnd: (_) {
+                  _saveFloatingBtnPosition(_floatingBtnNormX, _floatingBtnNormY);
+                },
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  _openReadingModeSheet(primary);
+                },
+                child: Tooltip(
+                  message: 'اسحب للتحريك • اضغط لتغيير الوضع (${mode.label})',
+                  child: Material(
+                    color: primary.withOpacity(0.92),
+                    shape: CircleBorder(
+                      side: BorderSide(
+                        color: mode.accent,
+                        width: 2.0,
+                      ),
+                    ),
+                    elevation: 5,
+                    shadowColor: Colors.black.withOpacity(0.32),
+                    child: SizedBox(
+                      width: btnSize,
+                      height: btnSize,
+                      child: Center(
+                        child: Icon(
+                          mode.icon,
+                          size: 20,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// شريط وضع "مصحف الأطفال المعلّم": اختيار القارئ المعلّم + التكرار + حفظ دائم + تحميل بلا نت
+  Widget _buildKidsTeacherBar(Color primary) {
+    final bool isDark = _mushafDarkMode || _isDarkNightStyle;
+    final Color barBg = isDark ? const Color(0xFF141E24) : Colors.white;
+    final Color textCol = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1E293B);
+    final teacherReciters = _reciters
+        .where((r) => r.supportsAyah && (r.isTeacher || r.id == 'husary'))
+        .toList(growable: false);
+    final currentReciter = _kidsCurrentReciter;
+
+    return Material(
+      color: barBg,
+      borderRadius: BorderRadius.circular(18),
+      elevation: 6,
+      shadowColor: Colors.black.withOpacity(0.22),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: const Color(0xFF0F766E).withOpacity(0.45),
+            width: 1.2,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.school_rounded, size: 18, color: Color(0xFF0F766E)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: PopupMenuButton<String>(
+                    tooltip: 'اختر القارئ المعلّم',
+                    initialValue: currentReciter.id,
+                    onSelected: (id) => unawaited(_setKidsReciter(id)),
+                    itemBuilder: (_) => teacherReciters
+                        .map(
+                          (r) => PopupMenuItem<String>(
+                            value: r.id,
+                            child: Text(
+                              r.name,
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 12.2,
+                                fontWeight: r.id == currentReciter.id
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            currentReciter.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
+                              fontSize: 11.8,
+                              fontWeight: FontWeight.bold,
+                              color: textCol,
+                            ),
+                          ),
+                        ),
+                        Icon(Icons.arrow_drop_down_rounded, size: 18, color: textCol),
+                      ],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'تحميل القارئ بلا إنترنت',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  icon: const Icon(
+                    Icons.download_for_offline_rounded,
+                    size: 19,
+                    color: Color(0xFF0F766E),
+                  ),
+                  onPressed: () => _openOfflineDownloadsSheet(primary),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                // أزرار التحكم بالتشغيل
+                IconButton(
+                  tooltip: 'الآية السابقة',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                  icon: Icon(Icons.skip_next_rounded, color: textCol, size: 22),
+                  onPressed: () => unawaited(_kidsPrevAyah()),
+                ),
+                Material(
+                  color: const Color(0xFF0F766E),
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () {
+                      if (_kidsIsPlaying) {
+                        unawaited(_stopKidsPlayer());
+                      } else {
+                        unawaited(_playKidsCurrentAyah(resetRepeat: true));
+                      }
+                    },
+                    child: SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: Icon(
+                        _kidsIsPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'الآية التالية',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                  icon: Icon(Icons.skip_previous_rounded, color: textCol, size: 22),
+                  onPressed: () => unawaited(_kidsNextAyah(autoPlay: _kidsIsPlaying)),
+                ),
+                const SizedBox(width: 6),
+                // عدد مرات التكرار
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [1, 2, 3, 5].map((n) {
+                        final bool active = _kidsRepeats == n;
+                        return Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: () => unawaited(_setKidsRepeats(n)),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? const Color(0xFF0F766E)
+                                    : const Color(0xFF0F766E).withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                '${_toArabicDigits(n)}×',
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 10.6,
+                                  fontWeight: FontWeight.bold,
+                                  color: active ? Colors.white : const Color(0xFF0F766E),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+                if (_kidsIsPlaying && _kidsCurrentRepeat > 0)
+                  Text(
+                    '${_toArabicDigits(_kidsCurrentRepeat)}/${_toArabicDigits(_kidsRepeats)}',
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
+                      fontSize: 10.6,
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFF0F766E),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-/// عارض صفحة المصحف المصوّر مع تكبير سلس بإصبعين وأزرار (+ / −) واضحة لإعادة الضبط بلمسة واحدة
+/// عارض صفحة المصحف المصوّر بنظام التكبير المتناسب الذكي (Smart Fit: 100%–165% بدون تخريب الآيات)
 class _OfficialZoomablePageView extends StatefulWidget {
   final int page;
   final Color primary;
@@ -3982,8 +4354,8 @@ class _OfficialZoomablePageView extends StatefulWidget {
 class _OfficialZoomablePageViewState extends State<_OfficialZoomablePageView>
     with SingleTickerProviderStateMixin {
   static const double _minScale = 1.0;
-  static const double _maxScale = 3.2;
-  static const double _stepScale = 0.35;
+  static const double _maxScale = 1.65;
+  static const double _stepScale = 0.15;
 
   final TransformationController _ctrl = TransformationController();
   late final AnimationController _animCtrl;
@@ -4046,13 +4418,11 @@ class _OfficialZoomablePageViewState extends State<_OfficialZoomablePageView>
         ..scale(factor)
         ..translate(-cx, -cy);
       final Matrix4 candidate = focal * _ctrl.value;
-      // ضبط الإزاحة حتى تبقى الصفحة داخل الإطار دون فراغ أبيض كبير
+      // ضبط الإزاحة بدقة حتى تبقى الصفحة كاملة داخل الإطار بلا فراغ أبيض أو فقدان تحكم
       final double minTx = _viewportSize.width * (1.0 - clamped);
       final double minTy = _viewportSize.height * (1.0 - clamped);
-      final double tx = candidate.storage[12].clamp(minTx, 0.0);
-      final double ty = candidate.storage[13].clamp(minTy, 0.0);
-      candidate.storage[12] = tx;
-      candidate.storage[13] = ty;
+      candidate.storage[12] = candidate.storage[12].clamp(minTx, 0.0);
+      candidate.storage[13] = candidate.storage[13].clamp(minTy, 0.0);
       target = candidate;
     }
 
@@ -4065,8 +4435,8 @@ class _OfficialZoomablePageViewState extends State<_OfficialZoomablePageView>
 
   @override
   Widget build(BuildContext context) {
-    final bool canZoomIn = _currentScale < _maxScale - 0.04;
-    final bool canZoomOut = _currentScale > _minScale + 0.04;
+    final bool canZoomIn = _currentScale < _maxScale - 0.03;
+    final bool canZoomOut = _currentScale > _minScale + 0.03;
     final int pct = (_currentScale * 100).round();
 
     return LayoutBuilder(
@@ -4075,19 +4445,23 @@ class _OfficialZoomablePageViewState extends State<_OfficialZoomablePageView>
         return Stack(
           children: [
             Positioned.fill(
-              child: InteractiveViewer(
-                transformationController: _ctrl,
-                minScale: _minScale,
-                maxScale: _maxScale,
-                boundaryMargin: EdgeInsets.zero,
-                clipBehavior: Clip.hardEdge,
-                // تمرير الصفحة بسلاسة بإصبع واحد عند 100% وتحريك حر عند التكبير
-                panEnabled: _currentScale > 1.02,
-                scaleEnabled: true,
-                child: SizedBox(
-                  width: constraints.maxWidth,
-                  height: constraints.maxHeight,
-                  child: widget.child,
+              child: GestureDetector(
+                onDoubleTap: () {
+                  _animateToScale(_currentScale > 1.08 ? _minScale : 1.30);
+                },
+                child: InteractiveViewer(
+                  transformationController: _ctrl,
+                  minScale: _minScale,
+                  maxScale: _maxScale,
+                  boundaryMargin: EdgeInsets.zero,
+                  clipBehavior: Clip.hardEdge,
+                  panEnabled: _currentScale > 1.02,
+                  scaleEnabled: true,
+                  child: SizedBox(
+                    width: constraints.maxWidth,
+                    height: constraints.maxHeight,
+                    child: widget.child,
+                  ),
                 ),
               ),
             ),
