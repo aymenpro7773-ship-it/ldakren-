@@ -1368,11 +1368,12 @@ extension _QuranAudioExt on _QuranScreenState {
       final int totalBytes = streamed.contentLength ?? 0;
       int received = 0;
       int lastPct = -1;
-      sink = partFile.openWrite();
+      final IOSink activeSink = partFile.openWrite();
+      sink = activeSink;
 
       await for (final chunk in streamed.stream.timeout(const Duration(seconds: 25))) {
         if (_surahDownloadCancelKeys.contains(key)) {
-          await sink.close();
+          await activeSink.close();
           sink = null;
           if (partFile.existsSync()) partFile.deleteSync();
           notify(() {
@@ -1382,7 +1383,7 @@ extension _QuranAudioExt on _QuranScreenState {
           });
           return false;
         }
-        sink.add(chunk);
+        activeSink.add(chunk);
         received += chunk.length;
         if (totalBytes > 0) {
           final pct = ((received * 100) / totalBytes).floor();
@@ -1394,8 +1395,8 @@ extension _QuranAudioExt on _QuranScreenState {
           }
         }
       }
-      await sink.flush();
-      await sink.close();
+      await activeSink.flush();
+      await activeSink.close();
       sink = null;
 
       if (partFile.existsSync() && partFile.lengthSync() > 8192) {
@@ -1693,6 +1694,7 @@ extension _QuranAudioExt on _QuranScreenState {
     int totalSavedBytes = 0;
     bool loadedScan = false;
 
+    VoidCallback? liveListener;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1702,7 +1704,6 @@ extension _QuranAudioExt on _QuranScreenState {
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (ctx) {
-        VoidCallback? liveListener;
         return Directionality(
           textDirection: TextDirection.rtl,
           child: StatefulBuilder(
