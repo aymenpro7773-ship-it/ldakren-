@@ -746,10 +746,10 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                             ],
                           ),
                           IconButton(
-                            tooltip: 'بحث في القرآن',
+                            tooltip: 'بحث واختيار سورة',
                             visualDensity: VisualDensity.compact,
                             icon: const Icon(Icons.search_rounded, color: Colors.white),
-                            onPressed: () => _openMenuSheet(initialTab: 2),
+                            onPressed: () => _openMenuSheet(initialTab: 0),
                           ),
                           IconButton(
                             tooltip: 'العلامات (الورد والقراءة)',
@@ -876,4 +876,3 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     );
   }
 }
-
