@@ -194,15 +194,14 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   bool _reciteBarAtTop = false;
   bool _reciteVibrateOnMistake = true;
   bool _reciteSilentCorrection = false;
-  int _reciteAdvanceDelayMs = 550;
-  int _reciteRepeatWaitMs = 2400;
-  bool _reciteManualNextAfterAyah = false;
-  bool _reciteBeepOnTurn = true;
-  bool _reciteShowWhileListening = true;
-  bool _reciteLenientMode = true;
+  int _reciteAdvanceDelayMs = 550; // 0 فوري | 550 مريح | 1200 متمهّل | 2200 طويل
+  int _reciteRepeatWaitMs = 2400; // 1500 قصير | 2400 متوسط | 4000 طويل | 6000 هادئ جداً
+  bool _reciteManualNextAfterAyah = false; // انتظار زر التالية بعد كل آية
+  bool _reciteBeepOnTurn = true; // إشارة خفيفة عند دورك للترديد في التلقين
+  bool _reciteShowWhileListening = true; // إظهار النص أثناء استماع الشيخ وإخفاؤه عند الترديد
+  bool _reciteLenientMode = true; // وضع التسهيل المتسامح مع المدود والوقفات البسيطة
   bool _reciteLessonDone = false;
-  // بديل الناطق الصوتي أوفلاين + تحميل صوت المصحّح والتلقين (آية بآية: جزء أو سورة)
-  bool _reciteOfflineTtsFallback = true;
+  bool _reciteOfflineTtsFallback = true; // بديل الناطق الصوتي أوفلاين عند الخطأ بلا نت أو تحميل
   bool _ayahOfflineDownloading = false;
   bool _ayahOfflineCancel = false;
   double _ayahOfflineProgress = 0.0;
@@ -218,14 +217,7 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   bool _wasTabTickerActive = true;
   bool _isAppForeground = true;
 
-  // مراقب صحة جلسة الاستماع + الاستئناف بعد مقاطعات النظام
-  Timer? _reciteWatchdogTimer;
-  int _watchdogStallTicks = 0;
-  DateTime _watchdogStateSince = DateTime.now();
-  bool _resumeAfterInterruption = false;
-  DateTime _interruptedAt = DateTime.fromMillisecondsSinceEpoch(0);
-
-  // حالة شاشة التسميع البيضاء ووضع "اختبر حفظك" و"القراءة المثالية"
+  // حالة شاشة التسميع البيضاء (Tarteel-style) ووضع "اختبر حفظك" و"القارئ المثالي"
   bool _isMemTestMode = false;
   final Set<String> _memTestRevealedAyahKeys = <String>{};
   Timer? _reciteElapsedTimer;
@@ -236,14 +228,12 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   int _localSkipTokensForSeq = 0;
   bool _isIdealReaderActive = false;
   bool _idealReaderPaused = false;
-  double _idealReaderSpeed = 1.0;
+  double _idealReaderSpeed = 1.0; // 0.5 بطيء | 1.0 متوسط | 1.8 سريع
   Timer? _idealReaderTimer;
   final Map<int, ScrollController> _pageScrollControllers = <int, ScrollController>{};
   ScrollController? _idealReaderListController;
   int _idealReaderStartPage = 1;
   ScrollController? _reciteOverlayScrollCtrl;
-  final Map<String, GlobalKey> _reciteAyahKeys = <String, GlobalKey>{};
-  String? _lastAutoScrolledReciteKey;
 
   String _reciteEngineLabel() {
     if (_localAsrActive) {
@@ -267,32 +257,13 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   int _khatmahCount = 0;
   int _lifetimePagesRead = 0;
   Timer? _readDwellTimer;
-  _QuranReadingMode _activeReadingMode = _QuranReadingMode.normalReading;
-  final Map<_QuranReadingMode, int> _modeLastPages = <_QuranReadingMode, int>{};
-  final Map<_QuranReadingMode, int> _modeMarkPages = <_QuranReadingMode, int>{};
-  final Map<_QuranReadingMode, String> _modeMarkAyahKeys = <_QuranReadingMode, String>{};
-  bool _welcomeModeSheetShown = false;
-  bool _launchedFromWirdNotif = false;
-  double _floatingBtnNormX = 0.04;
-  double _floatingBtnNormY = 0.72;
-
-  // مشغّل مستقل لوضع مصحف الأطفال المعلّم (لا يتعارض مع مشغّل التلاوة الأساسي)
-  final AudioPlayer _kidsPlayer = AudioPlayer();
-  StreamSubscription<void>? _kidsCompleteSub;
-  String _kidsReciterId = 'husary_muallim';
-  int _kidsRepeats = 3;
-  int _kidsCurrentRepeat = 0;
-  bool _kidsIsPlaying = false;
-  int _kidsAyahIndex = 0;
-  int _kidsPlayToken = 0;
-
   int? _bookmarkPage;
   String? _bookmarkAyahKey;
   int? _wirdBookmarkPage;
   String? _wirdBookmarkAyahKey;
-  bool _mushafDarkMode = false;
   _QuranAyah? _selectedAyah;
   _MushafStyle _mushafStyle = _MushafStyle.madinah;
+  bool _mushafDarkMode = false;
   _BookmarkShape _bookmarkShape = _BookmarkShape.tassel;
   _TafsirSource _tafsirSource = _TafsirSource.muyassar;
   double _fontSize = 23.0;
@@ -301,19 +272,53 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   bool _prefsLoaded = false;
   bool _offlineReady = false;
 
+  // مصحف واحد بذاكرة مستقلة لكل وضع من الأوضاع الستة
+  _QuranReadingMode _activeReadingMode = _QuranReadingMode.normalReading;
+  final Map<_QuranReadingMode, int> _modeLastPages = <_QuranReadingMode, int>{};
+  final Map<_QuranReadingMode, int?> _modeMarkPages = <_QuranReadingMode, int?>{};
+  final Map<_QuranReadingMode, String?> _modeMarkAyahKeys =
+      <_QuranReadingMode, String?>{};
+  bool _welcomeModeSheetShown = false;
+  bool _launchedFromWirdNotif = false;
+
+  // الأيقونة العائمة القابلة للسحب
+  double _floatingBtnNormX = 0.04;
+  double _floatingBtnNormY = 0.72;
+
+  // مشغّل مصحف الأطفال المعلّم المستقل (لا يتعارض مع quran_audio.dart)
+  final AudioPlayer _kidsPlayer = AudioPlayer();
+  StreamSubscription<void>? _kidsCompleteSub;
+  String _kidsReciterId = 'husary_muallim';
+  int _kidsRepeats = 3;
+  int _kidsCurrentRepeat = 0;
+  bool _kidsIsPlaying = false;
+  bool _kidsIsLoading = false;
+  int _kidsAyahIndex = 0;
+  int _kidsPlayToken = 0;
+
+  // حالة المصحف المصوّر الملوّن المضغوط (~٤٣ ميجا للعمل بلا إنترنت)
+  String? _officialPagesDirPath;
+  final Set<int> _officialPagesCached = <int>{};
+  final Set<int> _officialPagesInFlight = <int>{};
+  bool _officialPagesDownloading = false;
+  bool _officialPagesOfflinePaused = false;
+  int _officialPagesDownloadedCount = 0;
+  bool get _officialPagesAllDone => _officialPagesDownloadedCount >= _totalPages;
+
   bool _wirdEnabled = false;
   TimeOfDay _wirdTime = const TimeOfDay(hour: 7, minute: 30);
   String _wirdGoal = 'صفحتان يومياً';
 
   bool get _isMadinah => _mushafStyle == _MushafStyle.madinah;
   bool get _isOfficialPages => _mushafStyle == _MushafStyle.officialPages;
-  bool get _isDarkNightStyle => _mushafStyle == _MushafStyle.darkNight;
-  Color get _activePaperColor => (_mushafDarkMode || _isDarkNightStyle)
-      ? const Color(0xFF0E1418)
-      : ((_isMadinah || _isOfficialPages) ? _madinahPaper : _mushafPaper);
-  Color get _activeInkColor => (_mushafDarkMode || _isDarkNightStyle)
-      ? const Color(0xFFF1F5F9)
-      : ((_isMadinah || _isOfficialPages) ? _madinahInk : _mushafInk);
+  bool get _isDarkNightStyle =>
+      _mushafStyle == _MushafStyle.darkNight || _mushafDarkMode;
+  Color get _activePaperColor => _isDarkNightStyle
+      ? _darkNightPaper
+      : (_isMadinah ? _madinahPaper : _mushafPaper);
+  Color get _activeInkColor => _isDarkNightStyle
+      ? _darkNightInk
+      : (_isMadinah ? _madinahInk : _mushafInk);
 
   TextStyle _mushafTextStyle({
     required double size,
@@ -374,14 +379,6 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
         });
       }
     });
-    unawaited(
-      SharedPreferences.getInstance().then((p) {
-        final saved = p.getBool('quran_recite_offline_tts_fallback_v1');
-        if (saved != null && mounted) {
-          setState(() => _reciteOfflineTtsFallback = saved);
-        }
-      }).catchError((_) {}),
-    );
     _initStateAsync();
   }
 
@@ -406,23 +403,15 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _isAppForeground = true;
-      if (_resumeAfterInterruption) {
-        unawaited(_resumeReciteAfterInterruption());
-      }
       return;
     }
-    if (state == AppLifecycleState.inactive &&
-        _reciteEngineState == _ReciteEngineState.preparing) {
-      return;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden) {
+      _isAppForeground = false;
+      _pauseRecitingOnLeave(updateUi: true);
     }
-    final bool wasActive = _resumeAfterInterruption ||
-        _reciteEngineState == _ReciteEngineState.listening ||
-        _reciteEngineState == _ReciteEngineState.talqeenPlaying;
-    if (!_resumeAfterInterruption) _interruptedAt = DateTime.now();
-    _isAppForeground = false;
-    unawaited(_stopOfflineTts());
-    _pauseRecitingOnLeave(updateUi: true);
-    _resumeAfterInterruption = wasActive && _isReciteMode;
   }
 
 
@@ -430,19 +419,16 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   void didUpdateWidget(covariant QuranScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.jumpSeq != oldWidget.jumpSeq && _prefsLoaded) {
-      final int target = (widget.jumpToPage ??
-              _wirdBookmarkPage ??
-              _modeMarkPages[_QuranReadingMode.dailyWird] ??
-              _modeLastPages[_QuranReadingMode.dailyWird] ??
-              _bookmarkPage ??
-              _currentPage)
-          .clamp(1, _totalPages);
+      final target =
+          widget.jumpToPage ?? _wirdBookmarkPage ?? _bookmarkPage ?? _currentPage;
       _launchedFromWirdNotif = true;
-      unawaited(_activateReadingMode(
-        _QuranReadingMode.dailyWird,
-        overridePage: target,
-        showFeedback: false,
-      ));
+      _welcomeModeSheetShown = true;
+      unawaited(
+        _activateReadingMode(
+          _QuranReadingMode.dailyWird,
+          overridePage: target,
+        ),
+      );
     }
   }
 
@@ -452,19 +438,16 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _readDwellTimer?.cancel();
     _reciteRestartTimer?.cancel();
-    _reciteWatchdogTimer?.cancel();
     _talqeenPauseTimer?.cancel();
     _correctionClipTimer?.cancel();
     _fontSaveDebounce?.cancel();
     _eyeDimSaveDebounce?.cancel();
     _reciteSessionId++;
-    _kidsPlayToken++;
     _setKeepScreenOn(false);
     _ayahCompleteSub?.cancel();
     _kidsCompleteSub?.cancel();
     _surahAudioSub?.cancel();
     unawaited(OfflineQuranAsrService.instance.stopListening());
-    unawaited(_stopOfflineTts());
     unawaited(_speech.cancel());
     _ayahPlayer.dispose();
     _kidsPlayer.dispose();
@@ -499,15 +482,15 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final primary = _calmThemeAccent(theme.colorScheme.primary);
-    final barColor = primary;
+    final barColor = _isDarkNightStyle
+        ? _darkNightFrameDeep
+        : (_isMadinah ? _madinahFrameDark : primary);
     final currentAyahs = _pageMemoryCache[_currentPage];
     final currentSurah = _surahForPage(_currentPage, currentAyahs);
-    final isBookmarkedHere = _modeMarkPages[_activeReadingMode] == _currentPage ||
-        _bookmarkPage == _currentPage ||
-        _wirdBookmarkPage == _currentPage;
+    final isBookmarkedHere = _bookmarkPage == _currentPage ||
+        _wirdBookmarkPage == _currentPage ||
+        _modeMarkPages[_activeReadingMode] == _currentPage;
     final hasActiveAudio = _playingAyah != null || _playingSurahNumber != null;
-    final int activeDownloadCount =
-        _surahDownloadingKeys.length + _surahDownloadQueue.length;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -517,7 +500,6 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
           child: Listener(
             onPointerDown: (e) {
               _activePointers[e.pointer] = e.position;
-              if (_isOfficialPages || (_isMadinah && _madinahLayoutReady)) return;
               if (_activePointers.length == 2) {
                 final pts = _activePointers.values.toList();
                 _pinchBaseDist = (pts[0] - pts[1]).distance;
@@ -528,7 +510,6 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
             onPointerMove: (e) {
               if (!_activePointers.containsKey(e.pointer)) return;
               _activePointers[e.pointer] = e.position;
-              if (_isOfficialPages || (_isMadinah && _madinahLayoutReady)) return;
               if (_activePointers.length == 2 &&
                   _pinchBaseDist != null &&
                   _pinchBaseFont != null &&
@@ -580,29 +561,16 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                       setState(() {
                         _currentPage = p;
                         _selectedAyah = null;
-                        if (_activeReadingMode == _QuranReadingMode.kidsTeacher) {
-                          _kidsAyahIndex = 0;
-                        }
                       });
+                      _prefs?.setInt(_prefLastPage, p);
                       _recordModeProgress(p);
                       unawaited(_ensurePageLoaded(p));
                       if (p + 1 <= _totalPages) unawaited(_ensurePageLoaded(p + 1));
                       if (p - 1 >= 1) unawaited(_ensurePageLoaded(p - 1));
-                      if (_isOfficialPages && !_officialPagesAllDone) {
-                        if (!_officialPagesCached.contains(p)) {
-                          unawaited(_downloadSingleOfficialPage(p).then((ok) {
-                            if (ok && mounted) setState(() {});
-                          }));
-                        }
-                        if (p + 1 <= _totalPages && !_officialPagesCached.contains(p + 1)) {
-                          unawaited(_downloadSingleOfficialPage(p + 1).then((ok) {
-                            if (ok && mounted) setState(() {});
-                          }));
-                        }
-                      }
                       _disposeRecognizersOutsideWindow(p);
                       _schedulePageReadDwell(p);
                       if (_isReciteMode && _reciteAyah != null && _reciteAyah!.page != p) {
+                        // عند تقليب الصفحة أثناء التسميع لا ينهار المستمع — نوقف مؤقتاً بهدوء أو ننتقل للآية الجديدة
                         _cancelReciteRestartTimer();
                         _cancelTalqeenPauseTimer();
                         _syncReciteToPageOnFlip(p);
@@ -611,42 +579,14 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                     itemBuilder: (_, index) => _buildMushafPage(index + 1, primary),
                   ),
 
-                // في الوضع الداكن الخاص بالمصحف لا نغطي الصفحة بطبقة بنية إضافية، فقط إذا زاد المستخدم الإعتام يدوياً
-                Builder(
-                  builder: (ctx) {
-                    if (_mushafDarkMode) {
-                      if (_eyeDimLevel <= 0.081) {
-                        return const SizedBox.shrink();
-                      }
-                      return Positioned.fill(
-                        child: IgnorePointer(
-                          child: Container(
-                            color: Colors.black.withOpacity((_eyeDimLevel * 0.55).clamp(0.0, 0.35)),
-                          ),
-                        ),
-                      );
-                    }
-                    final bool isDarkNow =
-                        Theme.of(ctx).brightness == Brightness.dark;
-                    final bool isWhiteMushaf = _isMadinah || _isOfficialPages;
-                    final double effectiveDim = isWhiteMushaf && isDarkNow
-                        ? math.max(_eyeDimLevel, 0.26).clamp(0.0, 0.56)
-                        : _eyeDimLevel;
-                    if (effectiveDim <= 0.001) {
-                      return const SizedBox.shrink();
-                    }
-                    return Positioned.fill(
-                      child: IgnorePointer(
-                        child: Container(
-                          color: (isWhiteMushaf && isDarkNow
-                                  ? const Color(0xFF1E1912)
-                                  : const Color(0xFF4A3820))
-                              .withOpacity(effectiveDim),
-                        ),
+                if (_eyeDimLevel > 0.001)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Container(
+                        color: const Color(0xFF4A3820).withOpacity(_eyeDimLevel),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  ),
 
                 AnimatedPositioned(
                   duration: const Duration(milliseconds: 220),
@@ -658,90 +598,88 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                     color: barColor.withOpacity(0.96),
                     elevation: 3,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                       child: Row(
                         children: [
                           if (!widget.isEmbeddedTab)
                             IconButton(
                               tooltip: 'رجوع',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
                               icon: const Icon(Icons.arrow_forward_rounded, color: Colors.white),
                               onPressed: () => Navigator.of(context).pop(),
                             )
                           else
-                            const SizedBox(width: 4),
+                            const SizedBox(width: 8),
                           Expanded(
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: () => _openMenuSheet(initialTab: 0),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            'سورة ${currentSurah.name}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: GoogleFonts.amiri(
-                                              fontSize: 17.5,
-                                              fontWeight: FontWeight.bold,
-                                              color: Colors.white,
-                                              height: 1.1,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 2),
-                                        const Icon(
-                                          Icons.arrow_drop_down_rounded,
-                                          color: Colors.white70,
-                                          size: 18,
-                                        ),
-                                      ],
-                                    ),
-                                    Text(
-                                      _isReciteMode
-                                          ? 'ص ${_toArabicDigits(_currentPage)} • جزء ${_toArabicDigits(_juzForPage(_currentPage))} • ${_reciteScopeMode == _ReciteScopeMode.talqeen ? 'تلقين' : 'تسميع'}'
-                                          : 'ص ${_toArabicDigits(_currentPage)} • جزء ${_toArabicDigits(_juzForPage(_currentPage))} • ${_activeReadingMode.badgeLabel}',
-                                      style: AppTheme.resolveFontStyle(
-                                        widget.fontFamily,
-                                        fontSize: 10.6,
-                                        color: Colors.white.withOpacity(0.90),
-                                      ),
-                                    ),
-                                  ],
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'سورة ${currentSurah.name}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.amiri(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                    height: 1.1,
+                                  ),
                                 ),
-                              ),
+                                Text(
+                                  _isReciteMode
+                                      ? 'ص ${_toArabicDigits(_currentPage)} • جزء ${_toArabicDigits(_juzForPage(_currentPage))} • ${_reciteScopeMode == _ReciteScopeMode.talqeen ? 'تلقين' : 'تسميع'}'
+                                      : 'ص ${_toArabicDigits(_currentPage)} • جزء ${_toArabicDigits(_juzForPage(_currentPage))} • ${_activeReadingMode.badgeLabel}',
+                                  style: AppTheme.resolveFontStyle(
+                                    widget.fontFamily,
+                                    fontSize: 11,
+                                    color: Colors.white.withOpacity(0.9),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          // زر الأوضاع والورد والمصاحف (يفتح إشعار "ماذا تريد أن تقرأ الآن؟")
-                          IconButton(
-                            tooltip: 'تغيير وضع القراءة والمصحف',
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                            icon: Icon(
-                              _activeReadingMode.icon,
-                              size: 20,
-                              color: const Color(0xFFFDE68A),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => _openReadingModeSheet(primary),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _activeReadingMode.accent.withOpacity(0.28),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(0.55),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _activeReadingMode.icon,
+                                    size: 13.5,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _activeReadingMode.badgeLabel,
+                                    style: AppTheme.resolveFontStyle(
+                                      widget.fontFamily,
+                                      fontSize: 10.8,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                            onPressed: () => _openReadingModeSheet(primary),
                           ),
                           IconButton(
                             tooltip: 'التسميع والتلقين',
                             visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                             icon: Icon(
                               Icons.mic_rounded,
-                              size: 21,
                               color: _isReciteMode
                                   ? const Color(0xFF6EE7B7)
                                   : Colors.white,
@@ -751,52 +689,35 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                           IconButton(
                             tooltip: 'القراء والاستماع',
                             visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                             icon: Icon(
                               hasActiveAudio
                                   ? Icons.graphic_eq_rounded
                                   : Icons.headphones_rounded,
-                              size: 21,
-                              color: hasActiveAudio
-                                  ? const Color(0xFFFDE68A)
-                                  : Colors.white,
-                            ),
-                            onPressed: () => _openAudioReciterSheet(primary),
-                          ),
-                          IconButton(
-                            tooltip: 'علامة القراءة / علامة الورد',
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                            icon: Icon(
-                              isBookmarkedHere
-                                  ? Icons.bookmark_rounded
-                                  : Icons.bookmark_border_rounded,
-                              size: 21,
                               color: Colors.white,
                             ),
-                            onPressed: () => _openBookmarkPickerSheet(_currentPage, null, primary),
+                            onPressed: () => _openAudioReciterSheet(primary),
                           ),
                           Stack(
                             clipBehavior: Clip.none,
                             children: [
                               IconButton(
-                                tooltip: 'الفهرس والبحث والضبط',
+                                tooltip: 'التحميلات بلا نت',
                                 visualDensity: VisualDensity.compact,
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                                icon: const Icon(
-                                  Icons.tune_rounded,
-                                  size: 21,
-                                  color: Colors.white,
+                                icon: Icon(
+                                  _surahDownloadingKeys.isNotEmpty
+                                      ? Icons.downloading_rounded
+                                      : Icons.download_for_offline_rounded,
+                                  color: _surahDownloadingKeys.isNotEmpty
+                                      ? const Color(0xFFFDE68A)
+                                      : Colors.white,
                                 ),
-                                onPressed: () => _openMenuSheet(initialTab: 3),
+                                onPressed: () => _openOfflineDownloadsSheet(primary),
                               ),
-                              if (activeDownloadCount > 0)
+                              if (_surahDownloadingKeys.isNotEmpty ||
+                                  _surahDownloadQueue.isNotEmpty)
                                 Positioned(
-                                  top: 3,
-                                  right: 3,
+                                  top: 4,
+                                  right: 4,
                                   child: IgnorePointer(
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
@@ -808,9 +729,12 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                                         borderRadius: BorderRadius.circular(99),
                                       ),
                                       child: Text(
-                                        _toArabicDigits(activeDownloadCount),
+                                        _toArabicDigits(
+                                          _surahDownloadingKeys.length +
+                                              _surahDownloadQueue.length,
+                                        ),
                                         style: const TextStyle(
-                                          fontSize: 8.5,
+                                          fontSize: 9,
                                           fontWeight: FontWeight.bold,
                                           color: Colors.white,
                                           height: 1.0,
@@ -821,72 +745,50 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                                 ),
                             ],
                           ),
+                          IconButton(
+                            tooltip: 'بحث في القرآن',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.search_rounded, color: Colors.white),
+                            onPressed: () => _openMenuSheet(initialTab: 2),
+                          ),
+                          IconButton(
+                            tooltip: 'العلامات (الورد والقراءة)',
+                            icon: Icon(
+                              isBookmarkedHere
+                                  ? Icons.bookmark_rounded
+                                  : Icons.bookmark_border_rounded,
+                              color: Colors.white,
+                            ),
+                            onPressed: () =>
+                                _openBookmarkPickerSheet(_currentPage, null, primary),
+                          ),
+                          IconButton(
+                            tooltip: 'الفهرس والضبط',
+                            icon: const Icon(Icons.tune_rounded, color: Colors.white),
+                            onPressed: () => _openMenuSheet(initialTab: 0),
+                          ),
                         ],
                       ),
                     ),
                   ),
                 ),
 
-                // زر بحث/فهرس صغير وأنيق في الزاوية العلوية فوق جميع المصاحف (المصحف الداكن الآن خيار رابع مستقل)
-                if (!_isReciteMode && !_isMemTestMode)
-                  AnimatedPositioned(
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOut,
-                    top: _showChrome ? 62 : 10,
-                    right: 10,
-                    child: Tooltip(
-                      message: 'الفهرس والبحث السريع',
-                      child: Material(
-                        color: barColor.withOpacity(0.86),
-                        shape: CircleBorder(
-                          side: BorderSide(
-                            color: Colors.white.withOpacity(0.32),
-                            width: 0.85,
-                          ),
-                        ),
-                        elevation: 2.5,
-                        shadowColor: Colors.black.withOpacity(0.28),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            _openMenuSheet(initialTab: 0);
-                          },
-                          onLongPress: () {
-                            HapticFeedback.selectionClick();
-                            _openMenuSheet(initialTab: 2);
-                          },
-                          child: const SizedBox(
-                            width: 34,
-                            height: 34,
-                            child: Center(
-                              child: Icon(
-                                Icons.search_rounded,
-                                size: 18,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                if (_isIdealReaderActive && !_isReciteMode && !_isMemTestMode)
-                  Positioned(
-                    bottom: _selectedAyah != null ? 76 : 14,
-                    left: 14,
-                    right: 14,
-                    child: _buildIdealReaderBar(primary),
-                  )
-                else if (_activeReadingMode == _QuranReadingMode.kidsTeacher &&
+                if (_activeReadingMode == _QuranReadingMode.kidsTeacher &&
                     !_isReciteMode &&
-                    !_isMemTestMode)
+                    !_isMemTestMode &&
+                    !_isIdealReaderActive)
                   Positioned(
                     bottom: _selectedAyah != null ? 76 : 12,
                     left: 12,
                     right: 12,
                     child: _buildKidsTeacherBar(primary),
+                  )
+                else if (_isIdealReaderActive && !_isReciteMode && !_isMemTestMode)
+                  Positioned(
+                    bottom: _selectedAyah != null ? 76 : 14,
+                    left: 14,
+                    right: 14,
+                    child: _buildIdealReaderBar(primary),
                   )
                 else if (hasActiveAudio && !_isReciteMode && !_isMemTestMode)
                   Positioned(
@@ -958,12 +860,13 @@ class _QuranScreenState extends State<QuranScreen> with WidgetsBindingObserver {
                     ),
                   ),
 
+                // شاشة التسميع / اختبر حفظك (تدعم الوضع الداكن أيضاً)
                 if (_isReciteMode || _isMemTestMode)
                   Positioned.fill(
                     child: _buildPureWhiteReciteOverlay(primary),
                   ),
 
-                // الأيقونة العائمة الصغيرة الذكية (قابلة للسحب لأي زاوية وتظهر فوق كل شاشات المصحف)
+                // الأيقونة العائمة الصغيرة الذكية (قابلة للسحب لأي مكان على الشاشة)
                 if (_prefsLoaded) _buildFloatingModeButton(primary),
               ],
             ),
