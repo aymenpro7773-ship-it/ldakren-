@@ -577,9 +577,14 @@ extension _QuranStorageExt on _QuranScreenState {
   }
 
   Future<void> _setMushafStyle(_MushafStyle style) async {
-    if (_mushafStyle == style) return;
-    _applyState(() => _mushafStyle = style);
+    final bool isDarkStyle = style == _MushafStyle.darkNight;
+    if (_mushafStyle == style && _mushafDarkMode == isDarkStyle) return;
+    _applyState(() {
+      _mushafStyle = style;
+      _mushafDarkMode = isDarkStyle;
+    });
     await _prefs?.setInt(_prefMushafStyle, style.index);
+    await _prefs?.setBool(_prefMushafDarkMode, isDarkStyle);
     HapticFeedback.selectionClick();
     if (style == _MushafStyle.officialPages && !_officialPagesAllDone) {
       unawaited(_startOfficialPagesBackgroundDownload(priorityPage: _currentPage));
@@ -982,8 +987,24 @@ extension _QuranStorageExt on _QuranScreenState {
     final savedPage = (prefs.getInt(_prefLastPage) ?? 1).clamp(1, _totalPages);
     final bmPage = prefs.getInt(_prefBookmarkPage);
     final bmAyah = prefs.getString(_prefBookmarkAyah);
+    final wirdBmPage = prefs.getInt(_prefWirdBookmarkPage);
+    final wirdBmAyah = prefs.getString(_prefWirdBookmarkAyah);
+    final savedActiveModeIdx = (prefs.getInt(_prefActiveReadingMode) ??
+            _QuranReadingMode.normalReading.index)
+        .clamp(0, _QuranReadingMode.values.length - 1);
+    final savedBtnX = (prefs.getDouble(_prefFloatingBtnX) ?? 0.04).clamp(0.01, 0.88);
+    final savedBtnY = (prefs.getDouble(_prefFloatingBtnY) ?? 0.72).clamp(0.08, 0.86);
+    final savedKidsReciter = prefs.getString(_prefKidsReciterId) ?? 'husary_muallim';
+    final savedKidsRepeats = (prefs.getInt(_prefKidsRepeats) ?? 3).clamp(1, 5);
     final styleIdx = (prefs.getInt(_prefMushafStyle) ?? _MushafStyle.madinah.index)
         .clamp(0, _MushafStyle.values.length - 1);
+    final rawLoadedStyle = _MushafStyle.values[styleIdx];
+    final legacyDarkPref = prefs.getBool(_prefMushafDarkMode) ?? false;
+    final loadedStyle =
+        (rawLoadedStyle == _MushafStyle.darkNight || legacyDarkPref)
+            ? _MushafStyle.darkNight
+            : rawLoadedStyle;
+    final savedMushafDarkMode = loadedStyle == _MushafStyle.darkNight;
     final shapeIdx = (prefs.getInt(_prefBookmarkShape) ?? 1)
         .clamp(0, _BookmarkShape.values.length - 1);
     final tafsirIdx = (prefs.getInt(_prefTafsirSource) ?? _TafsirSource.muyassar.index)
@@ -1049,10 +1070,49 @@ extension _QuranStorageExt on _QuranScreenState {
         (_khatmahCount * _totalPages + _pagesReadSet.length);
 
     final pendingFromNotif = NotificationService.consumePendingQuranPage();
+    final bool launchedFromWird = pendingFromNotif != null;
+    final Map<_QuranReadingMode, int> loadedModePages = <_QuranReadingMode, int>{};
+    final Map<_QuranReadingMode, int> loadedModeMarks = <_QuranReadingMode, int>{};
+    final Map<_QuranReadingMode, String> loadedModeAyahs = <_QuranReadingMode, String>{};
+    for (final m in _QuranReadingMode.values) {
+      final int? mp = prefs.getInt('$_prefModePagePrefix${m.name}');
+      final int? mk = prefs.getInt('$_prefModeMarkPagePrefix${m.name}');
+      final String? ma = prefs.getString('$_prefModeAyahPrefix${m.name}');
+      if (mp != null) {
+        loadedModePages[m] = mp.clamp(1, _totalPages);
+      } else if (m == _QuranReadingMode.normalReading) {
+        loadedModePages[m] = (bmPage ?? savedPage).clamp(1, _totalPages);
+      } else if (m == _QuranReadingMode.dailyWird) {
+        loadedModePages[m] = (wirdBmPage ?? 1).clamp(1, _totalPages);
+      } else if (m == _QuranReadingMode.recitation && savedReciteLastPage != null) {
+        loadedModePages[m] = savedReciteLastPage.clamp(1, _totalPages);
+      } else {
+        loadedModePages[m] = 1;
+      }
+      if (mk != null) {
+        loadedModeMarks[m] = mk.clamp(1, _totalPages);
+      } else if (m == _QuranReadingMode.normalReading && bmPage != null) {
+        loadedModeMarks[m] = bmPage.clamp(1, _totalPages);
+      } else if (m == _QuranReadingMode.dailyWird && wirdBmPage != null) {
+        loadedModeMarks[m] = wirdBmPage.clamp(1, _totalPages);
+      }
+      if (ma != null && ma.isNotEmpty) {
+        loadedModeAyahs[m] = ma;
+      } else if (m == _QuranReadingMode.normalReading && bmAyah != null) {
+        loadedModeAyahs[m] = bmAyah;
+      } else if (m == _QuranReadingMode.dailyWird && wirdBmAyah != null) {
+        loadedModeAyahs[m] = wirdBmAyah;
+      }
+    }
+    final _QuranReadingMode initialMode = launchedFromWird
+        ? _QuranReadingMode.dailyWird
+        : _QuranReadingMode.values[savedActiveModeIdx];
     final initialJump = pendingFromNotif ?? widget.jumpToPage;
-    final initialPage =
-        (initialJump ?? (widget.jumpSeq > 0 ? bmPage : null) ?? savedPage)
-            .clamp(1, _totalPages);
+    final initialPage = (initialJump ??
+            loadedModeMarks[initialMode] ??
+            loadedModePages[initialMode] ??
+            savedPage)
+        .clamp(1, _totalPages);
 
     final wirdEnabled = prefs.getBool(_prefWirdEnabled) ?? false;
     final wirdHour = (prefs.getInt(_prefWirdHour) ?? 7).clamp(0, 23);
@@ -1073,9 +1133,29 @@ extension _QuranStorageExt on _QuranScreenState {
     if (!mounted) return;
     _applyState(() {
       _currentPage = initialPage;
-      _bookmarkPage = bmPage;
-      _bookmarkAyahKey = bmAyah;
-      _mushafStyle = _MushafStyle.values[styleIdx];
+      _activeReadingMode = initialMode;
+      _launchedFromWirdNotif = launchedFromWird;
+      _modeLastPages
+        ..clear()
+        ..addAll(loadedModePages);
+      _modeMarkPages
+        ..clear()
+        ..addAll(loadedModeMarks);
+      _modeMarkAyahKeys
+        ..clear()
+        ..addAll(loadedModeAyahs);
+      _floatingBtnNormX = savedBtnX;
+      _floatingBtnNormY = savedBtnY;
+      _kidsReciterId = _reciters.any((r) => r.id == savedKidsReciter && r.supportsAyah)
+          ? savedKidsReciter
+          : 'husary_muallim';
+      _kidsRepeats = savedKidsRepeats;
+      _bookmarkPage = bmPage ?? loadedModeMarks[_QuranReadingMode.normalReading];
+      _bookmarkAyahKey = bmAyah ?? loadedModeAyahs[_QuranReadingMode.normalReading];
+      _wirdBookmarkPage = wirdBmPage ?? loadedModeMarks[_QuranReadingMode.dailyWird];
+      _wirdBookmarkAyahKey = wirdBmAyah ?? loadedModeAyahs[_QuranReadingMode.dailyWird];
+      _mushafDarkMode = savedMushafDarkMode;
+      _mushafStyle = loadedStyle;
       _bookmarkShape = _BookmarkShape.values[shapeIdx];
       _tafsirSource = _TafsirSource.values[tafsirIdx];
       _fontSize = savedFontSize;
@@ -1143,6 +1223,351 @@ extension _QuranStorageExt on _QuranScreenState {
     _schedulePageReadDwell(initialPage);
     _officialPagesAllDone = prefs.getBool(_prefOfficialPagesDone) ?? false;
     _scheduleOfficialPagesPrefetch();
+
+    // عند دخول المصحف بشكل طبيعي نعرض إشعار "ماذا تريد أن تقرأ الآن؟" مرة واحدة.
+    // أما إذا فُتح مباشرةً من إشعار الورد اليومي فنتخطى النافذة ونفتح على الورد فوراً.
+    if (!launchedFromWird && !_launchedFromWirdNotif && !_welcomeModeSheetShown) {
+      _welcomeModeSheetShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+        if (!routeCurrent) return;
+        final p = _calmThemeAccent(Theme.of(context).colorScheme.primary);
+        _openReadingModeSheet(p, isWelcome: true);
+      });
+    } else if (launchedFromWird) {
+      _welcomeModeSheetShown = true;
+      _recordModeProgress(initialPage);
+    }
+  }
+
+  void _recordModeProgress(int page) {
+    final p = page.clamp(1, _totalPages);
+    _modeLastPages[_activeReadingMode] = p;
+    final prefs = _prefs;
+    if (prefs != null) {
+      unawaited(prefs.setInt(_prefLastPage, p));
+      unawaited(prefs.setInt('$_prefModePagePrefix${_activeReadingMode.name}', p));
+    }
+  }
+
+  Future<void> _saveModeMark(
+    _QuranReadingMode mode,
+    int page,
+    String? ayahKey,
+  ) async {
+    final p = page.clamp(1, _totalPages);
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    await prefs.setInt('$_prefModeMarkPagePrefix${mode.name}', p);
+    await prefs.setInt('$_prefModePagePrefix${mode.name}', p);
+    if (ayahKey != null && ayahKey.isNotEmpty) {
+      await prefs.setString('$_prefModeAyahPrefix${mode.name}', ayahKey);
+    } else {
+      await prefs.remove('$_prefModeAyahPrefix${mode.name}');
+    }
+    if (mode == _QuranReadingMode.normalReading) {
+      await prefs.setInt(_prefBookmarkPage, p);
+      if (ayahKey != null) {
+        await prefs.setString(_prefBookmarkAyah, ayahKey);
+      } else {
+        await prefs.remove(_prefBookmarkAyah);
+      }
+    } else if (mode == _QuranReadingMode.dailyWird) {
+      await prefs.setInt(_prefWirdBookmarkPage, p);
+      if (ayahKey != null) {
+        await prefs.setString(_prefWirdBookmarkAyah, ayahKey);
+      } else {
+        await prefs.remove(_prefWirdBookmarkAyah);
+      }
+    }
+    if (!mounted) return;
+    _applyState(() {
+      _modeMarkPages[mode] = p;
+      _modeLastPages[mode] = p;
+      if (ayahKey != null && ayahKey.isNotEmpty) {
+        _modeMarkAyahKeys[mode] = ayahKey;
+      } else {
+        _modeMarkAyahKeys.remove(mode);
+      }
+      if (mode == _QuranReadingMode.normalReading) {
+        _bookmarkPage = p;
+        _bookmarkAyahKey = ayahKey;
+      } else if (mode == _QuranReadingMode.dailyWird) {
+        _wirdBookmarkPage = p;
+        _wirdBookmarkAyahKey = ayahKey;
+      }
+    });
+    unawaited(_markPageRead(p));
+    HapticFeedback.selectionClick();
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+        backgroundColor: mode.accent,
+        content: Text(
+          'تم حفظ علامة «${mode.badgeLabel}» في الصفحة ${_toArabicDigits(p)}',
+          style: AppTheme.resolveFontStyle(widget.fontFamily, color: Colors.white),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _clearModeMark(_QuranReadingMode mode) async {
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    await prefs.remove('$_prefModeMarkPagePrefix${mode.name}');
+    await prefs.remove('$_prefModeAyahPrefix${mode.name}');
+    if (mode == _QuranReadingMode.normalReading) {
+      await prefs.remove(_prefBookmarkPage);
+      await prefs.remove(_prefBookmarkAyah);
+    } else if (mode == _QuranReadingMode.dailyWird) {
+      await prefs.remove(_prefWirdBookmarkPage);
+      await prefs.remove(_prefWirdBookmarkAyah);
+    }
+    if (!mounted) return;
+    _applyState(() {
+      _modeMarkPages.remove(mode);
+      _modeMarkAyahKeys.remove(mode);
+      if (mode == _QuranReadingMode.normalReading) {
+        _bookmarkPage = null;
+        _bookmarkAyahKey = null;
+      } else if (mode == _QuranReadingMode.dailyWird) {
+        _wirdBookmarkPage = null;
+        _wirdBookmarkAyahKey = null;
+      }
+    });
+  }
+
+  void _saveFloatingBtnPosition(double nx, double ny) {
+    final cx = nx.clamp(0.01, 0.88);
+    final cy = ny.clamp(0.08, 0.86);
+    _floatingBtnNormX = cx;
+    _floatingBtnNormY = cy;
+    _prefs?.setDouble(_prefFloatingBtnX, cx);
+    _prefs?.setDouble(_prefFloatingBtnY, cy);
+  }
+
+  Future<void> _activateReadingMode(
+    _QuranReadingMode mode, {
+    int? overridePage,
+    bool showFeedback = true,
+  }) async {
+    final prevMode = _activeReadingMode;
+    // إيقاف أي وضع نشط سابق دون لمس علامة الحفظ الخاصة به
+    if (prevMode != mode) {
+      if (_isIdealReaderActive && mode != _QuranReadingMode.idealReading) {
+        unawaited(_stopIdealReader());
+      }
+      if (_isMemTestMode && mode != _QuranReadingMode.memTest) {
+        _stopMemTestMode();
+      }
+      if (_isReciteMode && mode != _QuranReadingMode.recitation) {
+        unawaited(_stopReciting());
+      }
+      if (_kidsIsPlaying && mode != _QuranReadingMode.kidsTeacher) {
+        unawaited(_stopKidsPlayer());
+      }
+    }
+
+    final int targetPage = (overridePage ??
+            _modeMarkPages[mode] ??
+            _modeLastPages[mode] ??
+            (mode == _QuranReadingMode.dailyWird
+                ? _wirdBookmarkPage
+                : mode == _QuranReadingMode.normalReading
+                    ? _bookmarkPage
+                    : mode == _QuranReadingMode.recitation
+                        ? _reciteLastPage
+                        : null) ??
+            1)
+        .clamp(1, _totalPages);
+
+    _applyState(() {
+      _activeReadingMode = mode;
+      if (mode == _QuranReadingMode.kidsTeacher) {
+        _kidsAyahIndex = 0;
+      }
+    });
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    await prefs.setInt(_prefActiveReadingMode, mode.index);
+    await _ensurePageLoaded(targetPage);
+    _jumpToPage(targetPage);
+    _recordModeProgress(targetPage);
+
+    if (mode == _QuranReadingMode.idealReading) {
+      if (!_isIdealReaderActive) {
+        unawaited(_startIdealReader());
+      }
+    } else if (mode == _QuranReadingMode.memTest) {
+      if (!_isMemTestMode) {
+        unawaited(_startMemTestMode());
+      }
+    } else if (mode == _QuranReadingMode.recitation) {
+      if (!_isReciteMode) {
+        final ayahs = _pageMemoryCache[targetPage];
+        if (ayahs != null && ayahs.isNotEmpty) {
+          final wantedKey = _modeMarkAyahKeys[mode] ?? _reciteLastAyahKey;
+          _QuranAyah startAyah = ayahs.first;
+          if (wantedKey != null) {
+            for (final a in ayahs) {
+              if (a.key == wantedKey) {
+                startAyah = a;
+                break;
+              }
+            }
+          }
+          unawaited(_startRecitingFromAyah(startAyah));
+        } else {
+          final p = _calmThemeAccent(Theme.of(context).colorScheme.primary);
+          _openReciteSettingsSheet(p);
+        }
+      }
+    }
+
+    if (showFeedback && mounted) {
+      ScaffoldMessenger.of(context).clearSnackBars();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+          backgroundColor: mode.accent,
+          content: Text(
+            'تم فتح «${mode.label}» • صفحة ${_toArabicDigits(targetPage)}',
+            style: AppTheme.resolveFontStyle(widget.fontFamily, color: Colors.white),
+          ),
+        ),
+      );
+    }
+  }
+
+  _QuranReciter get _kidsCurrentReciter {
+    for (final r in _reciters) {
+      if (r.id == _kidsReciterId && r.supportsAyah) return r;
+    }
+    for (final r in _reciters) {
+      if (r.isTeacher && r.supportsAyah) return r;
+    }
+    return _reciters.first;
+  }
+
+  Future<void> _setKidsReciter(String reciterId) async {
+    _applyState(() => _kidsReciterId = reciterId);
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    await prefs.setString(_prefKidsReciterId, reciterId);
+    if (_kidsIsPlaying) {
+      await _playKidsCurrentAyah(resetRepeat: true);
+    }
+  }
+
+  Future<void> _setKidsRepeats(int repeats) async {
+    final r = repeats.clamp(1, 5);
+    _applyState(() => _kidsRepeats = r);
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    await prefs.setInt(_prefKidsRepeats, r);
+  }
+
+  Future<void> _stopKidsPlayer() async {
+    _kidsPlayToken++;
+    try {
+      await _kidsPlayer.stop();
+    } catch (_) {}
+    if (!mounted) return;
+    _applyState(() {
+      _kidsIsPlaying = false;
+      _kidsCurrentRepeat = 0;
+    });
+  }
+
+  Future<void> _playKidsCurrentAyah({bool resetRepeat = true}) async {
+    final int myToken = ++_kidsPlayToken;
+    await _ensurePageLoaded(_currentPage);
+    final ayahs = _pageMemoryCache[_currentPage];
+    if (ayahs == null || ayahs.isEmpty || !mounted || myToken != _kidsPlayToken) {
+      return;
+    }
+    final int idx = _kidsAyahIndex.clamp(0, ayahs.length - 1);
+    final ayah = ayahs[idx];
+    final reciter = _kidsCurrentReciter;
+    final primaryUrl = reciter.ayahUrl(ayah.surahNumber, ayah.numberInSurah);
+    final fallbackUrl = reciter.fallbackAyahUrl(ayah.globalNumber);
+
+    _applyState(() {
+      _kidsAyahIndex = idx;
+      _selectedAyah = ayah;
+      if (resetRepeat) _kidsCurrentRepeat = 1;
+      _kidsIsPlaying = true;
+    });
+    try {
+      await _kidsPlayer.stop();
+      if (primaryUrl != null) {
+        await _kidsPlayer.play(UrlSource(primaryUrl));
+      } else if (fallbackUrl != null) {
+        await _kidsPlayer.play(UrlSource(fallbackUrl));
+      }
+    } catch (_) {
+      if (fallbackUrl != null && myToken == _kidsPlayToken) {
+        try {
+          await _kidsPlayer.play(UrlSource(fallbackUrl));
+        } catch (_) {
+          if (mounted && myToken == _kidsPlayToken) {
+            _applyState(() => _kidsIsPlaying = false);
+          }
+        }
+      } else if (mounted && myToken == _kidsPlayToken) {
+        _applyState(() => _kidsIsPlaying = false);
+      }
+    }
+  }
+
+  Future<void> _handleKidsAyahCompleted() async {
+    if (!mounted || !_kidsIsPlaying || _activeReadingMode != _QuranReadingMode.kidsTeacher) {
+      return;
+    }
+    if (_kidsCurrentRepeat < _kidsRepeats) {
+      _applyState(() => _kidsCurrentRepeat++);
+      await _playKidsCurrentAyah(resetRepeat: false);
+      return;
+    }
+    await _kidsNextAyah(autoPlay: true);
+  }
+
+  Future<void> _kidsNextAyah({bool autoPlay = true}) async {
+    final ayahs = _pageMemoryCache[_currentPage];
+    if (ayahs != null && _kidsAyahIndex + 1 < ayahs.length) {
+      _applyState(() => _kidsAyahIndex++);
+      if (autoPlay || _kidsIsPlaying) {
+        await _playKidsCurrentAyah(resetRepeat: true);
+      }
+      return;
+    }
+    if (_currentPage < _totalPages) {
+      final nextP = _currentPage + 1;
+      _applyState(() => _kidsAyahIndex = 0);
+      _jumpToPage(nextP);
+      _recordModeProgress(nextP);
+      if (autoPlay || _kidsIsPlaying) {
+        await _playKidsCurrentAyah(resetRepeat: true);
+      }
+    } else {
+      await _stopKidsPlayer();
+    }
+  }
+
+  Future<void> _kidsPrevAyah() async {
+    if (_kidsAyahIndex > 0) {
+      _applyState(() => _kidsAyahIndex--);
+      if (_kidsIsPlaying) await _playKidsCurrentAyah(resetRepeat: true);
+      return;
+    }
+    if (_currentPage > 1) {
+      final prevP = _currentPage - 1;
+      await _ensurePageLoaded(prevP);
+      final prevAyahs = _pageMemoryCache[prevP];
+      _applyState(() => _kidsAyahIndex = (prevAyahs != null && prevAyahs.isNotEmpty) ? prevAyahs.length - 1 : 0);
+      _jumpToPage(prevP);
+      _recordModeProgress(prevP);
+      if (_kidsIsPlaying) await _playKidsCurrentAyah(resetRepeat: true);
+    }
   }
 
   void _schedulePageReadDwell(int page) {
@@ -1460,30 +1885,348 @@ extension _QuranStorageExt on _QuranScreenState {
     await prefs.setString(_prefHighlights, jsonEncode(_ayahHighlights));
   }
 
-  Future<void> _saveBookmark(int page, String? ayahKey) async {
+  Future<void> _setMushafDarkMode(bool enabled) async {
     final prefs = _prefs ?? await SharedPreferences.getInstance();
-    await prefs.setInt(_prefBookmarkPage, page);
-    if (ayahKey != null) {
-      await prefs.setString(_prefBookmarkAyah, ayahKey);
-    } else {
-      await prefs.remove(_prefBookmarkAyah);
-    }
+    await prefs.setBool(_prefMushafDarkMode, enabled);
     if (!mounted) return;
     _applyState(() {
-      _bookmarkPage = page;
-      _bookmarkAyahKey = ayahKey;
+      _mushafDarkMode = enabled;
     });
-    unawaited(_markPageRead(page));
+  }
+
+  Future<void> _saveBookmark(int page, String? ayahKey) async {
+    await _saveModeMark(_QuranReadingMode.normalReading, page, ayahKey);
+  }
+
+  Future<void> _saveWirdBookmark(int page, String? ayahKey) async {
+    await _saveModeMark(_QuranReadingMode.dailyWird, page, ayahKey);
+  }
+
+  Future<void> _clearReadingBookmark() async {
+    await _clearModeMark(_QuranReadingMode.normalReading);
+  }
+
+  Future<void> _clearWirdBookmark() async {
+    await _clearModeMark(_QuranReadingMode.dailyWird);
+  }
+
+  void _openBookmarkPickerSheet(int page, String? ayahKey, Color primary) {
     HapticFeedback.selectionClick();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-        content: Text(
-          'تم حفظ علامة المصحف في الصفحة ${_toArabicDigits(page)}',
-          style: AppTheme.resolveFontStyle(widget.fontFamily, color: Colors.white),
-        ),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? const Color(0xFF172126) : const Color(0xFFFFFDF8);
+    final textColor = isDark ? const Color(0xFFEAF2F4) : const Color(0xFF1E293B);
+    final subColor = isDark ? const Color(0xFFA7BCC4) : const Color(0xFF64748B);
+    const Color wirdColor = Color(0xFF059669);
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: sheetBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
+      builder: (sheetCtx) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: primary.withOpacity(0.28),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'العلامات (صفحة ${_toArabicDigits(page)})',
+                    textAlign: TextAlign.center,
+                    style: AppTheme.resolveFontStyle(
+                      widget.fontFamily,
+                      fontSize: 15.0,
+                      fontWeight: FontWeight.bold,
+                      color: textColor,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // 1. علامة القراءة (مستقلة)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: primary.withOpacity(isDark ? 0.16 : 0.08),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: primary.withOpacity(0.32)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.bookmark_rounded, color: primary, size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'علامة القراءة',
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: textColor,
+                                ),
+                              ),
+                              Text(
+                                _bookmarkPage != null
+                                    ? 'محفوظة حالياً في صفحة ${_toArabicDigits(_bookmarkPage!)}'
+                                    : 'غير محددة بعد',
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 11.2,
+                                  color: subColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_bookmarkPage != null && _bookmarkPage != page)
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(sheetCtx);
+                              _jumpToPage(_bookmarkPage!);
+                            },
+                            child: Text(
+                              'انتقال',
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: primary,
+                              ),
+                            ),
+                          ),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () {
+                            Navigator.pop(sheetCtx);
+                            unawaited(_saveBookmark(page, ayahKey));
+                          },
+                          child: Text(
+                            'حفظ هنا',
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        if (_bookmarkPage != null)
+                          IconButton(
+                            tooltip: 'حذف علامة القراءة',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(Icons.close_rounded, size: 18, color: subColor),
+                            onPressed: () {
+                              Navigator.pop(sheetCtx);
+                              unawaited(_clearReadingBookmark());
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  // 2. علامة الورد (مستقلة تماماً عن القراءة)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: wirdColor.withOpacity(isDark ? 0.16 : 0.08),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: wirdColor.withOpacity(0.32)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.event_repeat_rounded, color: wirdColor, size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'علامة الورد اليومي',
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: textColor,
+                                ),
+                              ),
+                              Text(
+                                _wirdBookmarkPage != null
+                                    ? 'محفوظة حالياً في صفحة ${_toArabicDigits(_wirdBookmarkPage!)}'
+                                    : 'غير محددة بعد',
+                                style: AppTheme.resolveFontStyle(
+                                  widget.fontFamily,
+                                  fontSize: 11.2,
+                                  color: subColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_wirdBookmarkPage != null && _wirdBookmarkPage != page)
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(sheetCtx);
+                              _jumpToPage(_wirdBookmarkPage!);
+                            },
+                            child: Text(
+                              'انتقال',
+                              style: AppTheme.resolveFontStyle(
+                                widget.fontFamily,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: wirdColor,
+                              ),
+                            ),
+                          ),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: wirdColor,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () {
+                            Navigator.pop(sheetCtx);
+                            unawaited(_saveWirdBookmark(page, ayahKey));
+                          },
+                          child: Text(
+                            'حفظ هنا',
+                            style: AppTheme.resolveFontStyle(
+                              widget.fontFamily,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        if (_wirdBookmarkPage != null)
+                          IconButton(
+                            tooltip: 'حذف علامة الورد',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(Icons.close_rounded, size: 18, color: subColor),
+                            onPressed: () {
+                              Navigator.pop(sheetCtx);
+                              unawaited(_clearWirdBookmark());
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                  // 3. علامة الوضع الحالي إذا كان غير القراءة أو الورد (مثل: مثالية / الحفظ / التسميع / المعلّم)
+                  if (_activeReadingMode != _QuranReadingMode.normalReading &&
+                      _activeReadingMode != _QuranReadingMode.dailyWird) ...[
+                    const SizedBox(height: 10),
+                    Builder(
+                      builder: (_) {
+                        final mode = _activeReadingMode;
+                        final int? mp = _modeMarkPages[mode];
+                        return Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: mode.accent.withOpacity(isDark ? 0.16 : 0.08),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: mode.accent.withOpacity(0.38)),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(mode.icon, color: mode.accent, size: 22),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'علامة «${mode.label}»',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: textColor,
+                                      ),
+                                    ),
+                                    Text(
+                                      mp != null
+                                          ? 'محفوظة حالياً في صفحة ${_toArabicDigits(mp)}'
+                                          : 'غير محددة بعد',
+                                      style: AppTheme.resolveFontStyle(
+                                        widget.fontFamily,
+                                        fontSize: 11.2,
+                                        color: subColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: mode.accent,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                onPressed: () {
+                                  Navigator.pop(sheetCtx);
+                                  unawaited(_saveModeMark(mode, page, ayahKey));
+                                },
+                                child: Text(
+                                  'حفظ هنا',
+                                  style: AppTheme.resolveFontStyle(
+                                    widget.fontFamily,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              if (mp != null)
+                                IconButton(
+                                  tooltip: 'حذف العلامة',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(Icons.close_rounded, size: 18, color: subColor),
+                                  onPressed: () {
+                                    Navigator.pop(sheetCtx);
+                                    unawaited(_clearModeMark(mode));
+                                  },
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1524,7 +2267,10 @@ extension _QuranStorageExt on _QuranScreenState {
       hour: _wirdTime.hour,
       minute: _wirdTime.minute,
       goal: _wirdGoal,
-      page: _bookmarkPage ?? _currentPage,
+      page: _modeMarkPages[_QuranReadingMode.dailyWird] ??
+          _wirdBookmarkPage ??
+          _modeLastPages[_QuranReadingMode.dailyWird] ??
+          1,
       // ملاحظة: نبقي .value للتوافق التام مع Flutter 3.24.5 المستخدم في GitHub Actions (toARGB32 أُضيفت في 3.27).
       colorValue: calmPrimary.value,
     );
