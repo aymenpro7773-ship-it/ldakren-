@@ -1,6 +1,16 @@
-name: Rename Azkari to Awwab
+name: Rename Visible App Name to Awwab
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Preview only (true/false)"
+        required: true
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
 
 jobs:
   rename:
@@ -12,11 +22,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Preview and rename visible app name
+      - name: Rename visible app name only
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           python3 - <<'PY'
-          from pathlib import Path
+          import os
           import re
+          from pathlib import Path
+
+          dry_run = os.environ.get("DRY_RUN", "true").lower() == "true"
 
           replacements = {
               "أذكاري": "أوّاب",
@@ -24,89 +39,86 @@ jobs:
           }
 
           targets = [
-              Path("lib"),
+              Path("lib/main.dart"),
+              Path("lib/screens/home_screen.dart"),
+              Path("lib/screens/tabs/adhkar_tab.dart"),
               Path("android/app/src/main/AndroidManifest.xml"),
               Path("android/app/src/main/res/values/strings.xml"),
               Path("android/app/src/main/res/values-ar/strings.xml"),
               Path("ios/Runner/Info.plist"),
           ]
 
-          protected = re.compile(
-              r"SharedPreferences|MethodChannel|"
-              r"azkari_notif_tab_state_v1|"
-              r"azkari_settings_tab_state_v1|"
-              r"azkari_user_prefs_v2"
-          )
-
           changed_files = 0
 
-          for target in targets:
-              if target.is_dir():
-                  files = target.rglob("*.dart")
-              elif target.is_file():
-                  files = [target]
-              else:
+          for file in targets:
+              if not file.exists():
                   continue
 
-              for file in files:
-                  original = file.read_text(
-                      encoding="utf-8",
-                      errors="ignore"
+              original = file.read_text(encoding="utf-8")
+              updated = original
+
+              if file.suffix == ".dart":
+                  # تغيير الاسم داخل النصوص الظاهرة فقط
+                  updated = re.sub(
+                      r"(['\"])(أذكاري|اذكاري)\1",
+                      lambda m: m.group(1) + "أوّاب" + m.group(1),
+                      updated
                   )
 
-                  lines = original.splitlines(keepends=True)
-                  result = []
+              elif file.name == "AndroidManifest.xml":
+                  updated = re.sub(
+                      r'android:label="(أذكاري|اذكاري)"',
+                      'android:label="أوّاب"',
+                      updated
+                  )
 
-                  for line in lines:
-                      if protected.search(line):
-                          result.append(line)
-                          continue
+              elif file.name == "strings.xml":
+                  updated = re.sub(
+                      r'(<string\s+name="app_name"[^>]*>)'
+                      r'(أذكاري|اذكاري)'
+                      r'(</string>)',
+                      r'\1أوّاب\3',
+                      updated
+                  )
 
-                      updated_line = line
+              elif file.name == "Info.plist":
+                  updated = re.sub(
+                      r'(<key>CFBundleDisplayName</key>\s*'
+                      r'<string>)(أذكاري|اذكاري)(</string>)',
+                      r'\1أوّاب\3',
+                      updated
+                  )
 
-                      for old, new in replacements.items():
-                          updated_line = updated_line.replace(
-                              f"'{old}'", f"'{new}'"
-                          )
-                          updated_line = updated_line.replace(
-                              f'"{old}"', f'"{new}"'
-                          )
+              if updated != original:
+                  changed_files += 1
+                  print(f"Changed: {file}")
 
-                      result.append(updated_line)
-
-                  updated = "".join(result)
-
-                  if file.name == "strings.xml":
-                      updated = re.sub(
-                          r'(<string\s+name="app_name"[^>]*>)'
-                          r'(أذكاري|اذكاري)'
-                          r'(</string>)',
-                          r'\1أوّاب\3',
-                          updated
-                      )
-
-                  if file.name == "AndroidManifest.xml":
-                      updated = updated.replace(
-                          'android:label="أذكاري"',
-                          'android:label="أوّاب"'
-                      )
-                      updated = updated.replace(
-                          'android:label="اذكاري"',
-                          'android:label="أوّاب"'
-                      )
-
-                  if file.name == "Info.plist":
-                      updated = re.sub(
-                          r'(<key>CFBundleDisplayName</key>\s*'
-                          r'<string>)(أذكاري|اذكاري)(</string>)',
-                          r'\1أوّاب\3',
-                          updated
-                      )
-
-                  if updated != original:
-                      changed_files += 1
-                      print(f"Changed: {file}")
+                  if not dry_run:
+                      file.write_text(updated, encoding="utf-8")
 
           print(f"Total changed files: {changed_files}")
-          print("Preview completed. No files modified.")
+
+          if dry_run:
+              print("Preview only. No files modified.")
+          else:
+              print("Rename completed.")
           PY
+
+      - name: Commit and push
+        if: ${{ inputs.dry_run == 'false' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add lib/main.dart
+          git add lib/screens/home_screen.dart
+          git add lib/screens/tabs/adhkar_tab.dart
+          git add android/app/src/main
+          git add ios/Runner/Info.plist
+
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: rename visible app name to Awwab"
+            git push
+          else
+            echo "No changes to commit."
+          fi
