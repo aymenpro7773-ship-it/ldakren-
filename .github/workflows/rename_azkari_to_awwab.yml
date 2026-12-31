@@ -15,12 +15,16 @@ on:
 jobs:
   rename:
     runs-on: ubuntu-latest
+
     permissions:
       contents: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_TOKEN }}
+          persist-credentials: true
 
       - name: Rename Azkari to Awwab
         env:
@@ -55,18 +59,20 @@ jobs:
               ".swift",
           }
 
+          excluded = {
+              ".git",
+              "build",
+              ".dart_tool",
+              ".gradle",
+          }
+
           changed_files = 0
 
           for file in Path(".").rglob("*"):
               if not file.is_file():
                   continue
 
-              if any(part in {
-                  ".git",
-                  "build",
-                  ".dart_tool",
-                  ".gradle",
-              } for part in file.parts):
+              if any(part in excluded for part in file.parts):
                   continue
 
               if file.suffix.lower() not in extensions:
@@ -107,7 +113,7 @@ jobs:
 
           if ! git diff --cached --quiet; then
             git commit -m "chore: rename Azkari to Awwab"
-            git push
+            git push origin HEAD:main
           else
             echo "No changes to commit."
           fi
