@@ -251,10 +251,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
   static const List<AdhkarTextFileSpec> _defaultAdhkarFiles = [
     AdhkarTextFileSpec(
       key: 'my_notifications',
-      title: 'أذكاري',
-      category: 'أذكاري',
+      title: 'أوّاب',
+      category: 'أوّاب',
       fileName: 'adhkar_my_notifications.dart',
-      audioTitle: 'أذكاري والتسبيح',
+      audioTitle: 'أوّاب والتسبيح',
       audioOptions: [
         AudioReciterOption(
           id: 'my_notif_afasy_morning',

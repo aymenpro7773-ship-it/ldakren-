@@ -699,7 +699,7 @@ class _NotificationTabState extends State<NotificationTab> {
                 ? 'التطبيق مستثنى بالفعل من توفير البطارية وسيعمل الأذان في الخلفية بانتظام.'
                 : launchedDialog
                     ? 'اختر «السماح» في نافذة استثناء البطارية لضمان عمل الأذان دائماً بدون فتح التطبيق.'
-                    : 'تم تسجيل الطلب — افتح إعدادات الهاتف ← البطارية ← أذكاري واختر «عدم التقييد».',
+                    : 'تم تسجيل الطلب — افتح إعدادات الهاتف ← البطارية ← أوّاب واختر «عدم التقييد».',
             style: _font(13, color: Colors.white),
           ),
         ),
@@ -709,7 +709,7 @@ class _NotificationTabState extends State<NotificationTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'افتح إعدادات الهاتف ← البطارية ← أذكاري واختر «عدم التقييد» أو «غير مقيّد».',
+            'افتح إعدادات الهاتف ← البطارية ← أوّاب واختر «عدم التقييد» أو «غير مقيّد».',
             style: _font(13, color: Colors.white),
           ),
         ),
@@ -2149,7 +2149,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     ),
                   ),
                   onPressed: () => widget.onTriggerPrimarySimulation(
-                    title: 'إشعار أذكاري • كل $safeInterval دقيقة',
+                    title: 'إشعار أوّاب • كل $safeInterval دقيقة',
                     body: safeWird,
                     isWird: false,
                     durationSeconds: cfg.wirdDisplaySeconds,

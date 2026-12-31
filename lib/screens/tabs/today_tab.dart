@@ -2036,7 +2036,7 @@ class _TodayTabState extends State<TodayTab> with WidgetsBindingObserver {
               Icon(Icons.grid_view_rounded, color: accent, size: 18),
               const SizedBox(width: 6),
               Text(
-                'خدمات أذكاري',
+                'خدمات أوّاب',
                 style: AppTheme.resolveFontStyle(
                   widget.fontFamily,
                   fontWeight: FontWeight.bold,

@@ -234,7 +234,7 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp>
     return MaterialApp(
       navigatorKey: appNavigatorKey,
       debugShowCheckedModeBanner: false,
-      title: 'أذكاري',
+      title: 'أوّاب',
       theme: baseLight.copyWith(
         colorScheme: baseLight.colorScheme.copyWith(primary: lightAccent),
       ),

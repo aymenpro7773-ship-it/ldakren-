@@ -74,7 +74,7 @@ class DhikrRecord {
       };
 
   factory DhikrRecord.fromJson(Map<String, dynamic> map, int index) {
-    final String cat = (map['category'] ?? 'أذكاري').toString();
+    final String cat = (map['category'] ?? 'أوّاب').toString();
     final String parsedId =
         (map['id'] ?? 'dhikr_${index}_${cat.hashCode}').toString();
     return DhikrRecord(
@@ -94,7 +94,7 @@ class AdhkarBundleRepository {
   static const String _initializedKey = 'custom_adhkar_bundle_initialized_v1';
 
   static const List<String> categories = [
-    'أذكاري',
+    'أوّاب',
     'أذكار الصباح',
     'أذكار المساء',
     'أذكار النوم',
@@ -149,7 +149,7 @@ class AdhkarBundleRepository {
     for (final item in notif_data.myNotificationAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
-        category: 'أذكاري',
+        category: 'أوّاب',
         text: item.text,
         count: 1,
         reward: item.reward,

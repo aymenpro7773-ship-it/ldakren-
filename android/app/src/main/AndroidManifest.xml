@@ -49,7 +49,7 @@
 
     <application
         android:name="${applicationName}"
-        android:label="أذكاري"
+        android:label="أوّاب"
         android:icon="@mipmap/launcher_icon"
         android:usesCleartextTraffic="true">
 

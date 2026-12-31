@@ -1097,7 +1097,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'افتح إعدادات الهاتف > التطبيقات > أذكاري > الظهور فوق التطبيقات',
+            'افتح إعدادات الهاتف > التطبيقات > أوّاب > الظهور فوق التطبيقات',
           ),
         ),
       );
@@ -2239,7 +2239,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   backgroundColor: isDark ? const Color(0xFF151E2B) : primary,
                   foregroundColor: Colors.white,
                   title: Text(
-                    'أذكاري',
+                    'أوّاب',
                     style: AppTheme.resolveFontStyle(
                       _appSettings.fontFamily,
                       fontWeight: FontWeight.bold,
