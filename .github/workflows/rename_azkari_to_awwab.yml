@@ -1,16 +1,6 @@
-name: Rename Azkari to Awwab (Visible Name Only)
+name: Rename Azkari to Awwab
 
-'on':
-  workflow_dispatch:
-    inputs:
-      dry_run:
-        description: "Preview changes only (true/false)"
-        required: true
-        default: "true"
-        type: choice
-        options:
-          - "true"
-          - "false"
+on: workflow_dispatch
 
 jobs:
   rename:
@@ -22,16 +12,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Rename visible app name safely
-        env:
-          DRY_RUN: ${{ inputs.dry_run }}
+      - name: Preview and rename visible app name
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import os
           import re
-
-          dry_run = os.environ.get("DRY_RUN", "true").lower() == "true"
 
           replacements = {
               "أذكاري": "أوّاب",
@@ -40,7 +25,6 @@ jobs:
 
           targets = [
               Path("lib"),
-              Path("android/app/src/main/kotlin"),
               Path("android/app/src/main/AndroidManifest.xml"),
               Path("android/app/src/main/res/values/strings.xml"),
               Path("android/app/src/main/res/values-ar/strings.xml"),
@@ -55,14 +39,10 @@ jobs:
           )
 
           changed_files = 0
-          total_changes = 0
 
           for target in targets:
               if target.is_dir():
-                  files = (
-                      list(target.rglob("*.dart"))
-                      + list(target.rglob("*.kt"))
-                  )
+                  files = target.rglob("*.dart")
               elif target.is_file():
                   files = [target]
               else:
@@ -77,17 +57,8 @@ jobs:
                   lines = original.splitlines(keepends=True)
                   result = []
 
-                  for line_number, line in enumerate(lines, start=1):
+                  for line in lines:
                       if protected.search(line):
-                          result.append(line)
-                          continue
-
-                      # استثناء محتوى صفحة الأذكار والتسبيح
-                      if file.name == "adhkar_tab.dart" and (
-                          "title: 'أذكاري'" in line
-                          or "category: 'أذكاري'" in line
-                          or "أذكاري والتسبيح" in line
-                      ):
                           result.append(line)
                           continue
 
@@ -101,17 +72,10 @@ jobs:
                               f'"{old}"', f'"{new}"'
                           )
 
-                      if updated_line != line:
-                          total_changes += 1
-                          print(f"{file}:{line_number}")
-                          print(f"  OLD: {line.rstrip()}")
-                          print(f"  NEW: {updated_line.rstrip()}")
-
                       result.append(updated_line)
 
                   updated = "".join(result)
 
-                  # اسم التطبيق في Android strings.xml
                   if file.name == "strings.xml":
                       updated = re.sub(
                           r'(<string\s+name="app_name"[^>]*>)'
@@ -121,7 +85,6 @@ jobs:
                           updated
                       )
 
-                  # اسم التطبيق في Android Manifest
                   if file.name == "AndroidManifest.xml":
                       updated = updated.replace(
                           'android:label="أذكاري"',
@@ -132,7 +95,6 @@ jobs:
                           'android:label="أوّاب"'
                       )
 
-                  # اسم التطبيق في iOS Info.plist
                   if file.name == "Info.plist":
                       updated = re.sub(
                           r'(<key>CFBundleDisplayName</key>\s*'
@@ -140,46 +102,11 @@ jobs:
                           r'\1أوّاب\3',
                           updated
                       )
-                      updated = re.sub(
-                          r'(<key>CFBundleName</key>\s*'
-                          r'<string>)(أذكاري|اذكاري)(</string>)',
-                          r'\1أوّاب\3',
-                          updated
-                      )
 
                   if updated != original:
                       changed_files += 1
-                      print(f"Changed file: {file}")
+                      print(f"Changed: {file}")
 
-                      if not dry_run:
-                          file.write_text(
-                              updated,
-                              encoding="utf-8"
-                          )
-
-          print("--------------------------------")
           print(f"Total changed files: {changed_files}")
-          print(f"Total changed lines: {total_changes}")
-
-          if dry_run:
-              print("PREVIEW MODE: No files were modified.")
-          else:
-              print("Changes applied successfully.")
+          print("Preview completed. No files modified.")
           PY
-
-      - name: Commit and push changes
-        if: ${{ inputs.dry_run == 'false' }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add lib
-          git add android/app/src/main
-          git add ios/Runner/Info.plist
-
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: rename visible app name to Awwab"
-            git push
-          else
-            echo "No changes to commit."
-          fi
