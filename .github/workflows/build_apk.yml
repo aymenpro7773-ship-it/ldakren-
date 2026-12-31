@@ -73,6 +73,12 @@ jobs:
           channel: 'stable'
           cache: true
 
+      # توليد أيقونات Android الجديدة من assets/icon/app_icon.png
+      - name: Generate New App Icons
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons
+
       - name: Configure Gradle Cache and Maven Central Mirror
         shell: bash
         run: |
@@ -292,7 +298,7 @@ jobs:
           plist_path = 'ios/Runner/Info.plist'
           with open(plist_path, 'rb') as f:
               plist = plistlib.load(f)
-          plist['CFBundleDisplayName'] = 'أذكاري'
+          plist['CFBundleDisplayName'] = 'أوّاب'
           plist['NSLocationWhenInUseUsageDescription'] = 'يحتاج التطبيق إلى موقعك لحساب اتجاه القبلة ومواقيت الصلاة بدقة.'
           plist['NSMotionUsageDescription'] = 'يحتاج التطبيق إلى مستشعر الاتجاه لتشغيل بوصلة القبلة بدقة.'
           plist['NSMicrophoneUsageDescription'] = 'يحتاج التطبيق إلى الميكروفون لميزة التسميع وتصحيح التلاوة.'
