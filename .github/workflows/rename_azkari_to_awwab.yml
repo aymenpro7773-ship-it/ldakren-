@@ -1,4 +1,4 @@
-name: Rename Visible App Name to Awwab
+name: Rename Azkari to Awwab
 
 on:
   workflow_dispatch:
@@ -22,13 +22,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Rename visible app name only
+      - name: Rename Azkari to Awwab
         env:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           python3 - <<'PY'
           import os
-          import re
           from pathlib import Path
 
           dry_run = os.environ.get("DRY_RUN", "true").lower() == "true"
@@ -38,56 +37,50 @@ jobs:
               "اذكاري": "أوّاب",
           }
 
-          targets = [
-              Path("lib/main.dart"),
-              Path("lib/screens/home_screen.dart"),
-              Path("lib/screens/tabs/adhkar_tab.dart"),
-              Path("android/app/src/main/AndroidManifest.xml"),
-              Path("android/app/src/main/res/values/strings.xml"),
-              Path("android/app/src/main/res/values-ar/strings.xml"),
-              Path("ios/Runner/Info.plist"),
-          ]
+          extensions = {
+              ".dart",
+              ".xml",
+              ".json",
+              ".yaml",
+              ".yml",
+              ".kt",
+              ".java",
+              ".plist",
+              ".gradle",
+              ".properties",
+              ".txt",
+              ".md",
+              ".html",
+              ".arb",
+              ".swift",
+          }
 
           changed_files = 0
 
-          for file in targets:
-              if not file.exists():
+          for file in Path(".").rglob("*"):
+              if not file.is_file():
                   continue
 
-              original = file.read_text(encoding="utf-8")
+              if any(part in {
+                  ".git",
+                  "build",
+                  ".dart_tool",
+                  ".gradle",
+              } for part in file.parts):
+                  continue
+
+              if file.suffix.lower() not in extensions:
+                  continue
+
+              try:
+                  original = file.read_text(encoding="utf-8")
+              except (UnicodeDecodeError, OSError):
+                  continue
+
               updated = original
 
-              if file.suffix == ".dart":
-                  # تغيير الاسم داخل النصوص الظاهرة فقط
-                  updated = re.sub(
-                      r"(['\"])(أذكاري|اذكاري)\1",
-                      lambda m: m.group(1) + "أوّاب" + m.group(1),
-                      updated
-                  )
-
-              elif file.name == "AndroidManifest.xml":
-                  updated = re.sub(
-                      r'android:label="(أذكاري|اذكاري)"',
-                      'android:label="أوّاب"',
-                      updated
-                  )
-
-              elif file.name == "strings.xml":
-                  updated = re.sub(
-                      r'(<string\s+name="app_name"[^>]*>)'
-                      r'(أذكاري|اذكاري)'
-                      r'(</string>)',
-                      r'\1أوّاب\3',
-                      updated
-                  )
-
-              elif file.name == "Info.plist":
-                  updated = re.sub(
-                      r'(<key>CFBundleDisplayName</key>\s*'
-                      r'<string>)(أذكاري|اذكاري)(</string>)',
-                      r'\1أوّاب\3',
-                      updated
-                  )
+              for old, new in replacements.items():
+                  updated = updated.replace(old, new)
 
               if updated != original:
                   changed_files += 1
@@ -99,7 +92,7 @@ jobs:
           print(f"Total changed files: {changed_files}")
 
           if dry_run:
-              print("Preview only. No files modified.")
+              print("Preview completed. No files modified.")
           else:
               print("Rename completed.")
           PY
@@ -110,14 +103,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add lib/main.dart
-          git add lib/screens/home_screen.dart
-          git add lib/screens/tabs/adhkar_tab.dart
-          git add android/app/src/main
-          git add ios/Runner/Info.plist
+          git add -A
 
           if ! git diff --cached --quiet; then
-            git commit -m "chore: rename visible app name to Awwab"
+            git commit -m "chore: rename Azkari to Awwab"
             git push
           else
             echo "No changes to commit."
