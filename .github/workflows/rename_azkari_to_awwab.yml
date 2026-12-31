@@ -1,16 +1,7 @@
-name: Rename Azkari to Awwab
+name: Rename Visible App Identity to Awwab
 
 on:
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: "Preview only (true/false)"
-        required: true
-        default: "true"
-        type: choice
-        options:
-          - "true"
-          - "false"
 
 jobs:
   rename:
@@ -24,95 +15,87 @@ jobs:
         uses: actions/checkout@v4
         with:
           token: ${{ secrets.GH_TOKEN }}
-          persist-credentials: true
 
-      - name: Rename Azkari to Awwab
-        env:
-          DRY_RUN: ${{ inputs.dry_run }}
+      - name: Rename visible app identity
         run: |
           python3 - <<'PY'
-          import os
           from pathlib import Path
+          import re
 
-          dry_run = os.environ.get("DRY_RUN", "true").lower() == "true"
+          targets = [
+              Path("lib/main.dart"),
+              Path("lib/screens/home_screen.dart"),
+              Path("lib/screens/tabs/adhkar_tab.dart"),
+              Path("lib/data/adhkar/adhkar_my_notifications.dart"),
+              Path("android/app/src/main/AndroidManifest.xml"),
+              Path("android/app/src/main/res/values/strings.xml"),
+              Path("android/app/src/main/res/values-ar/strings.xml"),
+          ]
 
-          replacements = {
-              "أذكاري": "أوّاب",
-              "اذكاري": "أوّاب",
-          }
-
-          extensions = {
-              ".dart",
-              ".xml",
-              ".json",
-              ".yaml",
-              ".yml",
-              ".kt",
-              ".java",
-              ".plist",
-              ".gradle",
-              ".properties",
-              ".txt",
-              ".md",
-              ".html",
-              ".arb",
-              ".swift",
-          }
-
-          excluded = {
-              ".git",
-              "build",
-              ".dart_tool",
-              ".gradle",
-          }
+          old_names = ["أذكاري", "اذكاري"]
+          new_name = "أوّاب"
 
           changed_files = 0
 
-          for file in Path(".").rglob("*"):
-              if not file.is_file():
+          for file in targets:
+              if not file.exists():
                   continue
 
-              if any(part in excluded for part in file.parts):
-                  continue
-
-              if file.suffix.lower() not in extensions:
-                  continue
-
-              try:
-                  original = file.read_text(encoding="utf-8")
-              except (UnicodeDecodeError, OSError):
-                  continue
-
+              original = file.read_text(encoding="utf-8")
               updated = original
 
-              for old, new in replacements.items():
-                  updated = updated.replace(old, new)
+              if file.suffix == ".dart":
+                  # استبدال الاسم داخل النصوص فقط، وليس أسماء المتغيرات
+                  def replace_in_string(match):
+                      quote = match.group(1)
+                      content = match.group(2)
+
+                      for old in old_names:
+                          content = content.replace(old, new_name)
+
+                      return quote + content + quote
+
+                  updated = re.sub(
+                      r"""(['"])((?:\\.|[^\\])*?)\1""",
+                      replace_in_string,
+                      updated
+                  )
+
+              elif file.name == "AndroidManifest.xml":
+                  updated = re.sub(
+                      r'android:label="[^"]*"',
+                      'android:label="أوّاب"',
+                      updated
+                  )
+
+              elif file.name == "strings.xml":
+                  updated = re.sub(
+                      r'(<string\s+name="app_name"[^>]*>).*?(</string>)',
+                      r'\1أوّاب\2',
+                      updated
+                  )
 
               if updated != original:
+                  file.write_text(updated, encoding="utf-8")
                   changed_files += 1
                   print(f"Changed: {file}")
 
-                  if not dry_run:
-                      file.write_text(updated, encoding="utf-8")
-
           print(f"Total changed files: {changed_files}")
-
-          if dry_run:
-              print("Preview completed. No files modified.")
-          else:
-              print("Rename completed.")
           PY
 
       - name: Commit and push
-        if: ${{ inputs.dry_run == 'false' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add -A
+          git add lib/main.dart
+          git add lib/screens/home_screen.dart
+          git add lib/screens/tabs/adhkar_tab.dart
+          git add lib/data/adhkar/adhkar_my_notifications.dart
+          git add android/app/src/main
 
           if ! git diff --cached --quiet; then
-            git commit -m "chore: rename Azkari to Awwab"
+            git commit -m "chore: rename visible app identity to Awwab"
             git push origin HEAD:main
           else
             echo "No changes to commit."
