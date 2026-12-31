@@ -1,6 +1,6 @@
 name: Rename Azkari to Awwab (Visible Name Only)
 
-on:
+'on':
   workflow_dispatch:
     inputs:
       dry_run:
@@ -59,7 +59,10 @@ jobs:
 
           for target in targets:
               if target.is_dir():
-                  files = list(target.rglob("*.dart")) + list(target.rglob("*.kt"))
+                  files = (
+                      list(target.rglob("*.dart"))
+                      + list(target.rglob("*.kt"))
+                  )
               elif target.is_file():
                   files = [target]
               else:
@@ -73,14 +76,13 @@ jobs:
 
                   lines = original.splitlines(keepends=True)
                   result = []
-                  file_changes = 0
 
                   for line_number, line in enumerate(lines, start=1):
                       if protected.search(line):
                           result.append(line)
                           continue
 
-                      # حماية محتوى صفحة الأذكار والتسبيح
+                      # استثناء محتوى صفحة الأذكار والتسبيح
                       if file.name == "adhkar_tab.dart" and (
                           "title: 'أذكاري'" in line
                           or "category: 'أذكاري'" in line
@@ -91,7 +93,6 @@ jobs:
 
                       updated_line = line
 
-                      # استبدال الاسم داخل النصوص المقتبسة فقط
                       for old, new in replacements.items():
                           updated_line = updated_line.replace(
                               f"'{old}'", f"'{new}'"
@@ -101,11 +102,8 @@ jobs:
                           )
 
                       if updated_line != line:
-                          file_changes += 1
                           total_changes += 1
-                          print(
-                              f"{file}:{line_number}"
-                          )
+                          print(f"{file}:{line_number}")
                           print(f"  OLD: {line.rstrip()}")
                           print(f"  NEW: {updated_line.rstrip()}")
 
@@ -113,7 +111,7 @@ jobs:
 
                   updated = "".join(result)
 
-                  # اسم Android في ملفات XML
+                  # اسم التطبيق في Android strings.xml
                   if file.name == "strings.xml":
                       updated = re.sub(
                           r'(<string\s+name="app_name"[^>]*>)'
@@ -129,8 +127,12 @@ jobs:
                           'android:label="أذكاري"',
                           'android:label="أوّاب"'
                       )
+                      updated = updated.replace(
+                          'android:label="اذكاري"',
+                          'android:label="أوّاب"'
+                      )
 
-                  # اسم التطبيق في iOS
+                  # اسم التطبيق في iOS Info.plist
                   if file.name == "Info.plist":
                       updated = re.sub(
                           r'(<key>CFBundleDisplayName</key>\s*'
